@@ -2,9 +2,10 @@
   "motor": "claude_code",
   "modelos": {
     "claude_code": "opus",
-    "openai": "",
+    "groq": "",
     "gemini": "",
-    "ollama": ""
+    "ollama": "",
+    "openai": ""
   },
   "esfuerzo": "high",
   "nuevo_chat_al_cambiar_tema": true,
