@@ -14,15 +14,19 @@ POR_DEFECTO = {
     "modelos": {"claude_code": "opus", "codex": "", "groq": "", "gemini": "", "ollama": "", "openai": ""},
     "esfuerzo": "high",
     "nuevo_chat_al_cambiar_tema": True,
+    "detector_local": False,  # «Hey Jarvis» detectado en el PC, sin internet
     "usar_chrome": True,
     "control_pc": True,
     "palabras_clave": ["jarvis", "yarvis", "jarbis", "harvis", "chavis"],
     "idioma": "es-ES",
+    "tema": "azul",  # colores de la ventana: "azul" o "rojo" (rojo y dorado)
     "segundos_conversacion": 8,
     "minutos_memoria": 10,
     "velocidad_voz": 185,
     "ruta_navegador": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "atajos": {},
+    "rutinas": {},  # nombre -> pasos (uno por línea)
+    "memoria": [],  # lo que le has pedido que recuerde
     "aplicaciones": {},
 }
 

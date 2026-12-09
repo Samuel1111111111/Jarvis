@@ -2,12 +2,14 @@
 
 import difflib
 import os
+import re
 import subprocess
 import time
 import urllib.parse
 import webbrowser
 from pathlib import Path
 
+import ajustes
 from ajustes import normalizar
 
 # Los rellena la app al arrancar
@@ -226,6 +228,86 @@ def traer_chrome_delante() -> None:
 
 
 # Acciones que la IA puede pedir: tipo -> función(acción)
+# Pasos de rutina que Jarvis hace solo, sin preguntar a la IA
+PASOS_MULTIMEDIA = {
+    "silencia": "silenciar", "silenciar": "silenciar", "silencia el pc": "silenciar", "quita el sonido": "silenciar",
+    "sube el volumen": "subir_volumen", "subir volumen": "subir_volumen",
+    "baja el volumen": "bajar_volumen", "bajar volumen": "bajar_volumen",
+    "pausa": "play_pausa", "pausa la musica": "play_pausa", "pon musica": "play_pausa", "play": "play_pausa",
+    "siguiente cancion": "siguiente", "cancion anterior": "anterior",
+}
+_ABRIR = re.compile(r"^(?:abre|abrir|abreme|obre|open|entra (?:al|a la|a|en el|en la|en)|ve a)\s+"
+                    r"(?:el |la |los |las |mi |mis )?(.+)$")
+
+
+def accion_directa(paso: str) -> dict | None:
+    """Si el paso es algo simple (un atajo, una web, un programa, el volumen), la acción para hacerlo ya."""
+    p = normalizar(paso).strip(" .,;:!?¡¿")
+    if p in PASOS_MULTIMEDIA:
+        return {"tipo": "control_multimedia", "valor": PASOS_MULTIMEDIA[p]}
+    abrir = _ABRIR.match(p)
+    if not abrir:
+        return None
+    que = abrir.group(1).strip()
+    url = re.search(r"https?://\S+", paso)
+    if url and que.startswith(("http://", "https://")):
+        return {"tipo": "abrir_web", "valor": url.group(0)}
+    atajos = [normalizar(k) for k in config.get("atajos", {})]
+    if que in atajos or difflib.get_close_matches(que, atajos, n=1, cutoff=0.85):
+        return {"tipo": "abrir_atajo", "valor": que}
+    apps = {normalizar(k) for k in config.get("aplicaciones", {})}
+    if que in apps or que in ("chrome", "google chrome", "navegador") or (os.name == "nt" and que in _accesos_menu_inicio()):
+        return {"tipo": "abrir_aplicacion", "valor": que}
+    return None
+
+
+def buscar_rutina(orden: str) -> str | None:
+    """¿La orden es una de las rutinas guardadas? («modo clase», «activa el modo clase»…)"""
+    o = normalizar(orden).strip(" .,;:!?¡¿")
+    o = re.sub(r"\b(por favor|porfa|please|si us plau)\b", "", o).strip(" .,;:!?¡¿")
+    for nombre in config.get("rutinas", {}):
+        n = normalizar(nombre)
+        if n and n in o and len(o.split()) <= len(n.split()) + 3:
+            return nombre
+    return None
+
+
+def recordar(texto: str) -> str:
+    """Guarda algo para siempre (sale en las instrucciones de la IA en cada chat)."""
+    texto = " ".join(texto.split())
+    if not texto:
+        return "Error: no sé qué tengo que recordar."
+    memoria = config.setdefault("memoria", [])
+    if normalizar(texto) not in {normalizar(m) for m in memoria}:
+        memoria.append(texto)
+        del memoria[:-50]  # como mucho 50 cosas
+        ajustes.guardar(config)
+    return "Hecho."
+
+
+def olvidar(texto: str) -> str:
+    memoria = config.setdefault("memoria", [])
+    buscado = normalizar(texto)
+    if buscado in ("todo", "todo lo que sabes", "everything", "tot"):
+        quitar = list(memoria)
+    else:
+        quitar = [m for m in memoria if buscado and (buscado in normalizar(m) or normalizar(m) in buscado)]
+        if not quitar:  # por parecido, si lo dice con otras palabras
+            parecidos = difflib.get_close_matches(buscado, [normalizar(m) for m in memoria], n=1, cutoff=0.5)
+            quitar = [m for m in memoria if parecidos and normalizar(m) == parecidos[0]]
+        if not quitar:  # «lo del profe» -> lo que tenga la palabra «profe»
+            palabras = {w for w in re.findall(r"\w+", buscado) if len(w) > 3}
+            comunes = {m: len(palabras & set(re.findall(r"\w+", normalizar(m)))) for m in memoria}
+            mejor = max(comunes.values(), default=0)
+            if mejor * 2 > len(palabras):  # más de la mitad de las palabras coinciden
+                quitar = [m for m, n in comunes.items() if n == mejor][:1]
+    if not quitar:
+        return "Error: no tenía nada guardado sobre eso."
+    config["memoria"] = [m for m in memoria if m not in quitar]
+    ajustes.guardar(config)
+    return "Hecho."
+
+
 ACCIONES = {
     "abrir_atajo": lambda a: abrir_atajo(a["valor"]),
     "abrir_web": lambda a: abrir_web(a["valor"]),
@@ -233,6 +315,8 @@ ACCIONES = {
     "abrir_aplicacion": lambda a: abrir_aplicacion(a["valor"]),
     "control_multimedia": lambda a: control_multimedia(a["valor"]),
     "ejecutar_powershell": lambda a: ejecutar_powershell(a["valor"], a.get("explicacion", "")),
+    "recordar": lambda a: recordar(a["valor"]),
+    "olvidar": lambda a: olvidar(a["valor"]),
 }
 
 

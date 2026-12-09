@@ -13,7 +13,25 @@
   --rojo: #ff5d6c;
   --gris: #6e8296;
   --acento: var(--cian);
+  --fondo-ajustes: #051019;
   --letra: "Bahnschrift", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+/* Tema «Rojo y dorado» (Ajustes > Colores) */
+body[data-tema="rojo"] {
+  --fondo: #0b0304;
+  --panel: #170607;
+  --linea: #3d1215;
+  --linea-viva: #7a1f24;
+  --texto: #ffeedd;
+  --tenue: #c08f7c;
+  --cian: #ffc445;   /* dorado: el color principal */
+  --verde: #7fe9ff;  /* escuchando: azul de reactor */
+  --ambar: #ff7b3a;
+  --rojo: #ff3b3b;
+  --gris: #8a7470;
+  --fondo-ajustes: #120405;
+  --acento: var(--cian);  /* hay que repetirlo: si no, se queda con el cian de arriba */
 }
 
 body[data-estado="escuchando"] { --acento: var(--verde); }
@@ -45,8 +63,8 @@ body::before {
   content: "";
   position: fixed; inset: 0;
   background-image:
-    linear-gradient(rgba(79, 216, 255, .035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(79, 216, 255, .035) 1px, transparent 1px);
+    linear-gradient(color-mix(in srgb, var(--cian) 3.5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--cian) 3.5%, transparent) 1px, transparent 1px);
   background-size: 44px 44px;
   mask-image: radial-gradient(ellipse at center, #000 30%, transparent 80%);
   pointer-events: none;
@@ -118,7 +136,7 @@ h2 {
   transition: color .15s, background .15s, border-color .15s;
 }
 .icono-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.icono-btn:hover { color: var(--texto); background: rgba(79, 216, 255, .07); }
+.icono-btn:hover { color: var(--texto); background: color-mix(in srgb, var(--cian) 7%, transparent); }
 .icono-btn.cerrar:hover { color: #fff; background: rgba(255, 93, 108, .75); }
 body[data-estado="pausado"] #btn-pausa { color: var(--ambar); border-color: color-mix(in srgb, var(--ambar) 40%, transparent); }
 
@@ -140,7 +158,7 @@ body[data-estado="pausado"] #btn-pausa { color: var(--ambar); border-color: colo
 .medidor-fila { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: var(--tenue); }
 .medidor-fila b { font-size: 20px; font-weight: 400; color: var(--texto); font-variant-numeric: tabular-nums; }
 .grafica { width: 100%; height: 34px; margin-top: 6px; overflow: visible; }
-.grafica polyline { fill: none; stroke: var(--cian); stroke-width: 1.4; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 4px rgba(79, 216, 255, .6)); }
+.grafica polyline { fill: none; stroke: var(--cian); stroke-width: 1.4; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--cian) 60%, transparent)); }
 .barra-progreso { height: 4px; margin-top: 8px; background: var(--linea); border-radius: 2px; overflow: hidden; }
 .barra-progreso i { display: block; height: 100%; width: 0; background: var(--cian); box-shadow: 0 0 8px var(--cian); transition: width .8s; }
 
@@ -174,7 +192,7 @@ body[data-estado="pausado"] #btn-pausa { color: var(--ambar); border-color: colo
   display: flex; align-items: center; gap: 10px;
 }
 .atajos button::before { content: ""; width: 5px; height: 5px; border: 1px solid var(--cian); transform: rotate(45deg); flex: none; }
-.atajos button:hover { background: rgba(79, 216, 255, .07); }
+.atajos button:hover { background: color-mix(in srgb, var(--cian) 7%, transparent); }
 .atajos .vacio { color: var(--tenue); font-size: 14px; padding: 4px 0; }
 .atajos .vacio button { display: inline; padding: 0; color: var(--cian); text-decoration: underline; }
 .atajos .vacio button::before { display: none; }
@@ -295,9 +313,9 @@ body[data-estado="pausado"] .orbe-halo { animation-play-state: paused; }
   white-space: nowrap;
   transition: background .15s, border-color .15s;
 }
-.boton:hover { background: rgba(79, 216, 255, .08); }
+.boton:hover { background: color-mix(in srgb, var(--cian) 8%, transparent); }
 .boton.primario { background: var(--cian); border-color: var(--cian); color: var(--fondo); font-weight: 600; }
-.boton.primario:hover { background: #8ae6ff; }
+.boton.primario:hover { background: color-mix(in srgb, var(--cian) 70%, white); }
 .boton:disabled { opacity: .5; cursor: default; }
 
 /* ----------------------------------------------------------------- ajustes */
@@ -306,7 +324,7 @@ body[data-estado="pausado"] .orbe-halo { animation-play-state: paused; }
 .ajustes {
   position: fixed; top: 0; right: 0; bottom: 0;
   width: 440px;
-  background: #051019;
+  background: var(--fondo-ajustes);
   border-left: 1px solid var(--linea-viva);
   box-shadow: -30px 0 60px rgba(0, 0, 0, .5);
   z-index: 10;
@@ -349,7 +367,7 @@ legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--tenue); }
   transition: border-color .15s, background .15s;
 }
 .motores label:hover { border-color: var(--linea-viva); }
-.motores label:has(input:checked) { border-color: var(--cian); background: rgba(79, 216, 255, .06); }
+.motores label:has(input:checked) { border-color: var(--cian); background: color-mix(in srgb, var(--cian) 6%, transparent); }
 .motores input { grid-row: span 2; accent-color: var(--cian); width: 16px; height: 16px; margin: 0; }
 .motores small { color: var(--tenue); font-size: 13px; }
 
@@ -363,6 +381,19 @@ legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--tenue); }
 
 .lista-atajos { display: grid; gap: 8px; margin: 10px 0; }
 .lista-atajos .atajo { display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 6px; }
+
+.lista-rutinas { display: grid; gap: 12px; margin: 10px 0; }
+.lista-rutinas .rutina { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.lista-rutinas .rutina textarea { grid-column: 1 / -1; }
+.ajustes textarea {
+  width: 100%; resize: vertical; padding: 10px 12px; border-radius: 8px;
+  background: var(--fondo); border: 1px solid var(--linea); color: var(--texto); font: inherit; line-height: 1.45;
+}
+.ajustes textarea:focus { outline: none; border-color: var(--cian); }
+.lista-memoria { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.lista-memoria li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px;
+  padding: 6px 6px 6px 12px; border: 1px solid var(--linea); border-radius: 8px; }
+.lista-memoria li.vacia { color: var(--tenue); border-style: dashed; padding: 8px 12px; display: block; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

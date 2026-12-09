@@ -146,6 +146,7 @@ def instrucciones(config: dict, con_chrome: bool, con_busqueda_web: bool, con_pc
                   por_grupos: bool | None = None) -> str:
     """El texto de sistema. Claude usa sus herramientas (Claude in Chrome, Read…); las demás IAs, las de Jarvis."""
     atajos = "\n".join(f"- {k}: {v}" for k, v in config.get("atajos", {}).items()) or "(ninguno)"
+    memoria = "\n".join(f"- {m}" for m in config.get("memoria", [])) or "(nada todavía)"
     texto = f"""Eres JARVIS, el asistente de voz del ordenador Windows del usuario.
 Hablas siempre como Jarvis: no menciones Claude, Claude Code, Anthropic, extensiones ni herramientas
 (di «lo abro», no «uso la extensión para abrirlo»). Solo si el usuario pregunta expresamente qué IA hay
@@ -164,9 +165,15 @@ Tipos de acción y qué poner en "valor":
 - control_multimedia: uno de subir_volumen, bajar_volumen, silenciar, play_pausa, siguiente, anterior.
 - ejecutar_powershell: un comando de PowerShell, solo si nada más sirve (apagar, crear carpetas...).
   Pon en "explicacion" qué hace empezando por un verbo ("apagar el ordenador"); el usuario lo confirmará de viva voz.
+- recordar: algo que el usuario quiere que recuerdes siempre («recuerda que…», «apúntate que…»). Escríbelo
+  corto y claro, p. ej. «La clase de Xarxes Locals es los martes a las 15:00».
+- olvidar: lo que quiere que olvides (una parte de lo recordado), o «todo».
 
 Atajos guardados por el usuario (nombre: dirección):
 {atajos}
+
+Lo que el usuario te ha pedido que recuerdes (úsalo cuando venga a cuento, sin repetirlo porque sí):
+{memoria}
 
 Normas para "respuesta" (se lee en voz alta):
 - En el idioma del usuario (normalmente español; si habla en catalán, en catalán).
@@ -284,7 +291,6 @@ class CerebroClaudeCode(Cerebro):
             self.esfuerzo = "high"
         self.control_pc = config.get("control_pc", True)
         self.archivo_sistema = BASE / ".jarvis_sistema.txt"
-        self.archivo_sistema.write_text(instrucciones(config, self.chrome, True, self.control_pc), encoding="utf-8")
         self.sesion: str | None = None
         self.proceso: subprocess.Popen | None = None
         self.cancelado = False
@@ -334,6 +340,8 @@ class CerebroClaudeCode(Cerebro):
         return datos["structured_output"]["mismo_tema"]
 
     def preguntar(self, texto: str) -> dict:
+        # Se reescribe en cada orden: así incluye lo último que le has pedido que recuerde
+        self.archivo_sistema.write_text(instrucciones(self.config, self.chrome, True, self.control_pc), encoding="utf-8")
         if self.chrome and any(p in normalizar(texto) for p in PALABRAS_CHROME):
             acciones.asegurar_chrome()
             acciones.traer_chrome_delante()  # que se vea a Chrome trabajando
@@ -439,12 +447,9 @@ class CerebroCodex(Cerebro):
         self.esfuerzo = ESFUERZO_CODEX.get(config.get("esfuerzo", "high"), "high")
         from herramientas import servidores
 
-        self.servidores, avisos = servidores(config, self.claves)
+        self.servidores, self.avisos = servidores(config, self.claves)
         carpeta = BASE / ".codex_jarvis"
         carpeta.mkdir(exist_ok=True)
-        self.sistema = instrucciones(
-            config, con_chrome="navegador" in self.servidores, con_busqueda_web=True, con_pc="pc" in self.servidores,
-            es_claude=False, chrome_propio=not self.claves.get("playwright"), avisos=avisos, por_grupos=False)
         self.archivo_esquema = carpeta / "esquema.json"
         self.archivo_esquema.write_text(json.dumps(_estricto(ESQUEMA), ensure_ascii=False), encoding="utf-8")
         self.archivo_esquema_tema = carpeta / "esquema_tema.json"
@@ -453,6 +458,12 @@ class CerebroCodex(Cerebro):
         self.sesion: str | None = None
         self.proceso: subprocess.Popen | None = None
         self.cancelado = False
+
+    def _sistema(self) -> str:
+        return instrucciones(
+            self.config, con_chrome="navegador" in self.servidores, con_busqueda_web=True,
+            con_pc="pc" in self.servidores, es_claude=False, chrome_propio=not self.claves.get("playwright"),
+            avisos=self.avisos, por_grupos=False)
 
     def _sesion_iniciada(self) -> bool:
         """«codex login status» termina bien solo si hay sesión. Si no se puede saber, se da por buena."""
@@ -483,7 +494,7 @@ class CerebroCodex(Cerebro):
         if self.modelo:
             opciones += ["-m", self.modelo]
         if con_herramientas:
-            opciones += ["-c", f"developer_instructions={_toml(self.sistema)}"]
+            opciones += ["-c", f"developer_instructions={_toml(self._sistema())}"]
             for nombre, s in self.servidores.items():
                 datos = {"command": s["command"], "args": s.get("args", [])}
                 if s.get("env"):
@@ -713,7 +724,6 @@ class CerebroCompatible(Cerebro):
             self.herramientas = Herramientas(config, self.claves)  # arrancan en segundo plano
         except Exception as e:
             print(f"(Sin herramientas: {e!r})")
-        self.sistema = {"role": "system", "content": instrucciones(config, False, False)}
 
     def _sistema_con_herramientas(self) -> dict:
         h = self.herramientas
@@ -771,7 +781,8 @@ class CerebroCompatible(Cerebro):
     def _sin_herramientas(self) -> str:
         import openai
 
-        mensajes = [self.sistema] + self.historial[-20:]
+        sistema = {"role": "system", "content": instrucciones(self.config, False, False)}
+        mensajes = [sistema] + self.historial[-20:]
         try:
             extra = {"response_format": {"type": "json_object"}} if self.usar_formato_json else {}
             r = self.cliente.chat.completions.create(model=self.modelo, messages=mensajes, **extra)

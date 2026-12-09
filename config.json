@@ -40,5 +40,11 @@
     "configuracion": "ms-settings:",
     "terminal": "wt.exe",
     "paint": "mspaint.exe"
-  }
+  },
+  "rutinas": {
+    "modo clase": "abre moodle xarxes locals\nmira si tengo tareas nuevas en el Moodle"
+  },
+  "memoria": [],
+  "tema": "azul",
+  "detector_local": false
 }

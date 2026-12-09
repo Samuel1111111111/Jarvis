@@ -16,6 +16,9 @@ Le hablas y hace cosas en tu PC:
     (Word, el Explorador, Packet Tracer, la configuración de Windows…);
   - **manejar tus archivos**: buscar, leer (PDF, Word…), crear carpetas, mover y renombrar;
   - **buscar en internet** y leer páginas.
+- **Rutinas**: varias cosas de una vez con una frase («Jarvis, modo clase»).
+- **Memoria**: «Jarvis, recuerda que la clase de Xarxes es los martes» y lo tendrá en cuenta siempre.
+- Opcional: detecta **«Hey Jarvis»** dentro del PC, sin enviar nada a internet hasta oírlo.
 - Se queda en segundo plano junto al reloj y se abre solo al encender el PC.
 - Antes de algo que no se puede deshacer (entregar una tarea, enviar un correo, borrar, ejecutar comandos)
   te pregunta y espera tu «sí».
@@ -74,6 +77,30 @@ Con las IA que no son Claude, el instalador pone también **Node.js**, que hace 
   para hablarle una vez sin decir «Jarvis».
 - La **X** solo esconde la ventana: Jarvis sigue escuchando. Para cerrarlo del todo, clic derecho en el icono
   junto al reloj → **Salir**.
+
+### Rutinas
+
+Una rutina hace varias cosas de una vez. Se crean en **Ajustes → Rutinas**: le pones un nombre y escribes
+un paso por línea, como se lo dirías. Por ejemplo, una rutina llamada **modo clase**:
+
+```
+abre moodle xarxes locals
+abre la carpeta de apuntes de Xarxes
+silencia
+mira si tengo tareas nuevas en el Moodle
+```
+
+Luego dices **«Jarvis, modo clase»** (o «activa el modo clase»). Los pasos sencillos (abrir un atajo, una web
+o un programa, subir, bajar o quitar el volumen) los hace al momento, sin gastar IA. El resto se lo pide a la IA
+de una vez. Si llamas a una rutina **al encender**, se hace sola cada vez que arranca el PC.
+
+### Memoria
+
+- «Jarvis, **recuerda que** la clase de Xarxes Locals es los martes a las 15:00.»
+- «Jarvis, **recuerda que** mi profe de Xarxes se llama Jordi.»
+
+Lo tiene en cuenta en todas las conversaciones, con cualquier IA. Para borrar algo: «Jarvis, **olvida** lo del
+profe», o en **Ajustes → Lo que recuerda** con la X. Se guarda solo en tu PC (en `config.json`).
 
 ## La pantalla principal
 
@@ -169,6 +196,15 @@ Botón de la rueda (arriba a la derecha):
   Para que no salga el aviso amarillo de Chrome («… ha empezado a depurar este navegador»), deja que Chrome
   lo abra Jarvis: cierra Chrome y di «Jarvis, abre Chrome». Las marcas que la extensión pone en sus pestañas
   no se pueden quitar desde fuera.
+- **Detectar «Hey Jarvis» en el PC, sin internet** (beta, apagado por defecto): mientras espera, no envía nada
+  a ningún sitio y responde más rápido. Hay que decir **«Hey Jarvis»** pronunciado en inglés («jei yárvis»):
+  «Jarvis» a secas, o dicho a la española («jarvis» con la j de «jamón»), casi no lo reconoce. Usa
+  [openWakeWord](https://github.com/dscripka/openWakeWord) y su modelo «hey jarvis». Si no te entiende bien,
+  apágalo y vuelve a «Jarvis» a secas.
+- **Rutinas** y **Lo que recuerda**: ver [Rutinas](#rutinas) y [Memoria](#memoria).
+- **Colores de la ventana**: azul (el de siempre) o rojo y dorado.
+
+  ![Colores: azul y rojo y dorado](docs/colores.png)
 - **Idioma**: español, catalán o inglés.
 - **Atajos**: tus webs con nombre. Por ejemplo, «moodle xarxes locals» con la dirección del curso.
   Jarvis las entiende aunque lo digas distinto («el Moodle de redes locales»).
@@ -187,6 +223,8 @@ Botón de la rueda (arriba a la derecha):
 - «Jarvis, mete en una carpeta del escritorio los PDFs de Xarxes que tengo en descargas» *(control del PC)*
 - «Jarvis, léete el PDF del tema 4 y hazme un resumen» *(control del PC)*
 - «Jarvis, activa el modo oscuro en la configuración de Windows» *(control del PC)*
+- «Jarvis, modo clase» *(rutina)*
+- «Jarvis, recuerda que el examen de Xarxes es el 15 de enero» y, días después, «Jarvis, ¿cuándo era el examen?»
 
 ## Si algo falla
 
@@ -206,11 +244,18 @@ Botón de la rueda (arriba a la derecha):
 - **Hace clics donde no es**: si usas escalado de pantalla raro o varias pantallas, Jarvis solo ve la pantalla
   principal. Para pararlo, botón *Parar* o ratón a la esquina de arriba a la izquierda.
 - **No te entiende**: debajo del núcleo ves lo que ha oído. Habla más cerca del micro.
+- **Con «Detectar Hey Jarvis en el PC» no reacciona**: di «Hey Jarvis» en inglés y seguido, o apaga la opción
+  en Ajustes para volver a «Jarvis» a secas.
+- **Una rutina no se activa**: di su nombre tal cual («Jarvis, modo clase»). Si la frase es muy larga, lo toma
+  como una orden normal.
 
 ## Privacidad
 
 - Solo reacciona cuando oye «Jarvis». Lo que dices se pasa a texto con el reconocimiento de voz de Google
   y se envía a la IA que hayas elegido (con Ollama, la IA no sale de tu PC).
+- En el modo normal, para saber si has dicho «Jarvis», las frases que oye se pasan a texto con Google.
+  Con **Detectar «Hey Jarvis» en el PC** encendido, eso se hace dentro de tu PC y solo se envía a Google
+  lo que dices después de «Hey Jarvis».
 - Con *Controlar todo el PC* encendido, las capturas de pantalla que hace se envían a la IA elegida
   (con Ollama no salen de tu PC).
 - Nunca escribe contraseñas ni datos de pago.
@@ -225,7 +270,7 @@ Botón de la rueda (arriba a la derecha):
 | `web_mcp.py` | Buscar en internet y leer páginas (para las IA que no son Claude). |
 | `herramientas.py` | Conecta las IA que no son Claude con las herramientas (PC, web y Chrome con Playwright MCP). |
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, PowerShell. |
-| `voz.py` | Hablar (voz de Windows) y escuchar (micrófono). |
+| `voz.py` | Hablar (voz de Windows), escuchar (micrófono) y detectar «Hey Jarvis» en el PC (openWakeWord). |
 | `ui/` | La interfaz (HTML, CSS y JavaScript, mostrada con pywebview). |
 
 Para probarlo sin micrófono ni ventana: `.venv\Scripts\python jarvis.py --texto`

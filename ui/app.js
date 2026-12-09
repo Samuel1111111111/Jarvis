@@ -128,6 +128,11 @@ function separadorChat(motivo) {
   chat.scrollTop = chat.scrollHeight;
 }
 
+function ponerPalabra(local) {
+  // Con la detección en el PC hay que decir «Hey Jarvis»
+  ESTADOS.esperando.frase = local ? "Di «Hey Jarvis» y lo que necesites" : "Di «Jarvis» y lo que necesites";
+}
+
 function chatVacio() {
   const li = document.createElement("li");
   li.className = "vacio";
@@ -276,6 +281,47 @@ function filaAtajo(nombre = "", url = "") {
   return n;
 }
 
+function botonQuitar(titulo, alPulsar) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "icono-btn"; b.title = titulo; b.setAttribute("aria-label", titulo);
+  b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  b.onclick = alPulsar;
+  return b;
+}
+
+function filaRutina(nombre = "", pasos = "") {
+  const fila = document.createElement("div");
+  fila.className = "rutina";
+  const n = document.createElement("input");
+  n.type = "text"; n.placeholder = "Nombre (p. ej. modo clase)"; n.value = nombre;
+  const p = document.createElement("textarea");
+  p.placeholder = "abre moodle xarxes locals\nabre la carpeta de apuntes de Xarxes\nsilencia";
+  p.value = pasos;
+  p.rows = Math.max(3, pasos.split("\n").length + 1);
+  fila.append(n, botonQuitar("Quitar rutina", () => fila.remove()), p);
+  $("lista-rutinas").appendChild(fila);
+  return n;
+}
+
+let memoria = [];
+function pintarMemoria() {
+  const lista = $("lista-memoria");
+  lista.replaceChildren();
+  if (!memoria.length) {
+    const li = document.createElement("li");
+    li.className = "vacia"; li.textContent = "Nada todavía.";
+    lista.appendChild(li);
+    return;
+  }
+  memoria.forEach((texto, i) => {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.textContent = texto;
+    li.append(span, botonQuitar("Olvidar esto", () => { memoria.splice(i, 1); pintarMemoria(); }));
+    lista.appendChild(li);
+  });
+}
+
 async function abrirAjustes() {
   datosAjustes = await api.obtener_ajustes();
   const cont = $("motores");
@@ -298,9 +344,15 @@ async function abrirAjustes() {
   $("esfuerzo").value = datosAjustes.esfuerzo;
   $("control-pc").checked = datosAjustes.control_pc;
   $("nuevo-chat-tema").checked = datosAjustes.nuevo_chat_al_cambiar_tema;
+  $("detector-local").checked = datosAjustes.detector_local;
   $("idioma").value = datosAjustes.idioma;
+  $("tema").value = datosAjustes.tema || "azul";
   $("lista-atajos").replaceChildren();
   for (const [n, u] of Object.entries(datosAjustes.atajos)) filaAtajo(n, u);
+  $("lista-rutinas").replaceChildren();
+  for (const [n, p] of Object.entries(datosAjustes.rutinas || {})) filaRutina(n, p);
+  memoria = [...(datosAjustes.memoria || [])];
+  pintarMemoria();
   $("aviso-ajustes").textContent = "";
   $("velo").hidden = false;
   $("ajustes").classList.add("abierto");
@@ -333,16 +385,25 @@ async function guardarAjustes() {
     const [n, u] = fila.querySelectorAll("input");
     if (n.value.trim() && u.value.trim()) atajos[n.value.trim()] = u.value.trim();
   }
+  const rutinas = {};
+  for (const fila of $("lista-rutinas").querySelectorAll(".rutina")) {
+    const n = fila.querySelector("input"), p = fila.querySelector("textarea");
+    if (n.value.trim() && p.value.trim()) rutinas[n.value.trim()] = p.value.trim();
+  }
   const boton = $("guardar-ajustes");
   boton.disabled = true; boton.textContent = "Guardando…";
   const r = await api.guardar_ajustes({
     motor: motorElegido(), modelo: $("modelo").value, clave: $("clave").value,
     usar_chrome: $("usar-chrome").checked, idioma: $("idioma").value, atajos,
     esfuerzo: $("esfuerzo").value, control_pc: $("control-pc").checked, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
+    detector_local: $("detector-local").checked, rutinas, memoria, tema: $("tema").value,
     clave_playwright: $("clave-playwright").value, clave_brave: $("clave-brave").value,
   });
   boton.disabled = false; boton.textContent = "Guardar";
   if (!r.ok) { $("aviso-ajustes").textContent = r.error; return; }
+  document.body.dataset.tema = $("tema").value;
+  ponerPalabra($("detector-local").checked);
+  ponerEstado(estado);
   if (r.aviso) { $("aviso-ajustes").textContent = `Guardado, pero: ${r.aviso}`; return; }
   cerrarAjustes();
 }
@@ -351,6 +412,8 @@ async function guardarAjustes() {
 async function iniciar() {
   api = window.pywebview.api;
   const inicial = await api.estado_inicial();
+  document.body.dataset.tema = inicial.tema || "azul";
+  ponerPalabra(inicial.detector_local);
   mostrarMotor(inicial.motor);
   if (inicial.mensajes.length) inicial.mensajes.forEach(anadirMensaje); else chatVacio();
   ponerEstado(inicial.estado);
@@ -381,6 +444,7 @@ function conectarBotones() {
   $("guardar-ajustes").onclick = guardarAjustes;
   $("buscar-modelos").onclick = buscarModelos;
   $("anadir-atajo").onclick = () => filaAtajo().focus();
+  $("anadir-rutina").onclick = () => filaRutina().focus();
   $("enlace-clave").onclick = (e) => { e.preventDefault(); if (e.target.dataset.url) api.abrir_web(e.target.dataset.url); };
   $("enlace-playwright").onclick = (e) => { e.preventDefault(); api.abrir_web("https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm"); };
   $("enlace-brave").onclick = (e) => { e.preventDefault(); api.abrir_web("https://brave.com/search/api/"); };

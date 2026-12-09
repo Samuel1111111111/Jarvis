@@ -150,11 +150,12 @@ class App:
                 self.poner_estado("error")
                 self.hablar(self.error_cerebro or "No tengo ninguna IA configurada.")
                 return
-            if (nueva_interaccion and self.config.get("nuevo_chat_al_cambiar_tema", True)
-                    and self.cerebro.tiene_conversacion() and not self.cerebro.mismo_tema(orden)):
+            rutina = acciones.buscar_rutina(orden)
+            if rutina is None and (nueva_interaccion and self.config.get("nuevo_chat_al_cambiar_tema", True)
+                                   and self.cerebro.tiene_conversacion() and not self.cerebro.mismo_tema(orden)):
                 self.nuevo_chat("otro tema")
             try:
-                self.hablar(self.cerebro.pensar(orden))
+                self.hablar(self.hacer_rutina(rutina) if rutina else self.cerebro.pensar(orden))
             except cerebros.ErrorCerebro as e:
                 self.poner_estado("error")
                 self.hablar(str(e))
@@ -162,6 +163,33 @@ class App:
                 print(f"(Error inesperado: {e!r})")
                 self.poner_estado("error")
                 self.hablar("Algo ha fallado. Mira el registro.")
+
+    def hacer_rutina(self, nombre: str) -> str:
+        """Los pasos simples los hace Jarvis solo (rápido y sin gastar IA); el resto, la IA de una vez."""
+        texto = self.config.get("rutinas", {}).get(nombre, "")
+        pasos = [p.strip(" -•*\t") for p in texto.splitlines() if p.strip(" -•*\t")]
+        resto, errores = [], []
+        for paso in pasos:
+            accion = acciones.accion_directa(paso)
+            if accion:
+                errores += acciones.ejecutar([accion])
+            else:
+                resto.append(paso)
+        if resto:
+            lista = "\n".join(f"- {p}" for p in resto)
+            respuesta = self.cerebro.pensar(f"Rutina «{nombre}». Haz esto, en orden:\n{lista}")
+            return respuesta if not errores else f"{respuesta} Pero: {' '.join(errores)}"
+        if errores:
+            return "Ha habido un problema: " + " ".join(errores)
+        return f"Listo: {nombre}."
+
+    def rutina_al_encender(self) -> None:
+        """Si hay una rutina llamada «al encender», se hace al arrancar Jarvis."""
+        nombre = next((n for n in self.config.get("rutinas", {}) if normalizar(n) in ("al encender", "al iniciar")), None)
+        if nombre and self.cerebro is not None:
+            time.sleep(5)  # que le dé tiempo a Windows a terminar de arrancar
+            self.atender(nombre)
+            self.poner_estado("esperando")
 
     def atender_desde_ventana(self, texto: str) -> None:
         texto = texto.strip()
@@ -192,7 +220,7 @@ class App:
     def bucle_voz(self) -> None:
         voz.preparar_hilo()
         try:
-            self.oido = voz.Oido(self.config.get("idioma", "es-ES"))
+            self.oido = voz.Oido(self.config.get("idioma", "es-ES"), self.config.get("detector_local", False))
         except Exception as e:
             print(f"Micrófono no disponible: {e!r}")
             self.poner_estado("esperando")
@@ -201,11 +229,19 @@ class App:
         self.poner_estado("esperando")
         if self.error_cerebro:
             self.mensaje("sistema", self.error_cerebro)
+        if self.oido.error_detector:
+            self.mensaje("sistema", self.oido.error_detector)
         while not self.saliendo:
             if self.pausado:
                 time.sleep(0.3)
                 continue
-            texto = self.oido.escuchar()
+            manual = time.time() < self.escucha_manual_hasta
+            if self.oido.local and not manual:
+                # «Hey Jarvis» se detecta en el PC: no sale nada a internet hasta oírlo
+                texto = self.oido.esperar_jarvis(lambda: self.pausado or self.saliendo or not self.oido.local
+                                                 or time.time() < self.escucha_manual_hasta)
+            else:
+                texto = self.oido.escuchar(espera=8 if self.oido.local else None)
             if not texto or self.pausado:
                 continue
             self.emitir({"tipo": "oido", "texto": texto})
@@ -307,6 +343,7 @@ class App:
 
     def al_arrancar(self) -> None:
         threading.Thread(target=self.bucle_voz, daemon=True).start()
+        threading.Thread(target=self.rutina_al_encender, daemon=True).start()
         try:
             self.iniciar_bandeja()
         except Exception as e:
@@ -328,7 +365,8 @@ class Api:
 
     def estado_inicial(self):
         a = self._app
-        return {"estado": a.estado, "pausado": a.pausado, "mensajes": a.mensajes, "motor": a.resumen_motor()}
+        return {"estado": a.estado, "pausado": a.pausado, "mensajes": a.mensajes, "motor": a.resumen_motor(),
+                "tema": a.config.get("tema", "azul"), "detector_local": a.config.get("detector_local", False)}
 
     def enviar(self, texto):
         if texto and texto.strip():
@@ -388,6 +426,8 @@ class Api:
             "esfuerzo": c.get("esfuerzo", "high"), "esfuerzos": cerebros.ESFUERZOS,
             "control_pc": c.get("control_pc", True),
             "nuevo_chat_al_cambiar_tema": c.get("nuevo_chat_al_cambiar_tema", True),
+            "detector_local": c.get("detector_local", False),
+            "rutinas": c.get("rutinas", {}), "memoria": c.get("memoria", []), "tema": c.get("tema", "azul"),
             "tiene_clave": {m: bool(claves.get(m)) for m in [*cerebros.MOTORES, "playwright", "brave"]},
             "motores": cerebros.MOTORES,
         }
@@ -420,11 +460,21 @@ class Api:
         if datos.get("esfuerzo") in cerebros.ESFUERZOS:
             a.config["esfuerzo"] = datos["esfuerzo"]
         a.config["nuevo_chat_al_cambiar_tema"] = bool(datos.get("nuevo_chat_al_cambiar_tema", True))
+        a.config["detector_local"] = bool(datos.get("detector_local", False))
+        if datos.get("tema") in ("azul", "rojo"):
+            a.config["tema"] = datos["tema"]
+        a.config["rutinas"] = {k.strip(): v.strip() for k, v in (datos.get("rutinas") or {}).items()
+                               if k.strip() and v.strip()}
+        if isinstance(datos.get("memoria"), list):
+            a.config["memoria"] = [m.strip() for m in datos["memoria"] if isinstance(m, str) and m.strip()]
         a.config["atajos"] = {k.strip(): v.strip() for k, v in (datos.get("atajos") or {}).items()
                               if k.strip() and v.strip()}
         ajustes.guardar(a.config)
         if a.oido is not None:
             a.oido.idioma = a.config["idioma"]
+            a.oido.usar_detector(a.config["detector_local"])
+            if a.oido.error_detector:
+                a.mensaje("sistema", a.oido.error_detector)
         with a.ocupado:
             habia_chat = a.cerebro is not None and a.cerebro.tiene_conversacion()
             a.crear_cerebro()

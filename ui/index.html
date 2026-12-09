@@ -175,6 +175,15 @@
       <p class="ayuda">También empieza uno nuevo al salir de Jarvis, al decir «adiós» o tras 10 minutos sin hablar. Esconder o minimizar la ventana no lo cambia.</p>
     </fieldset>
 
+    <fieldset>
+      <label class="interruptor">
+        <input type="checkbox" id="detector-local">
+        <span></span>
+        Detectar «Hey Jarvis» en el PC, sin internet (beta)
+      </label>
+      <p class="ayuda">Más rápido y privado: no se envía nada hasta que dices «Hey Jarvis», pronunciado en inglés («jei yárvis»). Lo que dices después sí se pasa a texto con Google. Si no te reconoce bien, apágalo y vuelve a «Jarvis» a secas.</p>
+    </fieldset>
+
     <fieldset id="grupo-pc">
       <label class="interruptor">
         <input type="checkbox" id="control-pc">
@@ -218,10 +227,31 @@
     </fieldset>
 
     <fieldset>
+      <legend>Colores de la ventana</legend>
+      <select id="tema" aria-label="Colores de la ventana">
+        <option value="azul">Azul (el de siempre)</option>
+        <option value="rojo">Rojo y dorado</option>
+      </select>
+    </fieldset>
+
+    <fieldset>
       <legend>Atajos</legend>
       <p class="ayuda">Webs que puedes pedir por su nombre: «Jarvis, abre el Moodle de Xarxes Locals».</p>
       <div id="lista-atajos" class="lista-atajos"></div>
       <button class="boton" id="anadir-atajo" type="button">Añadir atajo</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>Rutinas</legend>
+      <p class="ayuda">Varias cosas de una vez diciendo su nombre: «Jarvis, modo clase». Escribe un paso por línea, como se lo dirías. Lo simple (abrir un atajo, una web o un programa, el volumen) lo hace al momento sin gastar IA. Si la llamas «al encender», se hace sola al arrancar el PC.</p>
+      <div id="lista-rutinas" class="lista-rutinas"></div>
+      <button class="boton" id="anadir-rutina" type="button">Añadir rutina</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>Lo que recuerda</legend>
+      <p class="ayuda">Lo que le has pedido con «Jarvis, recuerda que…». Lo tiene en cuenta en todas las conversaciones. Quita lo que ya no sirva, o dile «Jarvis, olvida…».</p>
+      <ul id="lista-memoria" class="lista-memoria"></ul>
     </fieldset>
   </div>
 
