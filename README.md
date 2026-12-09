@@ -68,8 +68,57 @@ Con las IA que no son Claude, el instalador pone también **Node.js**, que hace 
 - La **X** solo esconde la ventana: Jarvis sigue escuchando. Para cerrarlo del todo, clic derecho en el icono
   junto al reloj → **Salir**.
 
-El núcleo cambia de color según lo que hace: azul esperando, verde escuchándote, ámbar pensando,
-gris en pausa, rojo si algo falla.
+## La pantalla principal
+
+![Partes de la pantalla principal, numeradas](docs/pantalla.png)
+
+**Arriba**
+
+1. **Estado**: qué está haciendo ahora mismo: *Esperando*, *Escuchando*, *Pensando*, *Pausado* o un error.
+   Al lado tienes la hora y la fecha.
+2. **Botones**, de izquierda a derecha:
+   - **Pausa** (‖): deja de escuchar el micrófono hasta que lo vuelvas a pulsar. Útil en clase o en una llamada.
+   - **Ajustes** (engranaje): elegir la IA, la voz, el control del PC, Chrome, los atajos… (ver [Ajustes](#ajustes)).
+   - **Minimizar** (–).
+   - **Esconder** (X): la ventana se va, pero Jarvis **sigue escuchando** desde el icono junto al reloj de
+     Windows. Clic derecho en ese icono → *Parar lo que está haciendo* o *Salir* para cerrarlo del todo.
+
+**Columna izquierda**
+
+3. **Equipo**: uso del procesador (con una gráfica del último minuto), memoria y batería.
+4. **Inteligencia**: qué IA está usando, con qué modelo y qué esfuerzo. Púlsalo para cambiarla.
+   Si la IA no está disponible (sin sesión, sin clave, límite agotado), aquí sale en rojo el porqué.
+5. **Atajos**: tus webs y programas guardados. Púlsalos para abrirlos, o di «Jarvis, abre moodle».
+   Se añaden en Ajustes.
+
+**Centro**
+
+6. **El núcleo**: cambia de color según lo que hace:
+
+   | Color | Significa |
+   |---|---|
+   | Azul | Esperando a que digas «Jarvis» |
+   | Verde | Te está escuchando |
+   | Ámbar | Pensando o haciendo la tarea |
+   | Gris | En pausa, no escucha |
+   | Rojo | Algo ha fallado (el motivo sale en el chat y en *Inteligencia*) |
+
+   Debajo, una frase corta de lo que está haciendo («Un momento…», «Te escucho…»).
+7. **Lo que ha oído**: la frase tal cual la ha entendido. Si ves que ha oído mal, repítela o escríbela.
+8. **Parar**: solo aparece mientras trabaja. Corta la tarea al momento.
+
+   Antes de algo que no se puede deshacer (enviar una entrega, mandar un correo, borrar archivos,
+   ejecutar un comando) Jarvis te pregunta primero y contestas «sí» o «no» de voz. Si no tienes micrófono,
+   aparece aquí un aviso con los botones **Sí, hazlo** / **No**.
+
+**Columna derecha**
+
+9. **Conversación**: lo que le has pedido (a la derecha) y lo que te ha contestado (a la izquierda, con una
+   raya azul), con la hora. Si cambias de tema, Jarvis lo nota solo y pone la línea *«Otro tema: chat nuevo»*,
+   así no arrastra lo anterior y gasta menos.
+10. **Nuevo chat**: empieza una conversación de cero a mano.
+11. **Escribir**: escribe una orden y pulsa Intro o la flecha. El **micrófono** sirve para hablarle sin decir
+    «Jarvis»: lo pulsas y hablas.
 
 ## Ajustes
 
