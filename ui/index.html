@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body data-estado="iniciando">
+
+<header class="barra pywebview-drag-region">
+  <div class="marca">
+    <span class="marca-nombre">JARVIS</span>
+    <span class="estado-pill"><i></i><span id="estado-texto">Arrancando</span></span>
+  </div>
+  <div class="reloj">
+    <span id="hora">--:--</span>
+    <span id="fecha"></span>
+  </div>
+  <div class="botones-ventana">
+    <button id="btn-pausa" class="icono-btn" title="Pausar (no escuchar)" aria-label="Pausar">
+      <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+    </button>
+    <button id="btn-ajustes" class="icono-btn" title="Ajustes" aria-label="Ajustes">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
+    </button>
+    <span class="separador"></span>
+    <button id="btn-minimizar" class="icono-btn" title="Minimizar" aria-label="Minimizar">
+      <svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg>
+    </button>
+    <button id="btn-cerrar" class="icono-btn cerrar" title="Esconder (sigue escuchando)" aria-label="Esconder">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="tablero">
+
+  <aside class="columna izquierda">
+    <section class="panel">
+      <h2>Equipo</h2>
+      <div class="medidor">
+        <div class="medidor-fila"><span>Procesador</span><b id="cpu">0%</b></div>
+        <svg class="grafica" viewBox="0 0 120 32" preserveAspectRatio="none"><polyline id="cpu-linea" points=""/></svg>
+      </div>
+      <div class="medidor">
+        <div class="medidor-fila"><span>Memoria</span><b id="ram">0%</b></div>
+        <div class="barra-progreso"><i id="ram-barra"></i></div>
+      </div>
+      <div class="medidor" id="bloque-bateria" hidden>
+        <div class="medidor-fila"><span id="bateria-nombre">Batería</span><b id="bateria">0%</b></div>
+        <div class="barra-progreso"><i id="bateria-barra"></i></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Inteligencia</h2>
+      <button class="motor" id="motor" title="Cambiar en los ajustes">
+        <span id="motor-nombre">—</span>
+        <small id="motor-modelo"></small>
+      </button>
+      <p class="motor-error" id="motor-error" hidden></p>
+    </section>
+
+    <section class="panel panel-atajos">
+      <h2>Atajos</h2>
+      <ul id="atajos" class="atajos"></ul>
+    </section>
+  </aside>
+
+  <section class="centro">
+    <div class="nucleo" aria-hidden="true">
+      <svg viewBox="0 0 400 400">
+        <defs>
+          <radialGradient id="g-orbe" cx="50%" cy="45%" r="55%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity=".95"/>
+            <stop offset="35%" stop-color="var(--acento)" stop-opacity=".85"/>
+            <stop offset="100%" stop-color="var(--acento)" stop-opacity="0"/>
+          </radialGradient>
+          <filter id="f-brillo" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="3.5" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g class="anillo a1" id="marcas"></g>
+        <circle class="anillo a2" cx="200" cy="200" r="168"/>
+        <circle class="anillo a3" cx="200" cy="200" r="150"/>
+        <circle class="anillo a4" cx="200" cy="200" r="132"/>
+        <circle class="anillo a5" cx="200" cy="200" r="104"/>
+        <g class="ondas" id="ondas" filter="url(#f-brillo)"></g>
+        <circle class="orbe-halo" cx="200" cy="200" r="78"/>
+        <circle class="orbe" cx="200" cy="200" r="62" fill="url(#g-orbe)"/>
+        <circle class="orbe-aro" cx="200" cy="200" r="62" filter="url(#f-brillo)"/>
+      </svg>
+    </div>
+    <p class="frase" id="frase">Arrancando…</p>
+    <p class="oido" id="oido"></p>
+    <div class="confirmar" id="confirmar" hidden>
+      <p id="confirmar-pregunta"></p>
+      <div>
+        <button class="boton primario" id="confirmar-si">Sí, hazlo</button>
+        <button class="boton" id="confirmar-no">No</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="columna derecha">
+    <h2>Conversación</h2>
+    <ol class="chat" id="chat"></ol>
+    <form class="entrada" id="entrada">
+      <input id="texto" type="text" autocomplete="off" placeholder="Escribe una orden…">
+      <button type="button" class="icono-btn micro" id="btn-micro" title="Hablar sin decir «Jarvis»" aria-label="Hablar">
+        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+      </button>
+      <button type="submit" class="icono-btn enviar" title="Enviar" aria-label="Enviar">
+        <svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+      </button>
+    </form>
+  </section>
+</main>
+
+<!-- Ajustes -->
+<div class="velo" id="velo" hidden></div>
+<aside class="ajustes" id="ajustes" aria-hidden="true">
+  <header>
+    <h2>Ajustes</h2>
+    <button class="icono-btn" id="ajustes-cerrar" aria-label="Cerrar ajustes">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+
+  <div class="ajustes-cuerpo">
+    <fieldset>
+      <legend>Qué inteligencia usa</legend>
+      <div class="motores" id="motores"></div>
+    </fieldset>
+
+    <fieldset id="grupo-clave" hidden>
+      <legend>Clave de la API</legend>
+      <input type="password" id="clave" autocomplete="off">
+      <p class="ayuda"><a href="#" id="enlace-clave">Conseguir una clave</a>. Se guarda solo en este PC.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Modelo</legend>
+      <div class="fila">
+        <select id="modelo"></select>
+        <button class="boton" id="buscar-modelos" type="button">Buscar modelos</button>
+      </div>
+      <p class="ayuda" id="ayuda-modelo"></p>
+    </fieldset>
+
+    <fieldset id="grupo-chrome">
+      <label class="interruptor">
+        <input type="checkbox" id="usar-chrome">
+        <span></span>
+        Dejar que use mi Chrome con la extensión Claude in Chrome
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Idioma en el que le hablas</legend>
+      <select id="idioma">
+        <option value="es-ES">Español</option>
+        <option value="ca-ES">Català</option>
+        <option value="en-US">English</option>
+      </select>
+    </fieldset>
+
+    <fieldset>
+      <legend>Atajos</legend>
+      <p class="ayuda">Webs que puedes pedir por su nombre: «Jarvis, abre el Moodle de Xarxes Locals».</p>
+      <div id="lista-atajos" class="lista-atajos"></div>
+      <button class="boton" id="anadir-atajo" type="button">Añadir atajo</button>
+    </fieldset>
+  </div>
+
+  <footer>
+    <p class="aviso" id="aviso-ajustes"></p>
+    <button class="boton" id="cancelar-ajustes" type="button">Cancelar</button>
+    <button class="boton primario" id="guardar-ajustes" type="button">Guardar</button>
+  </footer>
+</aside>
+
+<script src="app.js"></script>
+</body>
+</html>

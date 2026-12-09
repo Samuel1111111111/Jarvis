@@ -1,0 +1,344 @@
+// JARVIS — lógica de la ventana. Habla con Python a través de window.pywebview.api
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+let api = null;
+
+const ESTADOS = {
+  iniciando:  { pill: "Arrancando", frase: "Arrancando…" },
+  esperando:  { pill: "Esperando",  frase: "Di «Jarvis» y lo que necesites" },
+  escuchando: { pill: "Escuchando", frase: "Te escucho…" },
+  pensando:   { pill: "Pensando",   frase: "Un momento…" },
+  hablando:   { pill: "Hablando",   frase: null },
+  pausado:    { pill: "En pausa",   frase: "En pausa. No escucho hasta que me reanudes." },
+  error:      { pill: "Error",      frase: null },
+};
+
+const DESCRIPCION_MOTOR = {
+  claude_code: "Usa tu suscripción de Claude. Puede usar tu Chrome.",
+  openai: "Necesita una clave de la API de OpenAI (de pago).",
+  gemini: "Necesita una clave de Google AI Studio (tiene uso gratuito).",
+  ollama: "Gratis y sin enviar nada fuera. Necesita Ollama instalado.",
+};
+
+const CORTO_CLAUDE = { sonnet: "Sonnet", opus: "Opus", haiku: "Haiku" };
+const NOMBRES_CLAUDE = { sonnet: "Sonnet (rápido, recomendado)", opus: "Opus (más listo, gasta más)", haiku: "Haiku (el más rápido)" };
+
+let estado = "iniciando";
+let ultimaRespuesta = "";
+
+/* ------------------------------------------------------------- el núcleo */
+function construirNucleo() {
+  const svg = "http://www.w3.org/2000/svg";
+  const marcas = $("marcas");
+  for (let i = 0; i < 120; i++) {
+    const larga = i % 10 === 0;
+    const a = (i / 120) * Math.PI * 2;
+    const r1 = larga ? 176 : 183, r2 = 191;
+    const l = document.createElementNS(svg, "line");
+    l.setAttribute("x1", 200 + r1 * Math.cos(a)); l.setAttribute("y1", 200 + r1 * Math.sin(a));
+    l.setAttribute("x2", 200 + r2 * Math.cos(a)); l.setAttribute("y2", 200 + r2 * Math.sin(a));
+    if (larga) l.classList.add("larga");
+    marcas.appendChild(l);
+  }
+  const ondas = $("ondas");
+  const lineas = [];
+  for (let i = 0; i < 64; i++) {
+    const l = document.createElementNS(svg, "line");
+    ondas.appendChild(l);
+    lineas.push({ l, a: (i / 64) * Math.PI * 2, v: 0 });
+  }
+  return lineas;
+}
+
+function animarOndas(lineas) {
+  const reducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let t = 0;
+  function paso() {
+    t += 0.016;
+    for (const [i, o] of lineas.entries()) {
+      let objetivo;
+      switch (estado) {
+        case "escuchando": objetivo = 5 + Math.abs(Math.sin(t * 6 + i * 0.9)) * 10 + Math.random() * 6; break;
+        case "hablando":   objetivo = 3 + Math.abs(Math.sin(t * 9 + i * 0.5)) * 14 * Math.random(); break;
+        case "pensando":   objetivo = 2 + Math.max(0, Math.sin(t * 5 - i * 0.35)) * 12; break;
+        case "pausado":    objetivo = 1; break;
+        default:           objetivo = 2 + Math.abs(Math.sin(t * 1.2 + i * 0.4)) * 3;
+      }
+      o.v += (objetivo - o.v) * 0.18;
+      const r1 = 86, r2 = 86 + o.v;
+      o.l.setAttribute("x1", 200 + r1 * Math.cos(o.a)); o.l.setAttribute("y1", 200 + r1 * Math.sin(o.a));
+      o.l.setAttribute("x2", 200 + r2 * Math.cos(o.a)); o.l.setAttribute("y2", 200 + r2 * Math.sin(o.a));
+    }
+    if (!reducido) requestAnimationFrame(paso);
+  }
+  paso();
+}
+
+/* ---------------------------------------------------------- estado y chat */
+function ponerEstado(nuevo) {
+  estado = ESTADOS[nuevo] ? nuevo : "esperando";
+  document.body.dataset.estado = estado;
+  const info = ESTADOS[estado];
+  $("estado-texto").textContent = info.pill;
+  $("frase").textContent = info.frase ?? ultimaRespuesta;
+  $("btn-pausa").title = estado === "pausado" ? "Reanudar" : "Pausar (no escuchar)";
+  $("btn-micro").classList.toggle("activo", estado === "escuchando");
+}
+
+function anadirMensaje(m) {
+  const chat = $("chat");
+  chat.querySelector(".vacio")?.remove();
+  const li = document.createElement("li");
+  li.className = m.quien;
+  const hora = document.createElement("time");
+  hora.textContent = m.hora || "";
+  li.append(hora, document.createTextNode(m.texto));
+  chat.appendChild(li);
+  chat.scrollTop = chat.scrollHeight;
+  if (m.quien === "jarvis") {
+    ultimaRespuesta = m.texto;
+    if (estado === "hablando" || estado === "error") $("frase").textContent = m.texto;
+  }
+}
+
+function chatVacio() {
+  const li = document.createElement("li");
+  li.className = "vacio";
+  li.textContent = "Aquí verás lo que le pides a Jarvis y lo que te contesta.";
+  $("chat").appendChild(li);
+}
+
+function mostrarMotor(m) {
+  $("motor-nombre").textContent = m.nombre;
+  $("motor-modelo").textContent = m.modelo ? (CORTO_CLAUDE[m.modelo] ?? m.modelo) : "Modelo automático";
+  $("motor-error").hidden = !m.error;
+  $("motor-error").textContent = m.error || "";
+  const lista = $("atajos");
+  lista.replaceChildren();
+  if (!m.atajos.length) {
+    const li = document.createElement("li");
+    li.className = "vacio";
+    li.append("Todavía no tienes atajos. ");
+    const b = document.createElement("button");
+    b.textContent = "Añadir uno";
+    b.onclick = abrirAjustes;
+    li.append(b);
+    lista.appendChild(li);
+    return;
+  }
+  for (const nombre of m.atajos) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.textContent = nombre;
+    b.title = `Abrir ${nombre}`;
+    b.onclick = () => api.abrir_atajo(nombre);
+    li.appendChild(b);
+    lista.appendChild(li);
+  }
+}
+
+// Python llama a esto con cada novedad
+window.jarvis = {
+  recibir(e) {
+    if (e.tipo === "estado") ponerEstado(e.valor);
+    else if (e.tipo === "mensaje") anadirMensaje(e);
+    else if (e.tipo === "oido") $("oido").textContent = `«${e.texto}»`;
+    else if (e.tipo === "motor") mostrarMotor(e.valor);
+    else if (e.tipo === "confirmar") { $("confirmar-pregunta").textContent = e.pregunta; $("confirmar").hidden = false; }
+    else if (e.tipo === "confirmado") $("confirmar").hidden = true;
+  },
+};
+
+/* ------------------------------------------------------------ reloj y equipo */
+function reloj() {
+  const ahora = new Date();
+  $("hora").textContent = ahora.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  const fecha = ahora.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+  $("fecha").textContent = fecha.charAt(0).toUpperCase() + fecha.slice(1);
+}
+
+const historialCpu = Array(40).fill(0);
+async function equipo() {
+  try {
+    const d = await api.sistema();
+    historialCpu.push(d.cpu); historialCpu.shift();
+    $("cpu").textContent = `${Math.round(d.cpu)}%`;
+    $("cpu-linea").setAttribute("points",
+      historialCpu.map((v, i) => `${(i / (historialCpu.length - 1)) * 120},${31 - (v / 100) * 30}`).join(" "));
+    $("ram").textContent = `${Math.round(d.ram)}%`;
+    $("ram-barra").style.width = `${d.ram}%`;
+    if (d.bateria !== undefined) {
+      $("bloque-bateria").hidden = false;
+      $("bateria").textContent = `${d.bateria}%`;
+      $("bateria-nombre").textContent = d.cargando ? "Batería (cargando)" : "Batería";
+      $("bateria-barra").style.width = `${d.bateria}%`;
+    }
+  } catch { /* la ventana puede ir por delante de Python un momento */ }
+}
+
+/* ----------------------------------------------------------------- ajustes */
+let datosAjustes = null;
+
+function opcion(valor, texto) {
+  const o = document.createElement("option");
+  o.value = valor; o.textContent = texto;
+  return o;
+}
+
+function motorElegido() {
+  return document.querySelector('input[name="motor"]:checked')?.value || "claude_code";
+}
+
+function rellenarModelos(motor, lista, elegido) {
+  const sel = $("modelo");
+  sel.replaceChildren();
+  if (motor === "claude_code") {
+    for (const [v, t] of Object.entries(NOMBRES_CLAUDE)) sel.appendChild(opcion(v, t));
+    sel.value = elegido || "sonnet";
+    return;
+  }
+  sel.appendChild(opcion("", "Automático (uno rápido)"));
+  const todos = new Set(lista);
+  if (elegido) todos.add(elegido);
+  for (const m of todos) sel.appendChild(opcion(m, m));
+  sel.value = elegido || "";
+}
+
+function alCambiarMotor() {
+  const motor = motorElegido();
+  const info = datosAjustes.motores[motor];
+  $("grupo-clave").hidden = !info.necesita_clave;
+  $("grupo-chrome").hidden = motor !== "claude_code";
+  $("clave").value = "";
+  $("clave").placeholder = datosAjustes.tiene_clave[motor] ? "Ya hay una clave guardada" : "Pega aquí tu clave";
+  $("enlace-clave").dataset.url = info.web_clave || "";
+  $("buscar-modelos").hidden = motor === "claude_code";
+  $("ayuda-modelo").textContent = motor === "ollama"
+    ? "Descarga modelos con «ollama pull nombre» y pulsa Buscar modelos."
+    : motor === "claude_code" ? "" : "Pulsa Buscar modelos para ver los que tienes disponibles.";
+  rellenarModelos(motor, [], datosAjustes.modelos[motor]);
+}
+
+function filaAtajo(nombre = "", url = "") {
+  const fila = document.createElement("div");
+  fila.className = "atajo";
+  const n = document.createElement("input");
+  n.type = "text"; n.placeholder = "Nombre"; n.value = nombre;
+  const u = document.createElement("input");
+  u.type = "url"; u.placeholder = "https://…"; u.value = url;
+  const quitar = document.createElement("button");
+  quitar.type = "button"; quitar.className = "icono-btn"; quitar.title = "Quitar atajo"; quitar.setAttribute("aria-label", "Quitar atajo");
+  quitar.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  quitar.onclick = () => fila.remove();
+  fila.append(n, u, quitar);
+  $("lista-atajos").appendChild(fila);
+  return n;
+}
+
+async function abrirAjustes() {
+  datosAjustes = await api.obtener_ajustes();
+  const cont = $("motores");
+  cont.replaceChildren();
+  for (const [id, info] of Object.entries(datosAjustes.motores)) {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "radio"; input.name = "motor"; input.value = id;
+    input.checked = id === datosAjustes.motor;
+    input.onchange = alCambiarMotor;
+    const nombre = document.createElement("span");
+    nombre.textContent = info.nombre;
+    const desc = document.createElement("small");
+    desc.textContent = DESCRIPCION_MOTOR[id] || "";
+    label.append(input, nombre, desc);
+    cont.appendChild(label);
+  }
+  alCambiarMotor();
+  $("usar-chrome").checked = datosAjustes.usar_chrome;
+  $("idioma").value = datosAjustes.idioma;
+  $("lista-atajos").replaceChildren();
+  for (const [n, u] of Object.entries(datosAjustes.atajos)) filaAtajo(n, u);
+  $("aviso-ajustes").textContent = "";
+  $("velo").hidden = false;
+  $("ajustes").classList.add("abierto");
+  $("ajustes").setAttribute("aria-hidden", "false");
+}
+
+function cerrarAjustes() {
+  $("velo").hidden = true;
+  $("ajustes").classList.remove("abierto");
+  $("ajustes").setAttribute("aria-hidden", "true");
+}
+
+async function buscarModelos() {
+  const motor = motorElegido();
+  const boton = $("buscar-modelos");
+  boton.disabled = true; boton.textContent = "Buscando…";
+  const r = await api.listar_modelos(motor, $("clave").value);
+  boton.disabled = false; boton.textContent = "Buscar modelos";
+  if (!r.ok) { $("ayuda-modelo").textContent = r.error; return; }
+  const actual = $("modelo").value;
+  rellenarModelos(motor, r.modelos, actual || r.recomendado);
+  $("ayuda-modelo").textContent = r.modelos.length
+    ? `${r.modelos.length} modelos disponibles. Te he marcado uno rápido.`
+    : "No hay modelos. En Ollama, descarga uno con «ollama pull nombre».";
+}
+
+async function guardarAjustes() {
+  const atajos = {};
+  for (const fila of $("lista-atajos").querySelectorAll(".atajo")) {
+    const [n, u] = fila.querySelectorAll("input");
+    if (n.value.trim() && u.value.trim()) atajos[n.value.trim()] = u.value.trim();
+  }
+  const boton = $("guardar-ajustes");
+  boton.disabled = true; boton.textContent = "Guardando…";
+  const r = await api.guardar_ajustes({
+    motor: motorElegido(), modelo: $("modelo").value, clave: $("clave").value,
+    usar_chrome: $("usar-chrome").checked, idioma: $("idioma").value, atajos,
+  });
+  boton.disabled = false; boton.textContent = "Guardar";
+  if (!r.ok) { $("aviso-ajustes").textContent = r.error; return; }
+  if (r.aviso) { $("aviso-ajustes").textContent = `Guardado, pero: ${r.aviso}`; return; }
+  cerrarAjustes();
+}
+
+/* ---------------------------------------------------------------- arranque */
+async function iniciar() {
+  api = window.pywebview.api;
+  const inicial = await api.estado_inicial();
+  mostrarMotor(inicial.motor);
+  if (inicial.mensajes.length) inicial.mensajes.forEach(anadirMensaje); else chatVacio();
+  ponerEstado(inicial.estado);
+  equipo(); setInterval(equipo, 2000);
+}
+
+function conectarBotones() {
+  $("btn-pausa").onclick = () => api.alternar_pausa();
+  $("btn-ajustes").onclick = abrirAjustes;
+  $("motor").onclick = abrirAjustes;
+  $("btn-minimizar").onclick = () => api.minimizar();
+  $("btn-cerrar").onclick = () => api.ocultar();
+  $("btn-micro").onclick = async () => {
+    if (!(await api.escuchar())) anadirMensaje({ quien: "sistema", texto: "No hay micrófono. Escríbeme la orden.", hora: "" });
+  };
+  $("entrada").onsubmit = (e) => {
+    e.preventDefault();
+    const texto = $("texto").value.trim();
+    if (texto) { api.enviar(texto); $("texto").value = ""; }
+  };
+  $("confirmar-si").onclick = () => api.responder_confirmacion(true);
+  $("confirmar-no").onclick = () => api.responder_confirmacion(false);
+  $("ajustes-cerrar").onclick = cerrarAjustes;
+  $("cancelar-ajustes").onclick = cerrarAjustes;
+  $("velo").onclick = cerrarAjustes;
+  $("guardar-ajustes").onclick = guardarAjustes;
+  $("buscar-modelos").onclick = buscarModelos;
+  $("anadir-atajo").onclick = () => filaAtajo().focus();
+  $("enlace-clave").onclick = (e) => { e.preventDefault(); if (e.target.dataset.url) api.abrir_web(e.target.dataset.url); };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") cerrarAjustes(); });
+}
+
+animarOndas(construirNucleo());
+reloj(); setInterval(reloj, 1000);
+conectarBotones();
+if (window.pywebview?.api) iniciar(); else window.addEventListener("pywebviewready", iniciar);

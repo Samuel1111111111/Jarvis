@@ -1,4 +1,11 @@
 {
+  "motor": "claude_code",
+  "modelos": {
+    "claude_code": "sonnet",
+    "openai": "",
+    "gemini": "",
+    "ollama": ""
+  },
   "palabras_clave": [
     "jarvis",
     "yarvis",
@@ -7,7 +14,6 @@
     "chavis"
   ],
   "idioma": "es-ES",
-  "modelo": "sonnet",
   "usar_chrome": true,
   "segundos_conversacion": 8,
   "minutos_memoria": 10,

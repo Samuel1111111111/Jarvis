@@ -1,60 +1,96 @@
-﻿# Instalador de Jarvis: deja todo listo y lo arranca en segundo plano.
+﻿# Instalador de Jarvis: deja todo listo y lo arranca.
 $ErrorActionPreference = "Stop"
 $carpeta = $PSScriptRoot
 Set-Location $carpeta
 Write-Host "=== Instalando Jarvis ===" -ForegroundColor Cyan
 
-# 1. Python
+# 1. Python y librerías
 if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
     Write-Host "Falta Python. Instala Python 3.12 marcando 'Add python.exe to PATH' y vuelve a abrir este instalador." -ForegroundColor Yellow
     Start-Process "https://www.python.org/downloads/"
     Read-Host "Pulsa Enter para salir"; exit 1
 }
 if (-not (Test-Path ".venv")) { py -3 -m venv .venv }
+Write-Host "Instalando librerías (tarda un poco la primera vez)..."
 & .venv\Scripts\python.exe -m pip install --upgrade pip --quiet
 & .venv\Scripts\python.exe -m pip install -r requirements.txt --quiet
 if ($LASTEXITCODE -ne 0) { Read-Host "Error instalando librerías. Pulsa Enter para salir"; exit 1 }
 
-# 2. Claude Code (usa tu cuenta Pro; Jarvis lo usa por detrás)
-$env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
-if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
-    Write-Host "Instalando Claude Code..." -ForegroundColor Cyan
-    Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
-    $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
-}
-$estado = claude auth status --json | ConvertFrom-Json
-if (-not $estado.loggedIn) {
-    Write-Host "Inicia sesión con tu cuenta de Claude (la del plan Pro) en el navegador que se abre." -ForegroundColor Yellow
-    claude auth login --claudeai
-}
-
-# 3. Conectar la extensión Claude in Chrome (solo la primera vez)
+# 2. Elegir la inteligencia
 Write-Host ""
-Write-Host "Ahora se abre Claude Code conectado a Chrome, para dar permisos a la extensión." -ForegroundColor Yellow
-Write-Host " - Ten Chrome abierto con la extensión Claude in Chrome (misma cuenta)."
-Write-Host " - Escribe:  abre google.com en Chrome   y acepta lo que te pida."
-Write-Host " - Cuando se abra Google, escribe  /exit"
-Read-Host "Pulsa Enter para empezar"
-claude --chrome
+Write-Host "¿Qué inteligencia quieres que use Jarvis? (se puede cambiar luego en Ajustes)" -ForegroundColor Cyan
+Write-Host "  1) Claude con tu plan Pro o Max (recomendado, puede usar tu Chrome)"
+Write-Host "  2) ChatGPT (necesita clave de la API de OpenAI, de pago)"
+Write-Host "  3) Gemini (necesita clave de Google AI Studio, tiene uso gratis)"
+Write-Host "  4) Ollama (gratis y en tu PC, sin internet; va mejor con un PC potente)"
+$opcion = Read-Host "Escribe 1, 2, 3 o 4"
+$motor = @{ "1" = "claude_code"; "2" = "openai"; "3" = "gemini"; "4" = "ollama" }[$opcion]
+if (-not $motor) { $motor = "claude_code" }
+& .venv\Scripts\python.exe -c "import ajustes as a; c = a.cargar(); c['motor'] = '$motor'; a.guardar(c)"
 
-# 4. Accesos directos: escritorio + arrancar con Windows (sin ventana)
+if ($motor -eq "claude_code") {
+    $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
+    if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
+        Write-Host "Instalando Claude Code (Jarvis lo usa por detrás con tu cuenta)..." -ForegroundColor Cyan
+        Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
+        $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
+    }
+    $estado = claude auth status --json | ConvertFrom-Json
+    if (-not $estado.loggedIn) {
+        Write-Host "Inicia sesión con tu cuenta de Claude en el navegador que se abre." -ForegroundColor Yellow
+        claude auth login --claudeai
+    }
+    $usarChrome = Read-Host "¿Tienes la extensión Claude in Chrome y quieres que Jarvis la use? (s/n)"
+    if ($usarChrome -like "s*") {
+        Write-Host ""
+        Write-Host "Se abre Claude conectado a Chrome para dar permisos a la extensión (solo esta vez):" -ForegroundColor Yellow
+        Write-Host " - Ten Chrome abierto con la extensión (misma cuenta de Claude)."
+        Write-Host " - Escribe:  abre google.com en Chrome   y acepta lo que te pida."
+        Write-Host " - Cuando se abra Google, escribe  /exit"
+        Read-Host "Pulsa Enter para empezar"
+        claude --chrome
+    } else {
+        & .venv\Scripts\python.exe -c "import ajustes as a; c = a.cargar(); c['usar_chrome'] = False; a.guardar(c)"
+    }
+}
+elseif ($motor -eq "openai") {
+    Write-Host "Crea una clave en la página que se abre y pégala en Jarvis > Ajustes." -ForegroundColor Yellow
+    Start-Process "https://platform.openai.com/api-keys"
+}
+elseif ($motor -eq "gemini") {
+    Write-Host "Crea una clave en la página que se abre y pégala en Jarvis > Ajustes." -ForegroundColor Yellow
+    Start-Process "https://aistudio.google.com/apikey"
+}
+elseif ($motor -eq "ollama") {
+    if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
+        Write-Host "Instala Ollama desde la página que se abre y luego vuelve a ejecutar este instalador." -ForegroundColor Yellow
+        Start-Process "https://ollama.com/download"
+        Read-Host "Pulsa Enter para salir"; exit 0
+    }
+    Write-Host "Elige un modelo de https://ollama.com/library (por ejemplo: llama3.2 para PCs normales, o qwen3 si tienes buena tarjeta gráfica)."
+    $modelo = Read-Host "Nombre del modelo a descargar (Enter para llama3.2)"
+    if (-not $modelo) { $modelo = "llama3.2" }
+    ollama pull $modelo
+}
+
+# 3. Accesos directos: escritorio (abre la ventana) e inicio de Windows (arranca escondido junto al reloj)
 $shell = New-Object -ComObject WScript.Shell
-$destinos = @(
-    "$([Environment]::GetFolderPath('Desktop'))\Jarvis.lnk",
-    "$([Environment]::GetFolderPath('Startup'))\Jarvis.lnk"
+$accesos = @(
+    @{ ruta = "$([Environment]::GetFolderPath('Desktop'))\Jarvis.lnk"; args = "`"$carpeta\jarvis.py`"" },
+    @{ ruta = "$([Environment]::GetFolderPath('Startup'))\Jarvis.lnk"; args = "`"$carpeta\jarvis.py`" --oculto" }
 )
-foreach ($d in $destinos) {
-    $acceso = $shell.CreateShortcut($d)
+foreach ($a in $accesos) {
+    $acceso = $shell.CreateShortcut($a.ruta)
     $acceso.TargetPath = "$carpeta\.venv\Scripts\pythonw.exe"
-    $acceso.Arguments = "`"$carpeta\jarvis.py`""
+    $acceso.Arguments = $a.args
     $acceso.WorkingDirectory = $carpeta
-    $acceso.Description = "Jarvis, asistente de voz con Claude"
+    $acceso.Description = "Jarvis, asistente de voz"
     $acceso.Save()
 }
 
-# 5. Arrancar
+# 4. Arrancar
 Start-Process "$carpeta\.venv\Scripts\pythonw.exe" -ArgumentList "`"$carpeta\jarvis.py`"" -WorkingDirectory $carpeta
 Write-Host ""
-Write-Host "Listo. Jarvis está en marcha (icono junto al reloj) y se abrirá solo al encender el PC." -ForegroundColor Green
-Write-Host "Recuerda poner la dirección de tu Moodle en config.json (clic derecho en el icono > Editar atajos)."
+Write-Host "Listo. Jarvis está abierto y se iniciará solo al encender el PC (icono junto al reloj)." -ForegroundColor Green
+Write-Host "Pon tus atajos (como el Moodle) en Jarvis > Ajustes."
 Read-Host "Pulsa Enter para cerrar"

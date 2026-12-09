@@ -1,0 +1,59 @@
+"""Carga y guarda la configuración (config.json) y las claves de API (claves.json, que no se sube a GitHub)."""
+
+import json
+import os
+import unicodedata
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent
+ARCHIVO_CONFIG = BASE / "config.json"
+ARCHIVO_CLAVES = BASE / "claves.json"
+
+POR_DEFECTO = {
+    "motor": "claude_code",
+    "modelos": {"claude_code": "sonnet", "openai": "", "gemini": "", "ollama": ""},
+    "usar_chrome": True,
+    "palabras_clave": ["jarvis", "yarvis", "jarbis", "harvis", "chavis"],
+    "idioma": "es-ES",
+    "segundos_conversacion": 8,
+    "minutos_memoria": 10,
+    "velocidad_voz": 185,
+    "ruta_navegador": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "atajos": {},
+    "aplicaciones": {},
+}
+
+# Variables de entorno que también valen como clave
+VARIABLES_CLAVE = {"openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY"}
+
+
+def normalizar(texto: str) -> str:
+    """Minúsculas y sin acentos, para comparar nombres."""
+    texto = unicodedata.normalize("NFD", texto.lower())
+    return "".join(c for c in texto if unicodedata.category(c) != "Mn").strip()
+
+
+def cargar() -> dict:
+    datos = json.loads(ARCHIVO_CONFIG.read_text(encoding="utf-8")) if ARCHIVO_CONFIG.exists() else {}
+    config = {**POR_DEFECTO, **datos}
+    config["modelos"] = {**POR_DEFECTO["modelos"], **datos.get("modelos", {})}
+    if "modelo" in datos and "modelos" not in datos:  # config.json de la versión anterior
+        config["modelos"]["claude_code"] = datos["modelo"]
+        config.pop("modelo", None)
+    return config
+
+
+def guardar(config: dict) -> None:
+    ARCHIVO_CONFIG.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def cargar_claves() -> dict:
+    claves = json.loads(ARCHIVO_CLAVES.read_text(encoding="utf-8")) if ARCHIVO_CLAVES.exists() else {}
+    for motor, variable in VARIABLES_CLAVE.items():
+        if not claves.get(motor) and os.environ.get(variable):
+            claves[motor] = os.environ[variable]
+    return claves
+
+
+def guardar_claves(claves: dict) -> None:
+    ARCHIVO_CLAVES.write_text(json.dumps(claves, indent=2), encoding="utf-8")

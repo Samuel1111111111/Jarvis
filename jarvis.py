@@ -1,425 +1,45 @@
 """
-JARVIS - asistente de voz para Windows que funciona con Claude.
+JARVIS - asistente de voz para Windows.
 
-Di "Hola Jarvis, abre Google" o "Jarvis, entra al Moodle de Xarxes Locals"
-y Claude decide qué hacer (abrir webs, apps, buscar, volumen...).
-Usa Claude Code con tu cuenta de Claude Pro: no hace falta pagar la API.
+Di "Jarvis, abre Chrome y entra al Moodle de Xarxes Locals" y lo hace.
+Funciona con Claude (plan Pro), ChatGPT, Gemini u Ollama (gratis, en tu PC).
 
 Uso:
-    pythonw jarvis.py          -> en segundo plano, con icono junto al reloj (lo normal)
-    python jarvis.py           -> igual, pero viendo lo que pasa en la consola
-    python jarvis.py --texto   -> modo texto (para probar sin micrófono)
+    pythonw jarvis.py            -> abre la ventana (y el icono junto al reloj)
+    pythonw jarvis.py --oculto   -> arranca escondido en el icono (así se abre al encender el PC)
+    python  jarvis.py --texto    -> sin ventana ni micrófono, escribiendo en la consola (para probar)
 """
 
-import datetime
-import difflib
 import json
 import os
-import shutil
 import socket
-import subprocess
 import sys
 import threading
 import time
-import unicodedata
 import urllib.parse
-import webbrowser
-from pathlib import Path
 
+import acciones
+import ajustes
+import cerebros
+import voz
+from ajustes import BASE, normalizar
 
-BASE = Path(__file__).resolve().parent
-CONFIG = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
-
-MODELO = CONFIG.get("modelo", "sonnet")
-IDIOMA = CONFIG.get("idioma", "es-ES")
-PALABRAS_CLAVE = [p.lower() for p in CONFIG.get("palabras_clave", ["jarvis"])]
-SEGUNDOS_CONVERSACION = CONFIG.get("segundos_conversacion", 8)
-MINUTOS_MEMORIA = CONFIG.get("minutos_memoria", 10)
-USAR_CHROME = CONFIG.get("usar_chrome", True)
-PALABRAS_CHROME = ["chrome", "moodle", "gmail", "correo", "web", "pagina", "navegador", "youtube",
-                   "entra", "busca", "mira", "descarga", "tarea", "xarxes"]
-
-# Sin consola (pythonw.exe) no hay dónde escribir: todo va a jarvis.log.
-if sys.stdout is None or sys.stderr is None:
-    _log = open(BASE / "jarvis.log", "a", encoding="utf-8", buffering=1)
-    sys.stdout = sys.stderr = _log
-
-# Que los programas que lanza Jarvis (claude, powershell) no abran ventanas negras.
-SIN_VENTANA = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-
-
-def normalizar(texto: str) -> str:
-    """Minúsculas y sin acentos, para comparar nombres."""
-    texto = unicodedata.normalize("NFD", texto.lower())
-    return "".join(c for c in texto if unicodedata.category(c) != "Mn").strip()
-
-
-# --------------------------------------------------------------------------
-# Voz: hablar (TTS) y escuchar (STT)
-# --------------------------------------------------------------------------
-
-def hablar(texto: str) -> None:
-    print(f"[{time.strftime('%H:%M:%S')}] JARVIS: {texto}")
-    if MODO_TEXTO:
-        return
-    try:
-        import pyttsx3
-
-        # En Windows pyttsx3 a veces se cuelga si se reutiliza el motor:
-        # se crea uno nuevo en cada frase.
-        motor = pyttsx3.init()
-        for voz in motor.getProperty("voices"):
-            nombre = (voz.name + " " + voz.id).lower()
-            if any(k in nombre for k in ("spanish", "español", "es-es", "es_es", "helena", "laura", "sabina", "pablo")):
-                motor.setProperty("voice", voz.id)
-                break
-        motor.setProperty("rate", CONFIG.get("velocidad_voz", 185))
-        motor.say(texto)
-        motor.runAndWait()
-        motor.stop()
-    except Exception as e:  # sin voz, al menos se ve en pantalla
-        print(f"(No se pudo usar la voz: {e})")
-
-
-class Oido:
-    """Escucha el micrófono y transcribe con el reconocedor de Google."""
-
-    def __init__(self):
-        import speech_recognition as sr
-
-        self.sr = sr
-        self.rec = sr.Recognizer()
-        self.rec.dynamic_energy_threshold = True
-        self.rec.pause_threshold = 0.8
-        self.mic = sr.Microphone()
-        with self.mic as fuente:
-            print("Calibrando el ruido ambiente, silencio un segundo...")
-            self.rec.adjust_for_ambient_noise(fuente, duration=1)
-
-    def escuchar(self, espera: float | None = None, limite: float = 10) -> str | None:
-        with self.mic as fuente:
-            try:
-                audio = self.rec.listen(fuente, timeout=espera, phrase_time_limit=limite)
-            except self.sr.WaitTimeoutError:
-                return None
-        try:
-            texto = self.rec.recognize_google(audio, language=IDIOMA)
-            print(f"[{time.strftime('%H:%M:%S')}] Tú: {texto}")
-            return texto
-        except self.sr.UnknownValueError:
-            return None
-        except self.sr.RequestError as e:
-            print(f"(Error del reconocimiento de voz: {e})")
-            return None
-
-
-OIDO: "Oido | None" = None
+PUERTO = 47653  # para saber si ya hay un Jarvis abierto
 MODO_TEXTO = "--texto" in sys.argv
 
+# Sin consola (pythonw.exe) no hay dónde escribir: todo va a jarvis.log
+if sys.stdout is None or sys.stderr is None:
+    sys.stdout = sys.stderr = open(BASE / "jarvis.log", "a", encoding="utf-8", buffering=1)
 
-def confirmar(pregunta: str) -> bool:
-    """Pide un 'sí' antes de hacer algo delicado."""
-    if MODO_TEXTO or OIDO is None:
-        return input(f"{pregunta} (s/n): ").strip().lower().startswith("s")
-    hablar(pregunta)
-    respuesta = OIDO.escuchar(espera=6, limite=4) or ""
-    return normalizar(respuesta).startswith(("si", "vale", "claro", "adelante", "confirmo", "ok"))
+COLORES_ICONO = {"esperando": (79, 216, 255), "escuchando": (61, 255, 176), "pensando": (255, 181, 71),
+                 "hablando": (79, 216, 255), "pausado": (110, 130, 150), "error": (255, 93, 108)}
 
 
-# --------------------------------------------------------------------------
-# Herramientas que Claude puede usar en tu PC
-# --------------------------------------------------------------------------
-
-def _abrir_url(url: str) -> None:
-    ruta = CONFIG.get("ruta_navegador", "").strip()
-    if ruta and Path(ruta).exists():
-        subprocess.Popen([ruta, url])
-    else:
-        webbrowser.open(url)
-
-
-def abrir_web(url: str) -> str:
-    if not url.startswith(("http://", "https://")):
-        url = "https://" + url
-    if urllib.parse.urlparse(url).scheme not in ("http", "https"):
-        return "Error: solo se pueden abrir direcciones http o https."
-    _abrir_url(url)
-    return f"Abierto en el navegador: {url}"
-
-
-def buscar_en_google(consulta: str) -> str:
-    _abrir_url("https://www.google.com/search?q=" + urllib.parse.quote_plus(consulta))
-    return f"Búsqueda abierta en Google: {consulta}"
-
-
-def abrir_atajo(nombre: str) -> str:
-    atajos = CONFIG.get("atajos", {})
-    por_nombre = {normalizar(k): v for k, v in atajos.items()}
-    clave = normalizar(nombre)
-    if clave not in por_nombre:
-        parecidos = difflib.get_close_matches(clave, por_nombre.keys(), n=1, cutoff=0.5)
-        if not parecidos:
-            return f"Error: no hay ningún atajo llamado '{nombre}'. Atajos: {', '.join(atajos)}"
-        clave = parecidos[0]
-    url = por_nombre[clave]
-    if "TU-MOODLE" in url:
-        return "Error: primero tienes que poner la dirección real de ese atajo en config.json."
-    _abrir_url(url)
-    return f"Abierto el atajo '{clave}': {url}"
-
-
-def _accesos_menu_inicio() -> dict[str, Path]:
-    carpetas = [
-        Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / r"Microsoft\Windows\Start Menu\Programs",
-        Path(os.environ.get("APPDATA", "")) / r"Microsoft\Windows\Start Menu\Programs",
-        Path.home() / "Desktop",
-    ]
-    encontrados = {}
-    for carpeta in carpetas:
-        if carpeta.exists():
-            for lnk in carpeta.rglob("*.lnk"):
-                encontrados.setdefault(normalizar(lnk.stem), lnk)
-    return encontrados
-
-
-def abrir_aplicacion(nombre: str) -> str:
-    if os.name != "nt":
-        return "Error: abrir aplicaciones solo funciona en Windows."
-    clave = normalizar(nombre)
-    apps = {normalizar(k): v for k, v in CONFIG.get("aplicaciones", {}).items()}
-    if clave in apps:
-        os.startfile(apps[clave])  # nombres fijos de config.json
-        return f"Abriendo {nombre}."
-    accesos = _accesos_menu_inicio()
-    candidato = None
-    if clave in accesos:
-        candidato = clave
-    else:
-        contienen = [k for k in accesos if clave in k]
-        parecidos = difflib.get_close_matches(clave, accesos.keys(), n=1, cutoff=0.6)
-        candidato = (sorted(contienen, key=len)[0] if contienen else (parecidos[0] if parecidos else None))
-    if candidato is None:
-        return f"Error: no encuentro ninguna aplicación llamada '{nombre}' en el menú Inicio."
-    os.startfile(str(accesos[candidato]))
-    return f"Abriendo {accesos[candidato].stem}."
-
-
-def control_multimedia(accion: str) -> str:
-    import pyautogui
-
-    teclas = {
-        "subir_volumen": ("volumeup", 5),
-        "bajar_volumen": ("volumedown", 5),
-        "silenciar": ("volumemute", 1),
-        "play_pausa": ("playpause", 1),
-        "siguiente": ("nexttrack", 1),
-        "anterior": ("prevtrack", 1),
-    }
-    if accion not in teclas:
-        return f"Error: acción multimedia desconocida '{accion}'."
-    tecla, veces = teclas[accion]
-    pyautogui.press(tecla, presses=veces)
-    return f"Hecho: {accion}"
-
-
-def ejecutar_powershell(comando: str, explicacion: str) -> str:
-    if os.name != "nt":
-        return "Error: solo disponible en Windows."
-    print(f"\nComando propuesto: {comando}")
-    if not confirmar(f"Quiero {explicacion or 'ejecutar un comando'}. ¿Lo hago?"):
-        return "Vale, no lo hago."
-    try:
-        r = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", comando],
-            capture_output=True, text=True, timeout=60, creationflags=SIN_VENTANA,
-        )
-        if r.returncode != 0:
-            return f"Error: el comando ha fallado. {(r.stderr or r.stdout).strip()[:200]}"
-        return "Hecho."
-    except subprocess.TimeoutExpired:
-        return "Error: el comando tardó demasiado y se canceló."
-
-
-# Acciones que Claude puede pedir. Las ejecuta este programa en tu PC, no Claude.
-ACCIONES = {
-    "abrir_atajo": lambda a: abrir_atajo(a["valor"]),
-    "abrir_web": lambda a: abrir_web(a["valor"]),
-    "buscar_en_google": lambda a: buscar_en_google(a["valor"]),
-    "abrir_aplicacion": lambda a: abrir_aplicacion(a["valor"]),
-    "control_multimedia": lambda a: control_multimedia(a["valor"]),
-    "ejecutar_powershell": lambda a: ejecutar_powershell(a["valor"], a.get("explicacion", "")),
-}
-
-ESQUEMA = {
-    "type": "object",
-    "properties": {
-        "respuesta": {"type": "string", "description": "Lo que JARVIS dice en voz alta."},
-        "acciones": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "tipo": {"type": "string", "enum": list(ACCIONES)},
-                    "valor": {"type": "string"},
-                    "explicacion": {"type": "string"},
-                },
-                "required": ["tipo", "valor"],
-            },
-        },
-    },
-    "required": ["respuesta", "acciones"],
-}
-
-SISTEMA = f"""Eres JARVIS, el asistente de voz del ordenador Windows del usuario.
-Respondes SIEMPRE con el JSON pedido: "respuesta" (lo que dirás en voz alta) y "acciones" (lo que el PC debe hacer, en orden; lista vacía si no hay que hacer nada).
-
-Acciones posibles (campo "tipo" y qué poner en "valor"):
-- abrir_atajo: nombre de un atajo guardado. Úsalo ANTES que abrir_web si lo que pide se parece a un atajo.
-- abrir_web: URL completa (https://...).
-- buscar_en_google: el texto a buscar.
-- abrir_aplicacion: nombre del programa de Windows (bloc de notas, calculadora, Spotify, Word, Discord...).
-- control_multimedia: uno de subir_volumen, bajar_volumen, silenciar, play_pausa, siguiente, anterior.
-- ejecutar_powershell: un comando de PowerShell, solo si nada más sirve (apagar, crear carpetas...).
-  Pon en "explicacion" qué hace empezando por un verbo ("apagar el ordenador"); el usuario lo confirmará de viva voz.
-
-Atajos guardados por el usuario (nombre: dirección):
-{chr(10).join(f"- {k}: {v}" for k, v in CONFIG.get("atajos", {}).items())}
-
-Normas para "respuesta" (se lee en voz alta):
-- En el idioma del usuario (normalmente español; si habla en catalán, en catalán).
-- Muy breve: una o dos frases, sin markdown, sin listas, sin emojis ni URLs.
-- Si haces acciones, confírmalo corto ("Listo, abro el Moodle").
-- Si la petición combina varias cosas ("abre Google y entra al Moodle"), pon todas las acciones.
-- El reconocimiento de voz comete errores: interpreta lo que quiso decir
-  (p. ej. "xarxes locals", "charges locales" o "redes locales" es el atajo del Moodle de Xarxes Locals).
-- Para preguntas de actualidad (tiempo, noticias, resultados) puedes usar la búsqueda web."""
-
-SISTEMA_CHROME = """
-
-CHROME DEL USUARIO (extensión Claude in Chrome):
-Tienes herramientas para controlar el Chrome real del usuario, con sus sesiones ya iniciadas (Moodle, Gmail...).
-- Si solo hay que ABRIR una web o un atajo, usa las acciones abrir_web / abrir_atajo (es lo más rápido).
-- Usa las herramientas de Chrome cuando haya que HACER algo dentro de una web: leer las tareas del Moodle,
-  entrar en un tema, descargar un archivo, rellenar un formulario, leer un correo, comparar precios...
-  Para ir a un atajo dentro de Chrome, navega a su dirección.
-- Antes de algo que no se puede deshacer (enviar, entregar una tarea, publicar, comprar, borrar, pagar),
-  NO lo hagas: déjalo preparado y pregunta en "respuesta" ("¿Lo entrego?"). El usuario contestará por voz.
-- Nunca escribas contraseñas ni datos de pago. Si una web pide iniciar sesión, díselo al usuario.
-- Cuando acabes, resume en "respuesta" lo importante en una o dos frases (p. ej. "Tienes dos tareas para el viernes")."""
-
-
-# --------------------------------------------------------------------------
-# Cerebro: Claude Code con tu cuenta de Claude Pro (sin API de pago)
-# --------------------------------------------------------------------------
-
-class ErrorClaude(Exception):
-    pass
-
-
-def chrome_abierto() -> bool:
-    if os.name != "nt":
-        return True
-    r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq chrome.exe", "/NH"],
-                       capture_output=True, text=True, creationflags=SIN_VENTANA)
-    return "chrome.exe" in r.stdout.lower()
-
-
-def asegurar_chrome() -> None:
-    """La extensión Claude in Chrome solo funciona con Chrome abierto: si no lo está, lo abre."""
-    if chrome_abierto():
-        return
-    print("  (abriendo Chrome para la extensión...)")
-    ruta = CONFIG.get("ruta_navegador", "").strip()
-    if ruta and Path(ruta).exists():
-        subprocess.Popen([ruta])
-    else:
-        os.startfile("chrome")
-    time.sleep(5)  # tiempo para que arranque y se conecte la extensión
-
-
-class Cerebro:
-    def __init__(self):
-        self.ejecutable = shutil.which("claude")
-        instalado = Path.home() / ".local" / "bin" / "claude.exe"
-        if not self.ejecutable and instalado.exists():
-            self.ejecutable = str(instalado)
-        if not self.ejecutable:
-            raise ErrorClaude("No encuentro Claude Code. Ejecuta instalar.bat otra vez.")
-        self.archivo_sistema = BASE / ".jarvis_sistema.txt"
-        self.archivo_sistema.write_text(SISTEMA + (SISTEMA_CHROME if USAR_CHROME else ""), encoding="utf-8")
-        self.sesion: str | None = None
-        self.ultimo_uso = 0.0
-
-    def _preguntar(self, texto: str) -> dict:
-        # Tras un rato sin hablar, empieza una conversación nueva.
-        if time.time() - self.ultimo_uso > MINUTOS_MEMORIA * 60:
-            self.sesion = None
-        self.ultimo_uso = time.time()
-
-        ahora = datetime.datetime.now().strftime("%A %d/%m/%Y %H:%M")
-        orden = [
-            self.ejecutable, "-p",
-            "--output-format", "json",
-            "--json-schema", json.dumps(ESQUEMA, ensure_ascii=False),
-            "--system-prompt-file", str(self.archivo_sistema),
-            "--model", MODELO,
-            "--tools", "WebSearch",
-            "--allowedTools", "WebSearch",
-        ]
-        if USAR_CHROME:
-            # Conecta con la extensión Claude in Chrome y deja usar sus herramientas sin preguntar.
-            orden += ["--chrome", "--allowedTools", "mcp__claude-in-chrome"]
-        if self.sesion:
-            orden += ["--resume", self.sesion]
-        print("  (pensando...)")
-        try:
-            r = subprocess.run(
-                orden, input=f"[Fecha y hora del PC: {ahora}]\n{texto}",
-                capture_output=True, text=True, encoding="utf-8", timeout=600, cwd=BASE,
-                creationflags=SIN_VENTANA,
-            )
-        except subprocess.TimeoutExpired:
-            raise ErrorClaude("Claude ha tardado demasiado en responder.")
-        try:
-            datos = json.loads(r.stdout)
-        except json.JSONDecodeError:
-            print(f"(Salida de claude: {(r.stdout + r.stderr).strip()[:500]})")
-            raise ErrorClaude("Claude Code ha dado un error. Mira el registro para más detalles.")
-        if datos.get("is_error") or not datos.get("structured_output"):
-            print(f"(Error de claude: {datos.get('result') or datos.get('subtype')})")
-            raise ErrorClaude("Claude no ha podido responder. Puede que hayas llegado al límite de uso de tu plan.")
-        self.sesion = datos.get("session_id") or self.sesion
-        return datos["structured_output"]
-
-    def pensar(self, texto_usuario: str) -> str:
-        if USAR_CHROME and any(p in normalizar(texto_usuario) for p in PALABRAS_CHROME):
-            asegurar_chrome()
-        salida = self._preguntar(texto_usuario)
-        errores = []
-        for accion in salida.get("acciones", []):
-            print(f"  [acción] {accion.get('tipo')}: {accion.get('valor')}")
-            funcion = ACCIONES.get(accion.get("tipo"))
-            try:
-                resultado = funcion(accion) if funcion else f"Error: acción desconocida {accion.get('tipo')}"
-            except Exception as e:
-                resultado = f"Error: {e}"
-            if resultado.startswith("Error") or resultado.startswith("Vale, no"):
-                errores.append(resultado.removeprefix("Error: "))
-        respuesta = salida.get("respuesta", "").strip() or "Hecho."
-        if errores:
-            respuesta = "Ha habido un problema: " + " ".join(errores)
-        return respuesta
-
-
-# --------------------------------------------------------------------------
-# Bucle principal
-# --------------------------------------------------------------------------
-
-def quitar_palabra_clave(texto: str) -> str | None:
+def quitar_palabra_clave(texto: str, claves: list[str]) -> str | None:
     """Si el texto contiene 'Jarvis', devuelve lo que va después (puede ser ''). Si no, None."""
     palabras = texto.split()
     for i, palabra in enumerate(palabras):
-        if any(clave in normalizar(palabra) for clave in PALABRAS_CLAVE):
+        if any(clave in normalizar(palabra) for clave in claves):
             return " ".join(palabras[i + 1:]).strip(" ,.")
     return None
 
@@ -429,36 +49,339 @@ def es_despedida(texto: str) -> bool:
     return any(p in t for p in ("adios", "gracias jarvis", "eso es todo", "nada mas", "fins ara", "adeu"))
 
 
-def atender(cerebro: Cerebro, orden: str) -> None:
-    try:
-        hablar(cerebro.pensar(orden))
-    except ErrorClaude as e:
-        hablar(str(e))
+def es_si(texto: str) -> bool:
+    return normalizar(texto or "").startswith(("si", "vale", "claro", "adelante", "confirmo", "ok", "yes"))
 
 
-def modo_texto(cerebro: Cerebro) -> None:
-    print("Modo texto. Escribe una orden (o 'salir').")
-    while True:
-        orden = input("Tú: ").strip()
-        if orden.lower() in ("salir", "exit", "quit"):
-            break
-        if orden:
-            atender(cerebro, quitar_palabra_clave(orden) or orden)
+def pitido() -> None:
+    if os.name == "nt":
+        import winsound
+        threading.Thread(target=winsound.Beep, args=(880, 120), daemon=True).start()
 
 
-class Estado:
-    """Lo que se ve en el icono de la bandeja."""
-    pausado = False
-    icono = None  # pystray.Icon
+class App:
+    def __init__(self):
+        self.config = ajustes.cargar()
+        self.claves = ajustes.cargar_claves()
+        acciones.config = self.config
+        acciones.confirmar = self.confirmar
+        self.cerebro: cerebros.Cerebro | None = None
+        self.error_cerebro: str | None = None
+        self.crear_cerebro()
 
-    COLORES = {"esperando": (40, 120, 255), "escuchando": (0, 200, 90),
-               "pensando": (255, 160, 0), "pausado": (130, 130, 130), "error": (220, 40, 40)}
+        self.ocupado = threading.Lock()  # una orden cada vez
+        self.estado = "iniciando"
+        self.pausado = False
+        self.oido: voz.Oido | None = None
+        self.mensajes: list[dict] = []  # para la ventana, si se abre más tarde
+        self.escucha_manual_hasta = 0.0
+        self.confirmacion = threading.Event()
+        self.respuesta_confirmacion = False
+        self.ventana = None
+        self.icono = None
+        self.saliendo = False
 
-    @classmethod
-    def poner(cls, nombre: str) -> None:
-        if cls.icono is not None:
-            cls.icono.icon = dibujar_icono(cls.COLORES[nombre])
-            cls.icono.title = f"Jarvis: {nombre}"
+    # ---------------------------------------------------------------- cerebro
+    def crear_cerebro(self) -> None:
+        try:
+            self.cerebro = cerebros.crear(self.config, self.claves)
+            self.error_cerebro = None
+        except cerebros.ErrorCerebro as e:
+            self.cerebro, self.error_cerebro = None, str(e)
+        except Exception as e:
+            self.cerebro, self.error_cerebro = None, f"No se pudo preparar la IA: {e}"
+
+    def resumen_motor(self) -> dict:
+        motor = self.config["motor"]
+        return {"motor": motor, "nombre": cerebros.MOTORES[motor]["nombre"],
+                "modelo": getattr(self.cerebro, "modelo", "") or self.config["modelos"].get(motor, ""),
+                "error": self.error_cerebro, "atajos": list(self.config.get("atajos", {}))}
+
+    # ------------------------------------------------------- avisar a la ventana
+    def emitir(self, evento: dict) -> None:
+        if self.ventana is not None:
+            try:
+                self.ventana.evaluate_js(f"window.jarvis && jarvis.recibir({json.dumps(evento, ensure_ascii=False)})")
+            except Exception:
+                pass
+
+    def poner_estado(self, estado: str) -> None:
+        if self.pausado and estado == "esperando":
+            estado = "pausado"
+        self.estado = estado
+        self.emitir({"tipo": "estado", "valor": estado})
+        if self.icono is not None:
+            self.icono.icon = dibujar_icono(COLORES_ICONO.get(estado, COLORES_ICONO["esperando"]))
+            self.icono.title = f"Jarvis: {estado}"
+
+    def mensaje(self, quien: str, texto: str) -> None:
+        nombre = {"tu": "Tú", "jarvis": "JARVIS", "sistema": "Aviso"}[quien]
+        print(f"[{time.strftime('%H:%M:%S')}] {nombre}: {texto}")
+        m = {"quien": quien, "texto": texto, "hora": time.strftime("%H:%M")}
+        self.mensajes = (self.mensajes + [m])[-60:]
+        self.emitir({"tipo": "mensaje", **m})
+
+    def hablar(self, texto: str) -> None:
+        self.mensaje("jarvis", texto)
+        if MODO_TEXTO:
+            return
+        self.poner_estado("hablando")
+        voz.decir(texto, self.config.get("velocidad_voz", 185))
+
+    # ---------------------------------------------------------------- órdenes
+    def atender(self, orden: str) -> None:
+        with self.ocupado:
+            self.mensaje("tu", orden)
+            self.poner_estado("pensando")
+            if self.cerebro is None:
+                self.crear_cerebro()  # quizá ya se ha arreglado (Ollama abierto, etc.)
+            if self.cerebro is None:
+                self.poner_estado("error")
+                self.hablar(self.error_cerebro or "No tengo ninguna IA configurada.")
+                return
+            try:
+                self.hablar(self.cerebro.pensar(orden))
+            except cerebros.ErrorCerebro as e:
+                self.poner_estado("error")
+                self.hablar(str(e))
+            except Exception as e:
+                print(f"(Error inesperado: {e!r})")
+                self.poner_estado("error")
+                self.hablar("Algo ha fallado. Mira el registro.")
+
+    def atender_desde_ventana(self, texto: str) -> None:
+        texto = texto.strip()
+        orden = quitar_palabra_clave(texto, self.config["palabras_clave"]) or texto
+        self.atender(orden)
+        self.poner_estado("esperando")
+
+    def confirmar(self, pregunta: str) -> bool:
+        """Antes de algo delicado: pregunta por voz o, sin micrófono, con botones en la ventana."""
+        if MODO_TEXTO:
+            return input(f"{pregunta} (s/n): ").strip().lower().startswith("s")
+        self.emitir({"tipo": "confirmar", "pregunta": pregunta})
+        if self.oido is not None:
+            self.hablar(pregunta)
+            self.poner_estado("escuchando")
+            respuesta = self.oido.escuchar(espera=6, limite=4) or ""
+            if respuesta:
+                self.mensaje("tu", respuesta)
+            self.emitir({"tipo": "confirmado"})
+            return es_si(respuesta)
+        self.mensaje("jarvis", pregunta)
+        self.confirmacion.clear()
+        respondido = self.confirmacion.wait(timeout=60)
+        self.emitir({"tipo": "confirmado"})
+        return respondido and self.respuesta_confirmacion
+
+    # ------------------------------------------------------------------- voz
+    def bucle_voz(self) -> None:
+        voz.preparar_hilo()
+        try:
+            self.oido = voz.Oido(self.config.get("idioma", "es-ES"))
+        except Exception as e:
+            print(f"Micrófono no disponible: {e!r}")
+            self.poner_estado("esperando")
+            self.mensaje("sistema", "No encuentro ningún micrófono. Puedes escribirme las órdenes aquí abajo.")
+            return
+        self.poner_estado("esperando")
+        if self.error_cerebro:
+            self.mensaje("sistema", self.error_cerebro)
+        while not self.saliendo:
+            if self.pausado:
+                time.sleep(0.3)
+                continue
+            texto = self.oido.escuchar()
+            if not texto or self.pausado:
+                continue
+            self.emitir({"tipo": "oido", "texto": texto})
+            orden = quitar_palabra_clave(texto, self.config["palabras_clave"])
+            if orden is None and time.time() < self.escucha_manual_hasta:
+                orden = texto  # ha pulsado el botón del micrófono: no hace falta decir "Jarvis"
+            if orden is None:
+                continue
+            self.escucha_manual_hasta = 0
+            pitido()
+            self.poner_estado("escuchando")
+            if not orden or normalizar(orden) in ("hola", "hey", "oye"):
+                self.hablar("¿Sí?")
+                self.poner_estado("escuchando")
+                orden = self.oido.escuchar(espera=6)
+            # Conversación: tras responder, sigue escuchando unos segundos sin necesidad de decir "Jarvis"
+            while orden and not self.pausado:
+                if es_despedida(orden):
+                    self.mensaje("tu", orden)
+                    self.hablar("Hasta luego.")
+                    break
+                self.atender(orden)
+                self.poner_estado("escuchando")
+                orden = self.oido.escuchar(espera=self.config.get("segundos_conversacion", 8))
+                if orden:
+                    self.emitir({"tipo": "oido", "texto": orden})
+            self.poner_estado("esperando")
+
+    # ------------------------------------------------------- ventana y bandeja
+    def mostrar(self) -> None:
+        if self.ventana is not None:
+            self.ventana.show()
+            self.ventana.restore()
+
+    def ocultar(self) -> None:
+        if self.ventana is not None:
+            self.ventana.hide()
+
+    def salir(self) -> None:
+        self.saliendo = True
+        if self.icono is not None:
+            self.icono.stop()
+        if self.ventana is not None:
+            self.ventana.destroy()
+
+    def alternar_pausa(self) -> bool:
+        self.pausado = not self.pausado
+        self.poner_estado("pausado" if self.pausado else "esperando")
+        return self.pausado
+
+    def iniciar_bandeja(self) -> None:
+        import pystray
+
+        menu = pystray.Menu(
+            pystray.MenuItem("Mostrar Jarvis", lambda: self.mostrar(), default=True),
+            pystray.MenuItem(lambda _: "Reanudar" if self.pausado else "Pausar (no escuchar)",
+                             lambda: self.alternar_pausa()),
+            pystray.MenuItem("Salir", lambda: self.salir()),
+        )
+        self.icono = pystray.Icon("jarvis", dibujar_icono(COLORES_ICONO["esperando"]), "Jarvis", menu)
+        self.icono.run_detached()
+
+    def escuchar_otras_instancias(self, servidor: socket.socket) -> None:
+        """Si abres Jarvis otra vez, el que ya estaba abierto muestra su ventana."""
+        while not self.saliendo:
+            try:
+                conexion, _ = servidor.accept()
+                with conexion:
+                    if conexion.recv(16) == b"mostrar":
+                        self.mostrar()
+            except OSError:
+                return
+
+    def al_arrancar(self) -> None:
+        threading.Thread(target=self.bucle_voz, daemon=True).start()
+        try:
+            self.iniciar_bandeja()
+        except Exception as e:
+            print(f"(Sin icono en la bandeja: {e!r})")
+
+    def al_cerrar(self) -> bool:
+        if self.saliendo or self.icono is None:
+            self.saliendo = True
+            return True
+        self.ocultar()  # la X esconde la ventana; Jarvis sigue escuchando
+        return False
+
+
+class Api:
+    """Funciones que la ventana (ui/app.js) puede llamar."""
+
+    def __init__(self, app: App):
+        self._app = app
+
+    def estado_inicial(self):
+        a = self._app
+        return {"estado": a.estado, "pausado": a.pausado, "mensajes": a.mensajes, "motor": a.resumen_motor()}
+
+    def enviar(self, texto):
+        if texto and texto.strip():
+            threading.Thread(target=self._app.atender_desde_ventana, args=(texto,), daemon=True).start()
+
+    def escuchar(self):
+        a = self._app
+        if a.oido is None:
+            return False
+        if a.pausado:
+            a.alternar_pausa()
+        a.escucha_manual_hasta = time.time() + 8
+        pitido()
+        a.poner_estado("escuchando")
+        return True
+
+    def alternar_pausa(self):
+        return self._app.alternar_pausa()
+
+    def responder_confirmacion(self, si):
+        self._app.respuesta_confirmacion = bool(si)
+        self._app.confirmacion.set()
+
+    def sistema(self):
+        import psutil
+
+        datos = {"cpu": psutil.cpu_percent(interval=None), "ram": psutil.virtual_memory().percent}
+        bateria = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
+        if bateria is not None:
+            datos["bateria"] = round(bateria.percent)
+            datos["cargando"] = bool(bateria.power_plugged)
+        return datos
+
+    def abrir_atajo(self, nombre):
+        resultado = acciones.abrir_atajo(nombre)
+        if resultado.startswith("Error"):
+            self._app.mensaje("sistema", resultado.removeprefix("Error: "))
+
+    def abrir_web(self, url):
+        if urllib.parse.urlparse(url).scheme in ("http", "https"):
+            acciones.abrir_web(url)
+
+    def obtener_ajustes(self):
+        c, claves = self._app.config, self._app.claves
+        return {
+            "motor": c["motor"], "modelos": c["modelos"], "usar_chrome": c.get("usar_chrome", True),
+            "idioma": c.get("idioma", "es-ES"), "atajos": c.get("atajos", {}),
+            "tiene_clave": {m: bool(claves.get(m)) for m in cerebros.MOTORES},
+            "motores": cerebros.MOTORES,
+        }
+
+    def listar_modelos(self, motor, clave):
+        clave = (clave or "").strip() or self._app.claves.get(motor)
+        try:
+            modelos = cerebros.listar_modelos(motor, clave)
+            return {"ok": True, "modelos": modelos, "recomendado": cerebros.modelo_recomendado(motor, modelos)}
+        except cerebros.ErrorCerebro as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": f"No he podido consultar los modelos: {e}"}
+
+    def guardar_ajustes(self, datos):
+        a = self._app
+        motor = datos.get("motor", "claude_code")
+        if motor not in cerebros.MOTORES:
+            return {"ok": False, "error": "Motor desconocido."}
+        clave = (datos.get("clave") or "").strip()
+        if clave:
+            a.claves[motor] = clave
+            ajustes.guardar_claves({k: v for k, v in a.claves.items() if v})
+        a.config["motor"] = motor
+        a.config["modelos"][motor] = (datos.get("modelo") or "").strip()
+        a.config["usar_chrome"] = bool(datos.get("usar_chrome", True))
+        a.config["idioma"] = datos.get("idioma") or "es-ES"
+        a.config["atajos"] = {k.strip(): v.strip() for k, v in (datos.get("atajos") or {}).items()
+                              if k.strip() and v.strip()}
+        ajustes.guardar(a.config)
+        if a.oido is not None:
+            a.oido.idioma = a.config["idioma"]
+        with a.ocupado:
+            a.crear_cerebro()
+        a.emitir({"tipo": "motor", "valor": a.resumen_motor()})
+        return {"ok": True, "aviso": a.error_cerebro}
+
+    def minimizar(self):
+        if self._app.ventana is not None:
+            self._app.ventana.minimize()
+
+    def ocultar(self):
+        self._app.ocultar()
+
+    def salir(self):
+        threading.Thread(target=self._app.salir, daemon=True).start()
 
 
 def dibujar_icono(color):
@@ -466,119 +389,56 @@ def dibujar_icono(color):
 
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.ellipse((4, 4, 60, 60), fill=color)
-    d.ellipse((20, 20, 44, 44), fill=(255, 255, 255))
+    d.ellipse((2, 2, 62, 62), outline=color, width=5)
+    d.ellipse((18, 18, 46, 46), fill=color)
     return img
 
 
-def pitido() -> None:
-    if os.name == "nt":
-        import winsound
-        winsound.Beep(880, 120)
-
-
-def modo_voz(cerebro: Cerebro) -> None:
-    global OIDO
-    if os.name == "nt":
-        try:  # la voz de Windows (SAPI) lo necesita al ir en un hilo aparte
-            import comtypes
-            comtypes.CoInitialize()
-        except Exception:
-            pass
-    try:
-        OIDO = Oido()
-    except Exception as e:
-        print(f"No se pudo usar el micrófono: {e}")
-        Estado.poner("error")
-        hablar("No encuentro ningún micrófono.")
-        return
-    Estado.poner("esperando")
-    hablar("Jarvis listo.")
+def modo_texto() -> None:
+    app = App()
+    print(f"Modo texto con {app.resumen_motor()['nombre']}. Escribe una orden (o 'salir').")
+    if app.error_cerebro:
+        print("Aviso:", app.error_cerebro)
     while True:
-        if Estado.pausado:
-            time.sleep(0.5)
-            continue
-        texto = OIDO.escuchar()
-        if not texto or Estado.pausado:
-            continue
-        orden = quitar_palabra_clave(texto)
-        if orden is None:
-            continue  # no han dicho "Jarvis": ignorar
-        pitido()
-        Estado.poner("escuchando")
-        if not orden or normalizar(orden) in ("hola", "hey", "oye"):
-            hablar("¿Sí?")
-            orden = OIDO.escuchar(espera=6)
-
-        # Conversación: tras responder, sigue escuchando unos segundos sin necesidad de decir "Jarvis".
-        while orden:
-            if es_despedida(orden):
-                hablar("Hasta luego.")
-                break
-            Estado.poner("pensando")
-            atender(cerebro, orden)
-            Estado.poner("escuchando")
-            orden = OIDO.escuchar(espera=SEGUNDOS_CONVERSACION)
-        Estado.poner("esperando")
-
-
-def con_icono(cerebro: Cerebro) -> None:
-    """Icono junto al reloj de Windows; la escucha va en segundo plano."""
-    import pystray
-
-    def pausar(icono, _):
-        Estado.pausado = not Estado.pausado
-        Estado.poner("pausado" if Estado.pausado else "esperando")
-
-    def ver_registro(icono, _):
-        (BASE / "jarvis.log").touch()
-        os.startfile(str(BASE / "jarvis.log"))
-
-    def editar_config(icono, _):
-        os.startfile(str(BASE / "config.json"))
-
-    def salir(icono, _):
-        icono.stop()
-
-    menu = pystray.Menu(
-        pystray.MenuItem(lambda _: "Reanudar" if Estado.pausado else "Pausar (no escuchar)", pausar),
-        pystray.MenuItem("Editar atajos (config.json)", editar_config),
-        pystray.MenuItem("Ver registro", ver_registro),
-        pystray.MenuItem("Salir", salir),
-    )
-    Estado.icono = pystray.Icon("jarvis", dibujar_icono(Estado.COLORES["esperando"]), "Jarvis", menu)
-    threading.Thread(target=modo_voz, args=(cerebro,), daemon=True).start()
-    Estado.icono.run()  # bloquea hasta "Salir"
-
-
-def ya_esta_abierto() -> bool:
-    """Evita tener dos Jarvis a la vez (p. ej. el del inicio de Windows y otro a mano)."""
-    global _candado
-    _candado = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        _candado.bind(("127.0.0.1", 47653))
-        return False
-    except OSError:
-        return True
+        orden = input("Tú: ").strip()
+        if orden.lower() in ("salir", "exit", "quit"):
+            break
+        if orden:
+            app.atender(quitar_palabra_clave(orden, app.config["palabras_clave"]) or orden)
 
 
 def main() -> None:
-    if not MODO_TEXTO and ya_esta_abierto():
-        print("Jarvis ya está abierto (mira el icono junto al reloj).")
+    if MODO_TEXTO:
+        modo_texto()
         return
+
+    servidor = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        cerebro = Cerebro()
-    except ErrorClaude as e:
-        print(e)
-        hablar(str(e))
-        sys.exit(1)
-    try:
-        if MODO_TEXTO:
-            modo_texto(cerebro)
-        else:
-            con_icono(cerebro)
-    except KeyboardInterrupt:
-        pass
+        servidor.bind(("127.0.0.1", PUERTO))
+        servidor.listen()
+    except OSError:
+        # Ya hay un Jarvis abierto: que enseñe su ventana y este se cierra
+        try:
+            with socket.create_connection(("127.0.0.1", PUERTO), timeout=2) as s:
+                s.sendall(b"mostrar")
+        except OSError:
+            pass
+        return
+
+    import webview
+
+    app = App()
+    threading.Thread(target=app.escuchar_otras_instancias, args=(servidor,), daemon=True).start()
+    app.ventana = webview.create_window(
+        "Jarvis", url=str(BASE / "ui" / "index.html"), js_api=Api(app),
+        width=1180, height=740, min_size=(980, 640), frameless=True, easy_drag=False,
+        background_color="#030a12", hidden="--oculto" in sys.argv,
+    )
+    app.ventana.events.closing += app.al_cerrar
+    webview.start(app.al_arrancar, debug="--debug" in sys.argv)
+    app.saliendo = True
+    if app.icono is not None:
+        app.icono.stop()
     print("Jarvis apagado.")
 
 

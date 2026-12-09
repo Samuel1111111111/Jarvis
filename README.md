@@ -1,77 +1,100 @@
-# JARVIS: asistente de voz para Windows con Claude
+# JARVIS: asistente de voz para Windows
 
-Una app que se queda en segundo plano (un icono junto al reloj) y a la que le hablas:
+Le hablas y hace cosas en tu PC:
 
-> "Jarvis, abre Chrome y entra al Moodle de Xarxes Locals"
-> "Jarvis, mira qué tareas tengo pendientes en el Moodle"
-> "Jarvis, sube el volumen"
+> «Jarvis, abre Chrome y entra al Moodle de Xarxes Locals»
+> «Jarvis, mira qué tareas tengo pendientes en el Moodle»
+> «Jarvis, sube el volumen y pon música»
 
-Funciona con **tu cuenta de Claude Pro** (no pagas nada más) y usa tu **extensión Claude in Chrome**
-para hacer cosas en tu Chrome de verdad, con tus sesiones ya iniciadas.
+![Jarvis esperando una orden](docs/captura.png)
 
-## Instalar (solo una vez)
+- Funciona con la IA que prefieras: **Claude** (con tu plan Pro, sin pagar más), **ChatGPT**, **Gemini**
+  u **Ollama** (gratis, dentro de tu PC).
+- Con Claude puede usar tu **Chrome de verdad** gracias a la extensión Claude in Chrome: entra en webs con tu
+  sesión iniciada, lee, hace clics y rellena cosas.
+- Se queda en segundo plano junto al reloj y se abre solo al encender el PC.
+- Antes de algo que no se puede deshacer (entregar una tarea, enviar un correo, borrar, ejecutar comandos)
+  te pregunta y espera tu «sí».
 
-1. Instala **Python 3.12** desde https://www.python.org/downloads/ y marca **"Add python.exe to PATH"**.
-2. Ten **Chrome** abierto con la extensión **Claude in Chrome** (con la cuenta del Pro).
-3. Descomprime esta carpeta donde quieras que se quede (por ejemplo, `C:\jarvis`). No la muevas después.
-4. Doble clic en **`instalar.bat`** y sigue lo que te diga:
-   - Instala lo necesario.
-   - Te pide iniciar sesión con tu cuenta de Claude, una vez.
-   - Abre Claude conectado a Chrome para que aceptes los permisos de la extensión, una vez.
-   - Crea un acceso directo **Jarvis** en el escritorio y hace que **se abra solo al encender el PC**.
-5. Pon la dirección de tu Moodle: clic derecho en el icono de Jarvis → **Editar atajos**.
-   Cambia `https://TU-MOODLE/...` por la dirección que ves en Chrome cuando estás en el curso. Guarda y,
-   desde el icono, **Salir**. Luego vuelve a abrir Jarvis desde el escritorio.
+## Instalar
 
-Ya está. A partir de aquí no tienes que abrir nada: enciendes el PC y le hablas.
+1. Instala **Python 3.12** desde https://www.python.org/downloads/ y marca **«Add python.exe to PATH»**.
+2. Descarga este proyecto (botón verde **Code → Download ZIP**) y descomprímelo en una carpeta fija,
+   por ejemplo `C:\jarvis`. No la muevas después.
+3. Doble clic en **`instalar.bat`**. Te pregunta qué IA quieres usar y te guía:
 
-## Cómo se usa
+| IA | Qué necesitas | Coste |
+|---|---|---|
+| **Claude** (recomendado) | Una cuenta de Claude Pro o Max. El instalador pone Claude Code, que Jarvis usa por detrás. | Incluido en tu plan |
+| **ChatGPT** | Una clave de la API de OpenAI ([crear clave](https://platform.openai.com/api-keys)). | Pago por uso |
+| **Gemini** | Una clave de Google AI Studio ([crear clave](https://aistudio.google.com/apikey)). | Tiene uso gratis |
+| **Ollama** | [Ollama](https://ollama.com/download) instalado y un modelo descargado. | Gratis, en tu PC |
 
-- Di **"Jarvis"** y lo que quieras en la misma frase. Oirás un pitido cuando te haya oído.
-  También vale decir solo "Hola Jarvis", esperar a que diga "¿Sí?" y entonces pedirle algo.
-- Después de contestar, se queda unos segundos escuchando: puedes seguir hablando **sin repetir "Jarvis"**.
-- Si le pides algo en una web y Chrome está cerrado, lo abre él.
-- Antes de **entregar una tarea, enviar un correo, comprar, borrar** o ejecutar comandos en el PC,
-  te pregunta y espera a que digas **"sí"**.
+Al terminar, Jarvis se abre y queda un acceso directo en el escritorio.
 
-El color del icono te dice qué hace:
-🔵 esperando a que digas "Jarvis" · 🟢 escuchándote · 🟠 pensando o trabajando · ⚪ en pausa · 🔴 error
+## Usarlo
 
-Clic derecho en el icono: **Pausar** (deja de escuchar), **Editar atajos**, **Ver registro**, **Salir**.
+- Di **«Jarvis»** y lo que quieras en la misma frase. Oirás un pitido cuando te haya oído.
+- Después de contestar sigue escuchando unos segundos: puedes seguir hablando **sin repetir «Jarvis»**.
+  Di «adiós» o «eso es todo» para cortar.
+- También puedes **escribirle** abajo a la derecha, o pulsar el **micrófono** para hablarle sin decir «Jarvis».
+- La **X** solo esconde la ventana: Jarvis sigue escuchando. Para cerrarlo del todo, clic derecho en el icono
+  junto al reloj → **Salir**.
+
+El núcleo cambia de color según lo que hace: azul esperando, verde escuchándote, ámbar pensando,
+gris en pausa, rojo si algo falla.
+
+## Ajustes
+
+Botón de la rueda (arriba a la derecha):
+
+![Ajustes de Jarvis](docs/ajustes.png)
+
+- **Qué inteligencia usa**: Claude, ChatGPT, Gemini u Ollama. Las claves se guardan solo en tu PC
+  (en `claves.json`, que nunca se sube a GitHub).
+- **Modelo**: pulsa *Buscar modelos* y Jarvis te enseña los que tienes disponibles. Si lo dejas en
+  *Automático*, elige uno rápido.
+- **Usar mi Chrome**: solo con Claude. Necesita la extensión Claude in Chrome con la misma cuenta.
+- **Idioma**: español, catalán o inglés.
+- **Atajos**: tus webs con nombre. Por ejemplo, «moodle xarxes locals» con la dirección del curso.
+  Jarvis las entiende aunque lo digas distinto («el Moodle de redes locales»).
 
 ## Ejemplos
 
-- "Jarvis, abre Chrome y entra al Moodle de Xarxes Locals"
-- "Jarvis, entra al Moodle y dime qué tareas tengo para esta semana"
-- "Jarvis, busca en Google qué es una VLAN"
-- "Jarvis, abre Spotify y pon música"
-- "Jarvis, ¿qué tiempo hará mañana?"
-- "Jarvis, explícame la diferencia entre un switch y un router"
-- "Jarvis, crea una carpeta en el escritorio que se llame Prácticas"
-
-## Ajustes (`config.json`)
-
-| Opción | Qué hace |
-|---|---|
-| `atajos` | Tus webs con nombre (Moodle, asignaturas…). Claude las entiende aunque lo digas distinto. |
-| `modelo` | `sonnet` (rápido, recomendado), `opus` (más listo, gasta más límite) o `haiku` (el más rápido). |
-| `usar_chrome` | `false` si no quieres que toque tu Chrome. |
-| `idioma` | `es-ES` para hablarle en español, `ca-ES` en catalán. |
-| `segundos_conversacion` | Cuánto rato sigue escuchando sin "Jarvis" después de responder. |
-| `palabras_clave` | Variantes de "Jarvis" que acepta (a veces entiende "yarvis"). |
-
-Después de cambiar algo: icono → **Salir**, y vuelve a abrir Jarvis desde el escritorio.
+- «Jarvis, abre Chrome y entra al Moodle de Xarxes Locals»
+- «Jarvis, entra al Moodle y dime qué tareas tengo para esta semana» *(Claude + Chrome)*
+- «Jarvis, mira en mi Gmail si me ha escrito el profe» *(Claude + Chrome)*
+- «Jarvis, busca en Google qué es una VLAN»
+- «Jarvis, abre Spotify y pon música»
+- «Jarvis, explícame la diferencia entre un switch y un router»
+- «Jarvis, crea una carpeta en el escritorio que se llame Prácticas» *(te pide confirmación)*
 
 ## Si algo falla
 
-- Abre **`probar_con_consola.bat`**: es Jarvis, pero viendo en una ventana todo lo que oye y hace.
-  (Cierra antes el otro desde el icono → Salir.)
-- **No hace nada en Chrome o se queda en naranja mucho rato**: mira si la extensión te está pidiendo permiso en Chrome.
-- **"Puede que hayas llegado al límite"**: has gastado el uso de tu plan Pro por ahora. Se renueva a las pocas horas.
-- **No te entiende**: en el registro (icono → Ver registro) verás qué ha entendido. Habla más cerca del micro.
+- Abre **`probar_con_consola.bat`** (cierra antes el otro Jarvis): verás en una ventana todo lo que oye y hace.
+- **No hace nada en Chrome o se queda en ámbar mucho rato**: mira si la extensión te pide permiso en Chrome.
+- **«Puede que hayas llegado al límite»**: has gastado el uso de tu plan por ahora. Se renueva en unas horas.
+- **Ollama no responde**: comprueba que Ollama está abierto y que has descargado un modelo (`ollama pull llama3.2`).
+- **No te entiende**: debajo del núcleo ves lo que ha oído. Habla más cerca del micro.
 
-## Privacidad y seguridad
+## Privacidad
 
-- Solo reacciona cuando oye "Jarvis". Lo que dices se envía a Google (para pasarlo a texto) y a Claude.
-- Cada orden gasta un poco del límite de tu plan Pro, el mismo que usas en claude.ai.
-- Nunca escribe contraseñas ni datos de pago. Lo que no se puede deshacer siempre te lo pregunta antes.
+- Solo reacciona cuando oye «Jarvis». Lo que dices se pasa a texto con el reconocimiento de voz de Google
+  y se envía a la IA que hayas elegido (con Ollama, la IA no sale de tu PC).
+- Nunca escribe contraseñas ni datos de pago.
+
+## Cómo está hecho
+
+| Archivo | Qué hace |
+|---|---|
+| `jarvis.py` | La app: ventana, icono junto al reloj, escucha y órdenes. |
+| `cerebros.py` | Conexión con Claude (vía Claude Code), ChatGPT, Gemini y Ollama. |
+| `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, PowerShell. |
+| `voz.py` | Hablar (voz de Windows) y escuchar (micrófono). |
+| `ui/` | La interfaz (HTML, CSS y JavaScript, mostrada con pywebview). |
+
+Para probarlo sin micrófono ni ventana: `.venv\Scripts\python jarvis.py --texto`
+
+## Licencia
+
+MIT. Puedes usarlo, cambiarlo y compartirlo.
