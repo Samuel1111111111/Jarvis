@@ -9,6 +9,7 @@ Todos devuelven lo mismo: {"respuesta": "lo que dice en voz alta", "acciones": [
 
 import datetime
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -77,6 +78,14 @@ captura_pantalla, zoom, clic, mover_raton, escribir, tecla, desplazar, arrastrar
 esperar, y ejecutar_powershell (Jarvis le pide permiso al usuario antes de ejecutar).
 Úsalas para hacer cosas DENTRO de programas: escribir en Word, cambiar un ajuste de Windows, mandar un mensaje
 en Discord o WhatsApp, rellenar algo, etc.
+
+ARCHIVOS: para archivos y carpetas NO uses el ratón ni PowerShell, usa directamente:
+- Read (lee texto, PDF e imágenes), Glob (busca archivos por nombre, p. ej. «**/*tema 4*.pdf»), Grep (busca texto
+  dentro de archivos). La carpeta del usuario es la de carpetas_del_usuario; el escritorio, documentos y
+  descargas pueden estar dentro de OneDrive, así que mira sus rutas reales antes de buscar.
+- crear_carpeta, crear_archivo, mover (también renombrar), copiar y a_la_papelera (pide permiso al usuario).
+  Aceptan rutas como «escritorio/Prácticas» o «descargas/apuntes.pdf».
+- abrir_archivo para abrirlo en su programa (PDF, Word, una carpeta en el Explorador…).
 
 Sé rápido y gasta poco. Cada llamada a una herramienta tarda; cada captura cuesta mucho más que un texto:
 - Lo simple (abrir un programa, una web o un atajo) va en las acciones del JSON, sin herramientas.
@@ -287,13 +296,16 @@ class CerebroClaudeCode(Cerebro):
             "--system-prompt-file", str(self.archivo_sistema),
             "--model", self.modelo,
             "--effort", self.esfuerzo,
-            "--tools", "WebSearch",
-            "--allowedTools", "WebSearch",
         ]
+        # Con control del PC, también las herramientas de Claude Code para leer y buscar archivos
+        # (texto, PDF, imágenes) dentro de la carpeta del usuario: mucho más rápido que abrirlos en pantalla.
+        integradas = "WebSearch,Read,Glob,Grep" if self.control_pc else "WebSearch"
+        orden += ["--tools", integradas, "--allowedTools", integradas]
         if self.chrome:
             orden += ["--chrome", "--allowedTools", "mcp__claude-in-chrome"]
         if self.control_pc:
-            orden += ["--mcp-config", json.dumps(config_escritorio()), "--allowedTools", "mcp__escritorio"]
+            orden += ["--mcp-config", json.dumps(config_escritorio()), "--allowedTools", "mcp__escritorio",
+                      "--add-dir", os.path.expanduser("~")]
         if self.sesion:
             orden += ["--resume", self.sesion]
         else:

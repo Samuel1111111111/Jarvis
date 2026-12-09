@@ -69,6 +69,9 @@ Botón de la rueda (arriba a la derecha):
   Las capturas se envían a Claude para que vea la pantalla: apágalo si tienes algo privado a la vista.
   Para ir rápido y gastar poco límite, Jarvis primero lee los botones de la ventana como texto (como hace
   el lector de pantalla de Windows), usa atajos de teclado, y solo hace capturas cuando de verdad necesita ver.
+- **Archivos**: con el control del PC, Jarvis también busca, lee (texto, PDF, imágenes), crea, mueve, renombra
+  y copia archivos directamente, sin ratón ni capturas. Solo dentro de tu carpeta de usuario, nunca
+  sobrescribe nada, y para borrar los manda a la papelera y te pide permiso.
 - **Usar mi Chrome**: solo con Claude. Necesita la extensión Claude in Chrome con la misma cuenta.
 - Cuando Jarvis usa Chrome, lo pone delante para que lo veas trabajar, y siempre habla como Jarvis.
   Para que no salga el aviso amarillo de Chrome («… ha empezado a depurar este navegador»), deja que Chrome
@@ -89,6 +92,8 @@ Botón de la rueda (arriba a la derecha):
 - «Jarvis, crea una carpeta en el escritorio que se llame Prácticas» *(te pide confirmación)*
 - «Jarvis, abre el Word que tengo abierto y ponle el título en negrita» *(Claude + control del PC)*
 - «Jarvis, mira la pantalla y dime qué error me sale» *(Claude + control del PC)*
+- «Jarvis, mete en una carpeta del escritorio los PDFs de Xarxes que tengo en descargas» *(Claude + control del PC)*
+- «Jarvis, léete el PDF del tema 4 y hazme un resumen» *(Claude + control del PC)*
 - «Jarvis, activa el modo oscuro en la configuración de Windows» *(Claude + control del PC)*
 
 ## Si algo falla
@@ -114,7 +119,7 @@ Botón de la rueda (arriba a la derecha):
 |---|---|
 | `jarvis.py` | La app: ventana, icono junto al reloj, escucha y órdenes. |
 | `cerebros.py` | Conexión con Claude (vía Claude Code), ChatGPT, Gemini y Ollama. |
-| `escritorio_mcp.py` | Herramientas para que Claude use el PC: botones de la ventana, captura, zoom, ratón, teclado. |
+| `escritorio_mcp.py` | Herramientas para que Claude use el PC: botones de la ventana, captura, zoom, ratón, teclado y archivos. |
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, PowerShell. |
 | `voz.py` | Hablar (voz de Windows) y escuchar (micrófono). |
 | `ui/` | La interfaz (HTML, CSS y JavaScript, mostrada con pywebview). |

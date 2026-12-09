@@ -1,5 +1,5 @@
 """
-Herramientas para que la IA use todo el PC: ver la pantalla, ratón, teclado, ventanas y PowerShell.
+Herramientas para que la IA use todo el PC: ver la pantalla, ratón, teclado, ventanas, archivos y PowerShell.
 
 Es un servidor MCP que Jarvis le pasa a Claude Code. No se ejecuta a mano.
 Para parar a la IA en cualquier momento: mueve el ratón a la esquina de arriba a la izquierda.
@@ -8,6 +8,7 @@ Para parar a la IA en cualquier momento: mueve el ratón a la esquina de arriba 
 import io
 import json
 import os
+import shutil
 import socket
 import subprocess
 import time
@@ -252,6 +253,167 @@ def esperar(segundos: float, ver: bool = True) -> Resultado:
     """Espera a que algo termine de cargar (máximo 10 segundos) y devuelve una captura."""
     time.sleep(max(0.0, min(float(segundos), 10.0)))
     return _hecho(ver)
+
+
+# ---------- Archivos: mucho más rápido que hacerlo con el ratón ----------
+# Solo dentro de la carpeta del usuario, nunca sobrescribe y borrar manda a la papelera (con permiso).
+
+CASA = os.path.realpath(os.path.expanduser("~"))
+CARPETAS_WINDOWS = {  # nombre en el registro de Windows (sirve aunque estén en OneDrive)
+    "escritorio": "Desktop", "documentos": "Personal", "descargas": "{374DE290-123F-4565-9164-39C4925E467B}",
+    "imagenes": "My Pictures", "música": "My Music", "musica": "My Music", "videos": "My Video",
+}
+
+
+def carpeta_conocida(nombre: str) -> str | None:
+    clave = nombre.lower().strip().replace("í", "i").replace("é", "e")
+    if clave not in CARPETAS_WINDOWS:
+        return None
+    if os.name == "nt":
+        import winreg
+
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+                return os.path.expandvars(winreg.QueryValueEx(k, CARPETAS_WINDOWS[clave])[0])
+        except OSError:
+            pass
+    ingles = {"escritorio": "Desktop", "documentos": "Documents", "descargas": "Downloads", "imagenes": "Pictures",
+              "musica": "Music", "videos": "Videos"}
+    return os.path.join(CASA, ingles.get(clave.replace("ú", "u"), "Music"))
+
+
+def _ruta(ruta: str) -> str:
+    """Convierte «escritorio/Prácticas» o una ruta completa en ruta real, y comprueba que está en tu carpeta."""
+    ruta = os.path.expandvars(os.path.expanduser(ruta.strip().strip('"')))
+    primera, _, resto = ruta.replace("\\", "/").partition("/")
+    base = carpeta_conocida(primera)
+    if base:
+        ruta = os.path.join(base, *[p for p in resto.split("/") if p])
+    elif not os.path.isabs(ruta):
+        ruta = os.path.join(CASA, ruta)
+    real = os.path.realpath(ruta)
+    permitidas = {CASA} | {os.path.realpath(c) for c in map(carpeta_conocida, CARPETAS_WINDOWS) if c}
+    if not any(_dentro(real, p) for p in permitidas):
+        raise ValueError(f"solo puedo tocar archivos dentro de {CASA}")
+    return real
+
+
+def _dentro(ruta: str, carpeta: str) -> bool:
+    try:
+        return os.path.commonpath([ruta.lower(), carpeta.lower()]) == carpeta.lower()
+    except ValueError:  # otro disco en Windows
+        return False
+
+
+def _error(e: Exception) -> str:
+    return f"Error: {e}"
+
+
+@servidor.tool(structured_output=False)
+def carpetas_del_usuario() -> str:
+    """Rutas reales del escritorio, documentos, descargas, etc. (pueden estar dentro de OneDrive).
+    En las demás herramientas de archivos puedes escribir directamente «escritorio/Prácticas» o «descargas»."""
+    return "\n".join(f"{n}: {carpeta_conocida(n)}" for n in ("escritorio", "documentos", "descargas", "imagenes",
+                                                               "musica", "videos")) + f"\ncarpeta personal: {CASA}"
+
+
+@servidor.tool(structured_output=False)
+def crear_carpeta(ruta: str) -> str:
+    """Crea una carpeta (y las de por medio). Ejemplo: «escritorio/Prácticas/Tema 4»."""
+    try:
+        real = _ruta(ruta)
+        os.makedirs(real, exist_ok=True)
+        return f"Creada: {real}"
+    except Exception as e:
+        return _error(e)
+
+
+@servidor.tool(structured_output=False)
+def crear_archivo(ruta: str, texto: str) -> str:
+    """Crea un archivo de texto nuevo (.txt, .md, .csv, .html…). No sobrescribe uno que ya exista."""
+    try:
+        real = _ruta(ruta)
+        if os.path.exists(real):
+            return f"Error: ya existe {real}. Elige otro nombre."
+        os.makedirs(os.path.dirname(real), exist_ok=True)
+        with open(real, "w", encoding="utf-8") as f:
+            f.write(texto)
+        return f"Creado: {real}"
+    except Exception as e:
+        return _error(e)
+
+
+@servidor.tool(structured_output=False)
+def mover(origen: str, destino: str) -> str:
+    """Mueve o cambia de nombre un archivo o carpeta. Si destino es una carpeta que ya existe, lo mete dentro.
+    No sobrescribe nada."""
+    try:
+        a, b = _ruta(origen), _ruta(destino)
+        if os.path.isdir(b):
+            b = os.path.join(b, os.path.basename(a))
+        if os.path.exists(b):
+            return f"Error: ya existe {b}."
+        os.makedirs(os.path.dirname(b), exist_ok=True)
+        shutil.move(a, b)
+        return f"Movido a: {b}"
+    except Exception as e:
+        return _error(e)
+
+
+@servidor.tool(structured_output=False)
+def copiar(origen: str, destino: str) -> str:
+    """Copia un archivo o carpeta. Si destino es una carpeta que ya existe, lo copia dentro. No sobrescribe nada."""
+    try:
+        a, b = _ruta(origen), _ruta(destino)
+        if os.path.isdir(b):
+            b = os.path.join(b, os.path.basename(a))
+        if os.path.exists(b):
+            return f"Error: ya existe {b}."
+        os.makedirs(os.path.dirname(b), exist_ok=True)
+        (shutil.copytree if os.path.isdir(a) else shutil.copy2)(a, b)
+        return f"Copiado a: {b}"
+    except Exception as e:
+        return _error(e)
+
+
+@servidor.tool(structured_output=False)
+def abrir_archivo(ruta: str) -> str:
+    """Abre un archivo o carpeta con su programa (el PDF en el lector, la carpeta en el Explorador…)."""
+    try:
+        real = _ruta(ruta)
+        if not os.path.exists(real):
+            return f"Error: no existe {real}."
+        if os.name == "nt":
+            os.startfile(real)
+        else:
+            subprocess.Popen(["xdg-open", real])
+        return f"Abierto: {real}"
+    except Exception as e:
+        return _error(e)
+
+
+@servidor.tool(structured_output=False)
+def a_la_papelera(rutas: list[str]) -> str:
+    """Manda archivos o carpetas a la papelera de reciclaje (se pueden recuperar). Jarvis pide permiso antes."""
+    try:
+        reales = [_ruta(r) for r in rutas]
+    except Exception as e:
+        return _error(e)
+    faltan = [r for r in reales if not os.path.exists(r)]
+    if faltan:
+        return f"Error: no existe {faltan[0]}."
+    nombres = ", ".join(os.path.basename(r) for r in reales[:3]) + (f" y {len(reales) - 3} más" if len(reales) > 3 else "")
+    if not _confirmar_con_jarvis(f"Quiero mandar a la papelera {nombres}. ¿Lo hago?"):
+        return "El usuario NO ha dado permiso (o no ha contestado). No se ha borrado nada."
+    from send2trash import send2trash
+
+    try:
+        for r in reales:
+            send2trash(r)
+    except Exception as e:
+        return _error(e)
+    return f"En la papelera: {nombres}"
 
 
 def _confirmar_con_jarvis(pregunta: str) -> bool:
