@@ -61,9 +61,10 @@ Botón de la rueda (arriba a la derecha):
   con el botón *Nuevo chat* o tras 10 minutos sin hablar. Esconder o minimizar la ventana no cierra el chat. Con Claude, cada chat se guarda con nombre y lo puedes retomar
   con `claude --resume`.
 - **Usar mi Chrome**: solo con Claude. Necesita la extensión Claude in Chrome con la misma cuenta.
-- **Chrome escondido**: mientras Claude trabaja en Chrome, Chrome no se pone delante de lo que estás haciendo,
-  y al terminar se queda minimizado. Si quieres ver el resultado, dile «enséñamelo». Si estabas usando Chrome
-  cuando le hablaste, no se esconde.
+- Cuando Jarvis usa Chrome, lo pone delante para que lo veas trabajar, y siempre habla como Jarvis.
+  Para que no salga el aviso amarillo de Chrome («… ha empezado a depurar este navegador»), deja que Chrome
+  lo abra Jarvis: cierra Chrome y di «Jarvis, abre Chrome». Las marcas que la extensión pone en sus pestañas
+  no se pueden quitar desde fuera.
 - **Idioma**: español, catalán o inglés.
 - **Atajos**: tus webs con nombre. Por ejemplo, «moodle xarxes locals» con la dirección del curso.
   Jarvis las entiende aunque lo digas distinto («el Moodle de redes locales»).

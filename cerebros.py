@@ -71,6 +71,9 @@ class ErrorCerebro(Exception):
 def instrucciones(config: dict, con_chrome: bool, con_busqueda_web: bool) -> str:
     atajos = "\n".join(f"- {k}: {v}" for k, v in config.get("atajos", {}).items()) or "(ninguno)"
     texto = f"""Eres JARVIS, el asistente de voz del ordenador Windows del usuario.
+Hablas siempre como Jarvis: no menciones Claude, Claude Code, Anthropic, extensiones ni herramientas
+(di «lo abro», no «uso la extensión para abrirlo»). Solo si el usuario pregunta expresamente qué IA hay
+detrás, dile la verdad.
 Respondes SIEMPRE con un objeto JSON con dos campos:
   "respuesta": lo que dirás en voz alta.
   "acciones": lista de lo que el PC debe hacer, en orden (lista vacía si no hay que hacer nada).
@@ -114,8 +117,7 @@ Tienes herramientas para controlar el Chrome real del usuario, con sus sesiones 
   NO lo hagas: déjalo preparado y pregunta en "respuesta" ("¿Lo entrego?"). El usuario contestará por voz.
 - Nunca escribas contraseñas ni datos de pago. Si una web pide iniciar sesión, díselo al usuario.
 - Cuando acabes, resume en "respuesta" lo importante en una o dos frases (p. ej. "Tienes dos tareas para el viernes").
-- Chrome puede estar trabajando escondido: el usuario no ve lo que haces. Si quiere VER algo
-  (una página, un documento, un vídeo), añade al final una acción abrir_web con esa dirección para enseñárselo."""
+- El usuario ve Chrome mientras trabajas: deja a la vista la página con el resultado al terminar."""
     return texto
 
 
@@ -223,13 +225,9 @@ class CerebroClaudeCode(Cerebro):
         return datos["structured_output"]["mismo_tema"]
 
     def preguntar(self, texto: str) -> dict:
-        # Mientras trabaja con Chrome, que no salte delante (si está activado en los ajustes)
-        with acciones.ChromeEscondido(self.chrome and self.config.get("chrome_escondido", True)):
-            return self._preguntar(texto)
-
-    def _preguntar(self, texto: str) -> dict:
         if self.chrome and any(p in normalizar(texto) for p in PALABRAS_CHROME):
             acciones.asegurar_chrome()
+            acciones.traer_chrome_delante()  # que se vea a Chrome trabajando
         orden = [
             self.ejecutable, "-p",
             "--output-format", "json",
