@@ -1,0 +1,33 @@
+{
+  "palabras_clave": [
+    "jarvis",
+    "yarvis",
+    "jarbis",
+    "harvis",
+    "chavis"
+  ],
+  "idioma": "es-ES",
+  "modelo": "sonnet",
+  "usar_chrome": true,
+  "segundos_conversacion": 8,
+  "minutos_memoria": 10,
+  "velocidad_voz": 185,
+  "ruta_navegador": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "atajos": {
+    "moodle xarxes locals": "https://TU-MOODLE/course/view.php?id=XXXX",
+    "moodle": "https://TU-MOODLE/my/",
+    "google": "https://www.google.com",
+    "youtube": "https://www.youtube.com",
+    "gmail": "https://mail.google.com",
+    "claude": "https://claude.ai"
+  },
+  "aplicaciones": {
+    "bloc de notas": "notepad.exe",
+    "calculadora": "calc.exe",
+    "explorador": "explorer.exe",
+    "administrador de tareas": "taskmgr.exe",
+    "configuracion": "ms-settings:",
+    "terminal": "wt.exe",
+    "paint": "mspaint.exe"
+  }
+}
