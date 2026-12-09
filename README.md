@@ -61,10 +61,13 @@ Con las IA que no son Claude, el instalador pone también **Node.js**, que hace 
 
 ## Usarlo
 
+- **Siempre está escuchando, como Alexa**: no hay que pulsar nada. Arranca solo al encender el PC
+  (escondido junto al reloj) y reacciona cuando oye **«Jarvis»**.
 - Di **«Jarvis»** y lo que quieras en la misma frase. Oirás un pitido cuando te haya oído.
 - Después de contestar sigue escuchando unos segundos: puedes seguir hablando **sin repetir «Jarvis»**.
   Di «adiós» o «eso es todo» para cortar.
-- También puedes **escribirle** abajo a la derecha, o pulsar el **micrófono** para hablarle sin decir «Jarvis».
+- Si prefieres, también puedes **escribirle** abajo a la derecha. El botón del **micrófono** es opcional: solo sirve
+  para hablarle una vez sin decir «Jarvis».
 - La **X** solo esconde la ventana: Jarvis sigue escuchando. Para cerrarlo del todo, clic derecho en el icono
   junto al reloj → **Salir**.
 
@@ -117,8 +120,8 @@ Con las IA que no son Claude, el instalador pone también **Node.js**, que hace 
    raya azul), con la hora. Si cambias de tema, Jarvis lo nota solo y pone la línea *«Otro tema: chat nuevo»*,
    así no arrastra lo anterior y gasta menos.
 10. **Nuevo chat**: empieza una conversación de cero a mano.
-11. **Escribir**: escribe una orden y pulsa Intro o la flecha. El **micrófono** sirve para hablarle sin decir
-    «Jarvis»: lo pulsas y hablas.
+11. **Escribir**: escribe una orden y pulsa Intro o la flecha. El **micrófono** es opcional (Jarvis ya escucha
+    siempre): sirve para hablarle una vez sin decir «Jarvis».
 
 ## Ajustes
 
