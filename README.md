@@ -57,10 +57,13 @@ Botón de la rueda (arriba a la derecha):
 - **Cuánto piensa antes de contestar** (solo Claude): de *poco* a *máximo*. Por defecto, *alto*.
   Más esfuerzo hace mejor las tareas difíciles, pero tarda más y gasta más límite de tu plan.
 - **Chat nuevo al cambiar de tema**: si empiezas con «Jarvis» y hablas de otra cosa, Jarvis empieza un chat
-  nuevo para no mezclar temas. También empieza uno nuevo al cerrar la ventana, al decir «adiós», con el botón
-  *Nuevo chat* o tras 10 minutos sin hablar. Con Claude, cada chat se guarda con nombre y lo puedes retomar
+  nuevo para no mezclar temas. También empieza uno nuevo al salir de Jarvis (icono → Salir), al decir «adiós»,
+  con el botón *Nuevo chat* o tras 10 minutos sin hablar. Esconder o minimizar la ventana no cierra el chat. Con Claude, cada chat se guarda con nombre y lo puedes retomar
   con `claude --resume`.
 - **Usar mi Chrome**: solo con Claude. Necesita la extensión Claude in Chrome con la misma cuenta.
+- **Chrome escondido**: mientras Claude trabaja en Chrome, Chrome no se pone delante de lo que estás haciendo,
+  y al terminar se queda minimizado. Si quieres ver el resultado, dile «enséñamelo». Si estabas usando Chrome
+  cuando le hablaste, no se esconde.
 - **Idioma**: español, catalán o inglés.
 - **Atajos**: tus webs con nombre. Por ejemplo, «moodle xarxes locals» con la dirección del curso.
   Jarvis las entiende aunque lo digas distinto («el Moodle de redes locales»).

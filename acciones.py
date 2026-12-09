@@ -3,6 +3,7 @@
 import difflib
 import os
 import subprocess
+import threading
 import time
 import urllib.parse
 import webbrowser
@@ -141,16 +142,100 @@ def chrome_abierto() -> bool:
     return "chrome.exe" in r.stdout.lower()
 
 
+def _ruta_chrome() -> str | None:
+    candidatas = [config.get("ruta_navegador", "").strip(),
+                  r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                  r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+                  os.path.join(os.environ.get("LOCALAPPDATA", ""), r"Google\Chrome\Application\chrome.exe")]
+    return next((r for r in candidatas if r and Path(r).exists()), None)
+
+
 def asegurar_chrome() -> None:
     """La extensión Claude in Chrome solo funciona con Chrome abierto: si no lo está, lo abre."""
     if chrome_abierto():
         return
-    ruta = config.get("ruta_navegador", "").strip()
-    if ruta and Path(ruta).exists():
-        subprocess.Popen([ruta])
+    ruta = _ruta_chrome()
+    if ruta:
+        # Que siga funcionando bien aunque esté detrás de otras ventanas o minimizado
+        subprocess.Popen([ruta, "--disable-backgrounding-occluded-windows",
+                          "--disable-features=CalculateNativeWinOcclusion"])
     else:
         os.startfile("chrome")
     time.sleep(5)  # tiempo para que arranque y se conecte la extensión
+
+
+class ChromeEscondido:
+    """
+    Mientras Claude usa Chrome, que no salte delante de lo que estás haciendo:
+    si una ventana de Chrome se pone delante, se manda detrás y vuelves a tu ventana.
+    Al terminar, esas ventanas de Chrome se minimizan.
+    (Si estabas usando Chrome cuando le hablaste, no se toca.)
+    """
+
+    def __init__(self, activo: bool):
+        self.activo = activo and os.name == "nt"
+        self.parar = None
+        self.empujadas: set[int] = set()
+
+    def __enter__(self):
+        if not self.activo:
+            return self
+        import ctypes
+        from ctypes import wintypes
+
+        u = ctypes.WinDLL("user32", use_last_error=True)
+        u.GetForegroundWindow.restype = wintypes.HWND
+        u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                   ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        u.SetForegroundWindow.argtypes = [wintypes.HWND]
+        u.IsWindow.argtypes = [wintypes.HWND]
+        u.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_void_p]
+        self.u, self.ctypes, self.wintypes = u, ctypes, wintypes
+        self.previa = u.GetForegroundWindow()
+        if self.previa and self._es_chrome(self.previa):
+            self.activo = False  # estabas en Chrome: no se esconde nada
+            return self
+        self.parar = threading.Event()
+        threading.Thread(target=self._vigilar, daemon=True).start()
+        return self
+
+    def _es_chrome(self, hwnd) -> bool:
+        nombre = self.ctypes.create_unicode_buffer(64)
+        self.u.GetClassNameW(hwnd, nombre, 64)
+        if nombre.value != "Chrome_WidgetWin_1":
+            return False
+        pid = self.wintypes.DWORD()
+        self.u.GetWindowThreadProcessId(hwnd, self.ctypes.byref(pid))
+        try:
+            import psutil
+            return psutil.Process(pid.value).name().lower() == "chrome.exe"
+        except Exception:
+            return False
+
+    def _vigilar(self) -> None:
+        HWND_BOTTOM, SIN_MOVER = 1, 0x0002 | 0x0001 | 0x0010  # NOMOVE | NOSIZE | NOACTIVATE
+        while not self.parar.wait(0.25):
+            hwnd = self.u.GetForegroundWindow()
+            if not hwnd or hwnd == self.previa or not self._es_chrome(hwnd):
+                continue
+            self.empujadas.add(hwnd)
+            self.u.SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SIN_MOVER)
+            if self.previa and self.u.IsWindow(self.previa):
+                # Windows solo deja cambiar la ventana activa tras una pulsación: se simula la tecla Alt
+                self.u.keybd_event(0x12, 0, 0, None)
+                self.u.SetForegroundWindow(self.previa)
+                self.u.keybd_event(0x12, 0, 0x0002, None)
+
+    def __exit__(self, *_):
+        if self.parar is not None:
+            self.parar.set()
+            for hwnd in self.empujadas:
+                if self.u.IsWindow(hwnd):
+                    self.u.ShowWindow(hwnd, 7)  # SW_SHOWMINNOACTIVE: minimizar sin activar
+        return False
 
 
 # Acciones que la IA puede pedir: tipo -> función(acción)

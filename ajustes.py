@@ -15,6 +15,7 @@ POR_DEFECTO = {
     "esfuerzo": "high",
     "nuevo_chat_al_cambiar_tema": True,
     "usar_chrome": True,
+    "chrome_escondido": True,
     "palabras_clave": ["jarvis", "yarvis", "jarbis", "harvis", "chavis"],
     "idioma": "es-ES",
     "segundos_conversacion": 8,

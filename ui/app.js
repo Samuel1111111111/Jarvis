@@ -111,7 +111,6 @@ function anadirMensaje(m) {
 const MOTIVOS = {
   "otro tema": "Otro tema: chat nuevo",
   "despedida": "Chat terminado",
-  "ventana cerrada": "Chat terminado al cerrar la ventana",
   "Jarvis cerrado": "Chat terminado",
   "ajustes cambiados": "Chat nuevo con los ajustes nuevos",
 };
@@ -282,6 +281,7 @@ async function abrirAjustes() {
   }
   alCambiarMotor();
   $("usar-chrome").checked = datosAjustes.usar_chrome;
+  $("chrome-escondido").checked = datosAjustes.chrome_escondido;
   $("esfuerzo").value = datosAjustes.esfuerzo;
   $("nuevo-chat-tema").checked = datosAjustes.nuevo_chat_al_cambiar_tema;
   $("idioma").value = datosAjustes.idioma;
@@ -323,7 +323,7 @@ async function guardarAjustes() {
   boton.disabled = true; boton.textContent = "Guardando…";
   const r = await api.guardar_ajustes({
     motor: motorElegido(), modelo: $("modelo").value, clave: $("clave").value,
-    usar_chrome: $("usar-chrome").checked, idioma: $("idioma").value, atajos,
+    usar_chrome: $("usar-chrome").checked, chrome_escondido: $("chrome-escondido").checked, idioma: $("idioma").value, atajos,
     esfuerzo: $("esfuerzo").value, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
   });
   boton.disabled = false; boton.textContent = "Guardar";

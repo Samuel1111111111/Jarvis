@@ -242,8 +242,7 @@ class App:
 
     def ocultar(self) -> None:
         if self.ventana is not None:
-            self.ventana.hide()
-        self.nuevo_chat("ventana cerrada")
+            self.ventana.hide()  # esconder o minimizar no cierra el chat
 
     def salir(self) -> None:
         self.nuevo_chat("Jarvis cerrado")
@@ -357,6 +356,7 @@ class Api:
         c, claves = self._app.config, self._app.claves
         return {
             "motor": c["motor"], "modelos": c["modelos"], "usar_chrome": c.get("usar_chrome", True),
+            "chrome_escondido": c.get("chrome_escondido", True),
             "idioma": c.get("idioma", "es-ES"), "atajos": c.get("atajos", {}),
             "esfuerzo": c.get("esfuerzo", "high"), "esfuerzos": cerebros.ESFUERZOS,
             "nuevo_chat_al_cambiar_tema": c.get("nuevo_chat_al_cambiar_tema", True),
@@ -386,6 +386,7 @@ class Api:
         a.config["motor"] = motor
         a.config["modelos"][motor] = (datos.get("modelo") or "").strip()
         a.config["usar_chrome"] = bool(datos.get("usar_chrome", True))
+        a.config["chrome_escondido"] = bool(datos.get("chrome_escondido", True))
         a.config["idioma"] = datos.get("idioma") or "es-ES"
         if datos.get("esfuerzo") in cerebros.ESFUERZOS:
             a.config["esfuerzo"] = datos["esfuerzo"]
