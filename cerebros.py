@@ -11,6 +11,7 @@ import datetime
 import json
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -68,7 +69,24 @@ class ErrorCerebro(Exception):
     """Error que se le puede decir al usuario en voz alta."""
 
 
-def instrucciones(config: dict, con_chrome: bool, con_busqueda_web: bool) -> str:
+TEXTO_CONTROL_PC = """
+
+CONTROL DE TODO EL PC:
+Tienes herramientas para ver la pantalla y usar el ratón y el teclado como el usuario:
+captura_pantalla, clic, mover_raton, escribir, tecla, desplazar, arrastrar, ventanas, activar_ventana, esperar,
+y ejecutar_powershell (Jarvis le pide permiso al usuario antes de ejecutar).
+- Úsalas para hacer cosas DENTRO de programas: escribir en Word o el Bloc de notas, cambiar un ajuste de Windows,
+  mandar un mensaje en Discord o WhatsApp, organizar archivos, rellenar algo, etc.
+- Para algo simple (abrir un programa, una web o un atajo) usa las acciones del JSON: es más rápido.
+- Para trabajar dentro de páginas web, mejor las herramientas de Chrome si las tienes.
+- Haz captura_pantalla antes de hacer clic y otra después para comprobar que ha salido bien.
+- Para abrir programas desde el teclado: tecla «win», escribir el nombre, tecla «enter».
+- No toques la ventana de Jarvis (la del núcleo azul).
+- Antes de algo que no se puede deshacer (enviar, borrar, comprar, publicar, cerrar sin guardar),
+  NO lo hagas: déjalo preparado y pregunta en "respuesta". Nunca escribas contraseñas ni datos de pago."""
+
+
+def instrucciones(config: dict, con_chrome: bool, con_busqueda_web: bool, con_pc: bool = False) -> str:
     atajos = "\n".join(f"- {k}: {v}" for k, v in config.get("atajos", {}).items()) or "(ninguno)"
     texto = f"""Eres JARVIS, el asistente de voz del ordenador Windows del usuario.
 Hablas siempre como Jarvis: no menciones Claude, Claude Code, Anthropic, extensiones ni herramientas
@@ -118,6 +136,8 @@ Tienes herramientas para controlar el Chrome real del usuario, con sus sesiones 
 - Nunca escribas contraseñas ni datos de pago. Si una web pide iniciar sesión, díselo al usuario.
 - Cuando acabes, resume en "respuesta" lo importante en una o dos frases (p. ej. "Tienes dos tareas para el viernes").
 - El usuario ve Chrome mientras trabajas: deja a la vista la página con el resultado al terminar."""
+    if con_pc:
+        texto += TEXTO_CONTROL_PC
     return texto
 
 
@@ -161,6 +181,10 @@ class Cerebro:
     def clasificar_tema(self, pregunta: str) -> bool:
         raise NotImplementedError
 
+    def cancelar(self) -> bool:
+        """Para lo que esté haciendo (si se puede). Devuelve si había algo en marcha."""
+        return False
+
     def preguntar(self, texto: str) -> dict:
         raise NotImplementedError
 
@@ -193,23 +217,43 @@ class CerebroClaudeCode(Cerebro):
         self.esfuerzo = config.get("esfuerzo", "high")
         if self.esfuerzo not in ESFUERZOS:
             self.esfuerzo = "high"
+        self.control_pc = config.get("control_pc", True)
         self.archivo_sistema = BASE / ".jarvis_sistema.txt"
-        self.archivo_sistema.write_text(instrucciones(config, self.chrome, True), encoding="utf-8")
+        self.archivo_sistema.write_text(instrucciones(config, self.chrome, True, self.control_pc), encoding="utf-8")
         self.sesion: str | None = None
+        self.proceso: subprocess.Popen | None = None
+        self.cancelado = False
 
     def reiniciar(self) -> None:
         self.sesion = None
 
-    def _ejecutar(self, orden: list[str], entrada: str, tiempo: int = 600) -> dict:
+    def cancelar(self) -> bool:
+        if self.proceso is None:
+            return False
+        self.cancelado = True
+        _matar_con_hijos(self.proceso.pid)
+        return True
+
+    def _ejecutar(self, orden: list[str], entrada: str, tiempo: int = 900) -> dict:
+        self.cancelado = False
+        self.proceso = subprocess.Popen(orden, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                                        cwd=BASE, creationflags=acciones.SIN_VENTANA)
         try:
-            r = subprocess.run(orden, input=entrada, capture_output=True, text=True, encoding="utf-8",
-                               timeout=tiempo, cwd=BASE, creationflags=acciones.SIN_VENTANA)
+            salida, errores = self.proceso.communicate(entrada, timeout=tiempo)
         except subprocess.TimeoutExpired:
-            raise ErrorCerebro("Claude ha tardado demasiado en responder.")
+            _matar_con_hijos(self.proceso.pid)
+            self.proceso.communicate()
+            raise ErrorCerebro("Claude ha tardado demasiado y lo he parado.")
+        finally:
+            self.proceso = None
+        if self.cancelado:
+            self.cancelado = False
+            raise ErrorCerebro("Vale, paro.")
         try:
-            datos = json.loads(r.stdout)
+            datos = json.loads(salida)
         except json.JSONDecodeError:
-            print(f"(Salida de claude: {(r.stdout + r.stderr).strip()[:500]})")
+            print(f"(Salida de claude: {(salida + errores).strip()[:500]})")
             raise ErrorCerebro("Claude Code ha dado un error. Mira el registro para más detalles.")
         if datos.get("is_error") or not datos.get("structured_output"):
             print(f"(Error de claude: {datos.get('result') or datos.get('subtype')})")
@@ -240,6 +284,8 @@ class CerebroClaudeCode(Cerebro):
         ]
         if self.chrome:
             orden += ["--chrome", "--allowedTools", "mcp__claude-in-chrome"]
+        if self.control_pc:
+            orden += ["--mcp-config", json.dumps(config_escritorio()), "--allowedTools", "mcp__escritorio"]
         if self.sesion:
             orden += ["--resume", self.sesion]
         else:
@@ -249,6 +295,28 @@ class CerebroClaudeCode(Cerebro):
         datos = self._ejecutar(orden, f"[Fecha y hora del PC: {_hora()}]\n{texto}")
         self.sesion = datos.get("session_id") or self.sesion
         return datos["structured_output"]
+
+
+def _matar_con_hijos(pid: int) -> None:
+    """Cierra Claude Code y lo que haya abierto él (herramientas del PC, etc.)."""
+    import psutil
+
+    try:
+        padre = psutil.Process(pid)
+        for hijo in padre.children(recursive=True):
+            hijo.kill()
+        padre.kill()
+    except psutil.NoSuchProcess:
+        pass
+
+
+def config_escritorio() -> dict:
+    """Las herramientas de ratón, teclado y pantalla (escritorio_mcp.py), con el Python de Jarvis sin ventana."""
+    python = Path(sys.executable)
+    sin_consola = python.with_name("pythonw.exe")
+    if sin_consola.exists():
+        python = sin_consola
+    return {"mcpServers": {"escritorio": {"command": str(python), "args": [str(BASE / "escritorio_mcp.py")]}}}
 
 
 def _leer_json(texto: str) -> dict:

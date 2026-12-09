@@ -264,21 +264,41 @@ class App:
             pystray.MenuItem("Mostrar Jarvis", lambda: self.mostrar(), default=True),
             pystray.MenuItem(lambda _: "Reanudar" if self.pausado else "Pausar (no escuchar)",
                              lambda: self.alternar_pausa()),
+            pystray.MenuItem("Parar lo que está haciendo", lambda: self.parar()),
             pystray.MenuItem("Salir", lambda: self.salir()),
         )
         self.icono = pystray.Icon("jarvis", dibujar_icono(COLORES_ICONO["esperando"]), "Jarvis", menu)
         self.icono.run_detached()
 
     def escuchar_otras_instancias(self, servidor: socket.socket) -> None:
-        """Si abres Jarvis otra vez, el que ya estaba abierto muestra su ventana."""
+        """
+        Mensajes de otros procesos en este PC:
+        - «mostrar»: has abierto Jarvis otra vez, así que el que ya estaba abierto enseña su ventana.
+        - «confirmar:{...}»: las herramientas del PC piden permiso antes de algo delicado.
+        """
         while not self.saliendo:
             try:
                 conexion, _ = servidor.accept()
-                with conexion:
-                    if conexion.recv(16) == b"mostrar":
-                        self.mostrar()
             except OSError:
                 return
+            threading.Thread(target=self._atender_conexion, args=(conexion,), daemon=True).start()
+
+    def _atender_conexion(self, conexion: socket.socket) -> None:
+        with conexion:
+            try:
+                datos = conexion.recv(8192)
+                if datos == b"mostrar":
+                    self.mostrar()
+                elif datos.startswith(b"confirmar:"):
+                    pregunta = json.loads(datos[len(b"confirmar:"):].decode("utf-8")).get("pregunta", "¿Lo hago?")
+                    conexion.sendall(b"si" if self.confirmar(pregunta) else b"no")
+            except (OSError, ValueError) as e:
+                print(f"(Mensaje local no válido: {e!r})")
+
+    def parar(self) -> None:
+        """Para la tarea que esté haciendo la IA."""
+        if self.cerebro is not None and self.cerebro.cancelar():
+            print("  (parado por el usuario)")
 
     def al_arrancar(self) -> None:
         threading.Thread(target=self.bucle_voz, daemon=True).start()
@@ -323,6 +343,9 @@ class Api:
     def alternar_pausa(self):
         return self._app.alternar_pausa()
 
+    def parar(self):
+        threading.Thread(target=self._app.parar, daemon=True).start()
+
     def nuevo_chat(self):
         if self._app.cerebro is not None and self._app.cerebro.tiene_conversacion():
             self._app.nuevo_chat("botón")
@@ -358,6 +381,7 @@ class Api:
             "motor": c["motor"], "modelos": c["modelos"], "usar_chrome": c.get("usar_chrome", True),
             "idioma": c.get("idioma", "es-ES"), "atajos": c.get("atajos", {}),
             "esfuerzo": c.get("esfuerzo", "high"), "esfuerzos": cerebros.ESFUERZOS,
+            "control_pc": c.get("control_pc", True),
             "nuevo_chat_al_cambiar_tema": c.get("nuevo_chat_al_cambiar_tema", True),
             "tiene_clave": {m: bool(claves.get(m)) for m in cerebros.MOTORES},
             "motores": cerebros.MOTORES,
@@ -385,6 +409,7 @@ class Api:
         a.config["motor"] = motor
         a.config["modelos"][motor] = (datos.get("modelo") or "").strip()
         a.config["usar_chrome"] = bool(datos.get("usar_chrome", True))
+        a.config["control_pc"] = bool(datos.get("control_pc", True))
         a.config["idioma"] = datos.get("idioma") or "es-ES"
         if datos.get("esfuerzo") in cerebros.ESFUERZOS:
             a.config["esfuerzo"] = datos["esfuerzo"]
@@ -425,6 +450,14 @@ def dibujar_icono(color):
 
 def modo_texto() -> None:
     app = App()
+    # Para que las herramientas del PC puedan pedir permiso también en modo texto
+    servidor = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        servidor.bind(("127.0.0.1", PUERTO))
+        servidor.listen()
+        threading.Thread(target=app.escuchar_otras_instancias, args=(servidor,), daemon=True).start()
+    except OSError:
+        print("Aviso: hay otro Jarvis abierto; las herramientas le pedirán permiso a ese.")
     print(f"Modo texto con {app.resumen_motor()['nombre']}. Escribe una orden (o 'salir').")
     if app.error_cerebro:
         print("Aviso:", app.error_cerebro)

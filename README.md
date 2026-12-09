@@ -10,7 +10,9 @@ Le hablas y hace cosas en tu PC:
 
 - Funciona con la IA que prefieras: **Claude** (con tu plan Pro, sin pagar más), **ChatGPT**, **Gemini**
   u **Ollama** (gratis, dentro de tu PC).
-- Con Claude puede usar tu **Chrome de verdad** gracias a la extensión Claude in Chrome: entra en webs con tu
+- Con Claude puede **usar todo tu PC**: mira la pantalla y mueve el ratón y el teclado en cualquier programa
+  (Word, el Explorador, Packet Tracer, la configuración de Windows…).
+- Con Claude también usa tu **Chrome de verdad** gracias a la extensión Claude in Chrome: entra en webs con tu
   sesión iniciada, lee, hace clics y rellena cosas.
 - Se queda en segundo plano junto al reloj y se abre solo al encender el PC.
 - Antes de algo que no se puede deshacer (entregar una tarea, enviar un correo, borrar, ejecutar comandos)
@@ -60,6 +62,11 @@ Botón de la rueda (arriba a la derecha):
   nuevo para no mezclar temas. También empieza uno nuevo al salir de Jarvis (icono → Salir), al decir «adiós»,
   con el botón *Nuevo chat* o tras 10 minutos sin hablar. Esconder o minimizar la ventana no cierra el chat. Con Claude, cada chat se guarda con nombre y lo puedes retomar
   con `claude --resume`.
+- **Controlar todo el PC**: solo con Claude. Jarvis hace capturas de pantalla, mueve el ratón, hace clics,
+  escribe y pulsa teclas en cualquier programa. Para pararlo en cualquier momento: botón **Parar** (bajo el
+  núcleo), icono junto al reloj → *Parar lo que está haciendo*, o lleva el ratón de golpe a la **esquina de
+  arriba a la izquierda** de la pantalla. Antes de ejecutar comandos de PowerShell te pide permiso.
+  Las capturas se envían a Claude para que vea la pantalla: apágalo si tienes algo privado a la vista.
 - **Usar mi Chrome**: solo con Claude. Necesita la extensión Claude in Chrome con la misma cuenta.
 - Cuando Jarvis usa Chrome, lo pone delante para que lo veas trabajar, y siempre habla como Jarvis.
   Para que no salga el aviso amarillo de Chrome («… ha empezado a depurar este navegador»), deja que Chrome
@@ -78,6 +85,9 @@ Botón de la rueda (arriba a la derecha):
 - «Jarvis, abre Spotify y pon música»
 - «Jarvis, explícame la diferencia entre un switch y un router»
 - «Jarvis, crea una carpeta en el escritorio que se llame Prácticas» *(te pide confirmación)*
+- «Jarvis, abre el Word que tengo abierto y ponle el título en negrita» *(Claude + control del PC)*
+- «Jarvis, mira la pantalla y dime qué error me sale» *(Claude + control del PC)*
+- «Jarvis, activa el modo oscuro en la configuración de Windows» *(Claude + control del PC)*
 
 ## Si algo falla
 
@@ -85,12 +95,15 @@ Botón de la rueda (arriba a la derecha):
 - **No hace nada en Chrome o se queda en ámbar mucho rato**: mira si la extensión te pide permiso en Chrome.
 - **«Puede que hayas llegado al límite»**: has gastado el uso de tu plan por ahora. Se renueva en unas horas.
 - **Ollama no responde**: comprueba que Ollama está abierto y que has descargado un modelo (`ollama pull llama3.2`).
+- **Hace clics donde no es**: si usas escalado de pantalla raro o varias pantallas, Jarvis solo ve la pantalla
+  principal. Para pararlo, botón *Parar* o ratón a la esquina de arriba a la izquierda.
 - **No te entiende**: debajo del núcleo ves lo que ha oído. Habla más cerca del micro.
 
 ## Privacidad
 
 - Solo reacciona cuando oye «Jarvis». Lo que dices se pasa a texto con el reconocimiento de voz de Google
   y se envía a la IA que hayas elegido (con Ollama, la IA no sale de tu PC).
+- Con *Controlar todo el PC* encendido, las capturas de pantalla que hace se envían a Claude.
 - Nunca escribe contraseñas ni datos de pago.
 
 ## Cómo está hecho
@@ -99,6 +112,7 @@ Botón de la rueda (arriba a la derecha):
 |---|---|
 | `jarvis.py` | La app: ventana, icono junto al reloj, escucha y órdenes. |
 | `cerebros.py` | Conexión con Claude (vía Claude Code), ChatGPT, Gemini y Ollama. |
+| `escritorio_mcp.py` | Herramientas para que Claude use el PC: captura, ratón, teclado, ventanas. |
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, PowerShell. |
 | `voz.py` | Hablar (voz de Windows) y escuchar (micrófono). |
 | `ui/` | La interfaz (HTML, CSS y JavaScript, mostrada con pywebview). |

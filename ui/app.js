@@ -90,6 +90,7 @@ function ponerEstado(nuevo) {
   $("frase").textContent = info.frase ?? ultimaRespuesta;
   $("btn-pausa").title = estado === "pausado" ? "Reanudar" : "Pausar (no escuchar)";
   $("btn-micro").classList.toggle("activo", estado === "escuchando");
+  $("btn-parar").hidden = estado !== "pensando";
 }
 
 function anadirMensaje(m) {
@@ -236,6 +237,7 @@ function alCambiarMotor() {
   $("grupo-clave").hidden = !info.necesita_clave;
   $("grupo-chrome").hidden = motor !== "claude_code";
   $("grupo-esfuerzo").hidden = motor !== "claude_code";
+  $("grupo-pc").hidden = motor !== "claude_code";
   $("clave").value = "";
   $("clave").placeholder = datosAjustes.tiene_clave[motor] ? "Ya hay una clave guardada" : "Pega aquí tu clave";
   $("enlace-clave").dataset.url = info.web_clave || "";
@@ -282,6 +284,7 @@ async function abrirAjustes() {
   alCambiarMotor();
   $("usar-chrome").checked = datosAjustes.usar_chrome;
   $("esfuerzo").value = datosAjustes.esfuerzo;
+  $("control-pc").checked = datosAjustes.control_pc;
   $("nuevo-chat-tema").checked = datosAjustes.nuevo_chat_al_cambiar_tema;
   $("idioma").value = datosAjustes.idioma;
   $("lista-atajos").replaceChildren();
@@ -323,7 +326,7 @@ async function guardarAjustes() {
   const r = await api.guardar_ajustes({
     motor: motorElegido(), modelo: $("modelo").value, clave: $("clave").value,
     usar_chrome: $("usar-chrome").checked, idioma: $("idioma").value, atajos,
-    esfuerzo: $("esfuerzo").value, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
+    esfuerzo: $("esfuerzo").value, control_pc: $("control-pc").checked, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
   });
   boton.disabled = false; boton.textContent = "Guardar";
   if (!r.ok) { $("aviso-ajustes").textContent = r.error; return; }
@@ -344,6 +347,7 @@ async function iniciar() {
 function conectarBotones() {
   $("btn-pausa").onclick = () => api.alternar_pausa();
   $("btn-nuevo-chat").onclick = () => api.nuevo_chat();
+  $("btn-parar").onclick = () => api.parar();
   $("btn-ajustes").onclick = abrirAjustes;
   $("motor").onclick = abrirAjustes;
   $("btn-minimizar").onclick = () => api.minimizar();

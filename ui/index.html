@@ -95,6 +95,7 @@
     </div>
     <p class="frase" id="frase">Arrancando…</p>
     <p class="oido" id="oido"></p>
+    <button class="boton parar" id="btn-parar" hidden>Parar</button>
     <div class="confirmar" id="confirmar" hidden>
       <p id="confirmar-pregunta"></p>
       <div>
@@ -172,6 +173,15 @@
         Empezar un chat nuevo cuando cambio de tema
       </label>
       <p class="ayuda">También empieza uno nuevo al salir de Jarvis, al decir «adiós» o tras 10 minutos sin hablar. Esconder o minimizar la ventana no lo cambia.</p>
+    </fieldset>
+
+    <fieldset id="grupo-pc">
+      <label class="interruptor">
+        <input type="checkbox" id="control-pc">
+        <span></span>
+        Dejar que use todo el PC: ver la pantalla, ratón y teclado
+      </label>
+      <p class="ayuda">Para pararlo en cualquier momento: botón Parar, o mueve el ratón a la esquina de arriba a la izquierda.</p>
     </fieldset>
 
     <fieldset id="grupo-chrome">

@@ -231,6 +231,9 @@ body[data-estado="pausado"] .orbe-halo { animation-play-state: paused; }
 }
 .oido { margin: 0; min-height: 1.4em; color: var(--tenue); font-size: 14px; text-align: center; max-width: 60ch; }
 
+.parar { margin-top: 14px; border-color: color-mix(in srgb, var(--ambar) 60%, transparent); color: var(--ambar); }
+.parar:hover { background: color-mix(in srgb, var(--ambar) 12%, transparent); }
+
 .confirmar {
   margin-top: 18px;
   padding: 16px 20px;

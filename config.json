@@ -17,6 +17,7 @@
   ],
   "idioma": "es-ES",
   "usar_chrome": true,
+  "control_pc": true,
   "segundos_conversacion": 8,
   "minutos_memoria": 10,
   "velocidad_voz": 185,
