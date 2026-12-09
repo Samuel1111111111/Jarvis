@@ -52,8 +52,14 @@ Botón de la rueda (arriba a la derecha):
 
 - **Qué inteligencia usa**: Claude, ChatGPT, Gemini u Ollama. Las claves se guardan solo en tu PC
   (en `claves.json`, que nunca se sube a GitHub).
-- **Modelo**: pulsa *Buscar modelos* y Jarvis te enseña los que tienes disponibles. Si lo dejas en
-  *Automático*, elige uno rápido.
+- **Modelo**: con Claude, Opus (por defecto), Sonnet, Haiku o Fable. Con las demás, pulsa *Buscar modelos*
+  y Jarvis te enseña los que tienes disponibles; en *Automático* elige uno rápido.
+- **Cuánto piensa antes de contestar** (solo Claude): de *poco* a *máximo*. Por defecto, *alto*.
+  Más esfuerzo hace mejor las tareas difíciles, pero tarda más y gasta más límite de tu plan.
+- **Chat nuevo al cambiar de tema**: si empiezas con «Jarvis» y hablas de otra cosa, Jarvis empieza un chat
+  nuevo para no mezclar temas. También empieza uno nuevo al cerrar la ventana, al decir «adiós», con el botón
+  *Nuevo chat* o tras 10 minutos sin hablar. Con Claude, cada chat se guarda con nombre y lo puedes retomar
+  con `claude --resume`.
 - **Usar mi Chrome**: solo con Claude. Necesita la extensión Claude in Chrome con la misma cuenta.
 - **Idioma**: español, catalán o inglés.
 - **Atajos**: tus webs con nombre. Por ejemplo, «moodle xarxes locals» con la dirección del curso.

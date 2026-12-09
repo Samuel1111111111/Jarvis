@@ -21,8 +21,14 @@ const DESCRIPCION_MOTOR = {
   ollama: "Gratis y sin enviar nada fuera. Necesita Ollama instalado.",
 };
 
-const CORTO_CLAUDE = { sonnet: "Sonnet", opus: "Opus", haiku: "Haiku" };
-const NOMBRES_CLAUDE = { sonnet: "Sonnet (rápido, recomendado)", opus: "Opus (más listo, gasta más)", haiku: "Haiku (el más rápido)" };
+const CORTO_CLAUDE = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku", fable: "Fable" };
+const NOMBRES_CLAUDE = {
+  opus: "Opus (el más listo del día a día)",
+  sonnet: "Sonnet (rápido, gasta menos)",
+  haiku: "Haiku (el más rápido)",
+  fable: "Fable (el más potente, si tu plan lo incluye)",
+};
+const NOMBRES_ESFUERZO = { low: "poco", medium: "normal", high: "alto", xhigh: "muy alto", max: "máximo" };
 
 let estado = "iniciando";
 let ultimaRespuesta = "";
@@ -102,6 +108,24 @@ function anadirMensaje(m) {
   }
 }
 
+const MOTIVOS = {
+  "otro tema": "Otro tema: chat nuevo",
+  "despedida": "Chat terminado",
+  "ventana cerrada": "Chat terminado al cerrar la ventana",
+  "Jarvis cerrado": "Chat terminado",
+  "ajustes cambiados": "Chat nuevo con los ajustes nuevos",
+};
+function separadorChat(motivo) {
+  const chat = $("chat");
+  const ultimo = chat.lastElementChild;
+  if (!ultimo || ultimo.classList.contains("corte") || ultimo.classList.contains("vacio")) return;
+  const li = document.createElement("li");
+  li.className = "corte";
+  li.textContent = MOTIVOS[motivo] ?? "Chat nuevo";
+  chat.appendChild(li);
+  chat.scrollTop = chat.scrollHeight;
+}
+
 function chatVacio() {
   const li = document.createElement("li");
   li.className = "vacio";
@@ -111,7 +135,8 @@ function chatVacio() {
 
 function mostrarMotor(m) {
   $("motor-nombre").textContent = m.nombre;
-  $("motor-modelo").textContent = m.modelo ? (CORTO_CLAUDE[m.modelo] ?? m.modelo) : "Modelo automático";
+  const modelo = m.modelo ? (CORTO_CLAUDE[m.modelo] ?? m.modelo) : "Modelo automático";
+  $("motor-modelo").textContent = m.esfuerzo ? `${modelo}, esfuerzo ${NOMBRES_ESFUERZO[m.esfuerzo] ?? m.esfuerzo}` : modelo;
   $("motor-error").hidden = !m.error;
   $("motor-error").textContent = m.error || "";
   const lista = $("atajos");
@@ -147,6 +172,7 @@ window.jarvis = {
     else if (e.tipo === "motor") mostrarMotor(e.valor);
     else if (e.tipo === "confirmar") { $("confirmar-pregunta").textContent = e.pregunta; $("confirmar").hidden = false; }
     else if (e.tipo === "confirmado") $("confirmar").hidden = true;
+    else if (e.tipo === "nuevo_chat") separadorChat(e.motivo);
   },
 };
 
@@ -195,7 +221,7 @@ function rellenarModelos(motor, lista, elegido) {
   sel.replaceChildren();
   if (motor === "claude_code") {
     for (const [v, t] of Object.entries(NOMBRES_CLAUDE)) sel.appendChild(opcion(v, t));
-    sel.value = elegido || "sonnet";
+    sel.value = elegido || "opus";
     return;
   }
   sel.appendChild(opcion("", "Automático (uno rápido)"));
@@ -210,6 +236,7 @@ function alCambiarMotor() {
   const info = datosAjustes.motores[motor];
   $("grupo-clave").hidden = !info.necesita_clave;
   $("grupo-chrome").hidden = motor !== "claude_code";
+  $("grupo-esfuerzo").hidden = motor !== "claude_code";
   $("clave").value = "";
   $("clave").placeholder = datosAjustes.tiene_clave[motor] ? "Ya hay una clave guardada" : "Pega aquí tu clave";
   $("enlace-clave").dataset.url = info.web_clave || "";
@@ -255,6 +282,8 @@ async function abrirAjustes() {
   }
   alCambiarMotor();
   $("usar-chrome").checked = datosAjustes.usar_chrome;
+  $("esfuerzo").value = datosAjustes.esfuerzo;
+  $("nuevo-chat-tema").checked = datosAjustes.nuevo_chat_al_cambiar_tema;
   $("idioma").value = datosAjustes.idioma;
   $("lista-atajos").replaceChildren();
   for (const [n, u] of Object.entries(datosAjustes.atajos)) filaAtajo(n, u);
@@ -295,6 +324,7 @@ async function guardarAjustes() {
   const r = await api.guardar_ajustes({
     motor: motorElegido(), modelo: $("modelo").value, clave: $("clave").value,
     usar_chrome: $("usar-chrome").checked, idioma: $("idioma").value, atajos,
+    esfuerzo: $("esfuerzo").value, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
   });
   boton.disabled = false; boton.textContent = "Guardar";
   if (!r.ok) { $("aviso-ajustes").textContent = r.error; return; }
@@ -314,6 +344,7 @@ async function iniciar() {
 
 function conectarBotones() {
   $("btn-pausa").onclick = () => api.alternar_pausa();
+  $("btn-nuevo-chat").onclick = () => api.nuevo_chat();
   $("btn-ajustes").onclick = abrirAjustes;
   $("motor").onclick = abrirAjustes;
   $("btn-minimizar").onclick = () => api.minimizar();

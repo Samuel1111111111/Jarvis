@@ -1,11 +1,13 @@
 {
   "motor": "claude_code",
   "modelos": {
-    "claude_code": "sonnet",
+    "claude_code": "opus",
     "openai": "",
     "gemini": "",
     "ollama": ""
   },
+  "esfuerzo": "high",
+  "nuevo_chat_al_cambiar_tema": true,
   "palabras_clave": [
     "jarvis",
     "yarvis",

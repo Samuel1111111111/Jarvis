@@ -243,6 +243,16 @@ body[data-estado="pausado"] .orbe-halo { animation-play-state: paused; }
 .confirmar div { display: flex; gap: 10px; justify-content: center; }
 
 /* ------------------------------------------------------------ conversación */
+.cabecera-chat { display: flex; justify-content: space-between; align-items: baseline; }
+.boton.pequeno { padding: 3px 11px; font-size: 13px; border-color: var(--linea); color: var(--tenue); }
+.boton.pequeno:hover { color: var(--texto); border-color: var(--linea-viva); }
+.chat .corte {
+  max-width: none; align-self: stretch;
+  display: flex; align-items: center; gap: 10px;
+  font-size: 12px; color: var(--tenue);
+}
+.chat .corte::before, .chat .corte::after { content: ""; flex: 1; height: 1px; background: var(--linea); }
+
 .chat {
   list-style: none; margin: 0; padding: 0 4px 0 0;
   flex: 1; overflow-y: auto;

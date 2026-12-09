@@ -95,6 +95,7 @@ class App:
         motor = self.config["motor"]
         return {"motor": motor, "nombre": cerebros.MOTORES[motor]["nombre"],
                 "modelo": getattr(self.cerebro, "modelo", "") or self.config["modelos"].get(motor, ""),
+                "esfuerzo": self.config.get("esfuerzo", "high") if motor == "claude_code" else "",
                 "error": self.error_cerebro, "atajos": list(self.config.get("atajos", {}))}
 
     # ------------------------------------------------------- avisar a la ventana
@@ -129,7 +130,14 @@ class App:
         voz.decir(texto, self.config.get("velocidad_voz", 185))
 
     # ---------------------------------------------------------------- órdenes
-    def atender(self, orden: str) -> None:
+    def nuevo_chat(self, motivo: str = "") -> None:
+        """Lo siguiente que digas empieza un chat nuevo (sin lo de antes)."""
+        if self.cerebro is not None and self.cerebro.nuevo_chat():
+            print(f"  (chat nuevo{': ' + motivo if motivo else ''})")
+            self.emitir({"tipo": "nuevo_chat", "motivo": motivo})
+
+    def atender(self, orden: str, nueva_interaccion: bool = False) -> None:
+        """nueva_interaccion: la orden empieza con «Jarvis» o viene de la ventana (puede ser otro tema)."""
         with self.ocupado:
             self.mensaje("tu", orden)
             self.poner_estado("pensando")
@@ -139,6 +147,9 @@ class App:
                 self.poner_estado("error")
                 self.hablar(self.error_cerebro or "No tengo ninguna IA configurada.")
                 return
+            if (nueva_interaccion and self.config.get("nuevo_chat_al_cambiar_tema", True)
+                    and self.cerebro.tiene_conversacion() and not self.cerebro.mismo_tema(orden)):
+                self.nuevo_chat("otro tema")
             try:
                 self.hablar(self.cerebro.pensar(orden))
             except cerebros.ErrorCerebro as e:
@@ -152,7 +163,7 @@ class App:
     def atender_desde_ventana(self, texto: str) -> None:
         texto = texto.strip()
         orden = quitar_palabra_clave(texto, self.config["palabras_clave"]) or texto
-        self.atender(orden)
+        self.atender(orden, nueva_interaccion=True)
         self.poner_estado("esperando")
 
     def confirmar(self, pregunta: str) -> bool:
@@ -208,12 +219,15 @@ class App:
                 self.poner_estado("escuchando")
                 orden = self.oido.escuchar(espera=6)
             # Conversación: tras responder, sigue escuchando unos segundos sin necesidad de decir "Jarvis"
+            nueva = True
             while orden and not self.pausado:
                 if es_despedida(orden):
                     self.mensaje("tu", orden)
                     self.hablar("Hasta luego.")
+                    self.nuevo_chat("despedida")
                     break
-                self.atender(orden)
+                self.atender(orden, nueva_interaccion=nueva)
+                nueva = False
                 self.poner_estado("escuchando")
                 orden = self.oido.escuchar(espera=self.config.get("segundos_conversacion", 8))
                 if orden:
@@ -229,8 +243,10 @@ class App:
     def ocultar(self) -> None:
         if self.ventana is not None:
             self.ventana.hide()
+        self.nuevo_chat("ventana cerrada")
 
     def salir(self) -> None:
+        self.nuevo_chat("Jarvis cerrado")
         self.saliendo = True
         if self.icono is not None:
             self.icono.stop()
@@ -308,6 +324,12 @@ class Api:
     def alternar_pausa(self):
         return self._app.alternar_pausa()
 
+    def nuevo_chat(self):
+        if self._app.cerebro is not None and self._app.cerebro.tiene_conversacion():
+            self._app.nuevo_chat("botón")
+        else:
+            self._app.emitir({"tipo": "nuevo_chat", "motivo": "botón"})
+
     def responder_confirmacion(self, si):
         self._app.respuesta_confirmacion = bool(si)
         self._app.confirmacion.set()
@@ -336,6 +358,8 @@ class Api:
         return {
             "motor": c["motor"], "modelos": c["modelos"], "usar_chrome": c.get("usar_chrome", True),
             "idioma": c.get("idioma", "es-ES"), "atajos": c.get("atajos", {}),
+            "esfuerzo": c.get("esfuerzo", "high"), "esfuerzos": cerebros.ESFUERZOS,
+            "nuevo_chat_al_cambiar_tema": c.get("nuevo_chat_al_cambiar_tema", True),
             "tiene_clave": {m: bool(claves.get(m)) for m in cerebros.MOTORES},
             "motores": cerebros.MOTORES,
         }
@@ -363,13 +387,19 @@ class Api:
         a.config["modelos"][motor] = (datos.get("modelo") or "").strip()
         a.config["usar_chrome"] = bool(datos.get("usar_chrome", True))
         a.config["idioma"] = datos.get("idioma") or "es-ES"
+        if datos.get("esfuerzo") in cerebros.ESFUERZOS:
+            a.config["esfuerzo"] = datos["esfuerzo"]
+        a.config["nuevo_chat_al_cambiar_tema"] = bool(datos.get("nuevo_chat_al_cambiar_tema", True))
         a.config["atajos"] = {k.strip(): v.strip() for k, v in (datos.get("atajos") or {}).items()
                               if k.strip() and v.strip()}
         ajustes.guardar(a.config)
         if a.oido is not None:
             a.oido.idioma = a.config["idioma"]
         with a.ocupado:
+            habia_chat = a.cerebro is not None and a.cerebro.tiene_conversacion()
             a.crear_cerebro()
+        if habia_chat:
+            a.emitir({"tipo": "nuevo_chat", "motivo": "ajustes cambiados"})
         a.emitir({"tipo": "motor", "valor": a.resumen_motor()})
         return {"ok": True, "aviso": a.error_cerebro}
 
@@ -404,7 +434,10 @@ def modo_texto() -> None:
         if orden.lower() in ("salir", "exit", "quit"):
             break
         if orden:
-            app.atender(quitar_palabra_clave(orden, app.config["palabras_clave"]) or orden)
+            if orden.lower() == "nuevo":
+                app.nuevo_chat("a mano")
+                continue
+            app.atender(quitar_palabra_clave(orden, app.config["palabras_clave"]) or orden, nueva_interaccion=True)
 
 
 def main() -> None:

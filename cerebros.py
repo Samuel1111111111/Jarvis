@@ -28,7 +28,17 @@ MOTORES = {
                "url": "http://localhost:11434/v1"},
 }
 
-MODELOS_CLAUDE = ["sonnet", "opus", "haiku"]
+MODELOS_CLAUDE = ["opus", "sonnet", "haiku", "fable"]
+ESFUERZOS = ["low", "medium", "high", "xhigh", "max"]
+
+ESQUEMA_TEMA = {"type": "object", "properties": {"mismo_tema": {"type": "boolean"}}, "required": ["mismo_tema"]}
+
+
+def pregunta_tema(anterior: tuple[str, str], nuevo: str) -> str:
+    return (f"Conversación anterior con un asistente de voz:\nUsuario: {anterior[0]}\nAsistente: {anterior[1]}\n\n"
+            f"Nuevo mensaje del usuario: {nuevo}\n\n"
+            "¿El nuevo mensaje sigue con lo mismo (continúa, responde, hace referencia o depende de lo anterior)? "
+            'Responde solo con JSON: {"mismo_tema": true} o {"mismo_tema": false} si es otra cosa distinta.')
 
 PALABRAS_CHROME = ["chrome", "moodle", "gmail", "correo", "web", "pagina", "navegador", "youtube",
                    "entra", "busca", "mira", "descarga", "tarea", "xarxes"]
@@ -117,21 +127,49 @@ class Cerebro:
     def __init__(self, config: dict):
         self.config = config
         self.ultimo_uso = 0.0
+        self.ultimo_intercambio: tuple[str, str] | None = None  # (lo que dijiste, lo que contestó)
 
-    def conversacion_caducada(self) -> bool:
-        caducada = time.time() - self.ultimo_uso > self.config.get("minutos_memoria", 10) * 60
-        self.ultimo_uso = time.time()
-        return caducada
+    def tiene_conversacion(self) -> bool:
+        """¿Hay un chat abierto y reciente?"""
+        reciente = time.time() - self.ultimo_uso < self.config.get("minutos_memoria", 10) * 60
+        return self.ultimo_intercambio is not None and reciente
+
+    def nuevo_chat(self) -> bool:
+        """Cierra el chat actual: lo siguiente empieza de cero. Devuelve si había algo que cerrar."""
+        habia = self.ultimo_intercambio is not None
+        self.ultimo_intercambio = None
+        self.reiniciar()
+        return habia
+
+    def reiniciar(self) -> None:
+        raise NotImplementedError
+
+    def mismo_tema(self, texto: str) -> bool:
+        """Pregunta rápida a la IA: ¿esto sigue con lo de antes o es otro tema?"""
+        if not self.tiene_conversacion():
+            return False
+        try:
+            return bool(self.clasificar_tema(pregunta_tema(self.ultimo_intercambio, texto)))
+        except Exception as e:
+            print(f"(No se pudo comprobar el tema: {e!r})")
+            return True  # ante la duda, se sigue en el mismo chat
+
+    def clasificar_tema(self, pregunta: str) -> bool:
+        raise NotImplementedError
 
     def preguntar(self, texto: str) -> dict:
         raise NotImplementedError
 
     def pensar(self, texto_usuario: str) -> str:
+        if not self.tiene_conversacion():
+            self.nuevo_chat()  # tras un rato sin hablar, chat nuevo
         salida = self.preguntar(texto_usuario)
+        self.ultimo_uso = time.time()
         errores = acciones.ejecutar(salida.get("acciones", []))
         respuesta = str(salida.get("respuesta", "")).strip() or "Hecho."
         if errores:
             respuesta = "Ha habido un problema: " + " ".join(errores)
+        self.ultimo_intercambio = (texto_usuario, respuesta)
         return respuesta
 
 
@@ -147,33 +185,21 @@ class CerebroClaudeCode(Cerebro):
         if not self.ejecutable:
             raise ErrorCerebro("No encuentro Claude Code. Ejecuta instalar.bat o elige otro motor en los ajustes.")
         self.chrome = config.get("usar_chrome", True)
-        self.modelo = config["modelos"].get("claude_code") or "sonnet"
+        self.modelo = config["modelos"].get("claude_code") or "opus"
+        self.esfuerzo = config.get("esfuerzo", "high")
+        if self.esfuerzo not in ESFUERZOS:
+            self.esfuerzo = "high"
         self.archivo_sistema = BASE / ".jarvis_sistema.txt"
         self.archivo_sistema.write_text(instrucciones(config, self.chrome, True), encoding="utf-8")
         self.sesion: str | None = None
 
-    def preguntar(self, texto: str) -> dict:
-        if self.conversacion_caducada():
-            self.sesion = None
-        if self.chrome and any(p in normalizar(texto) for p in PALABRAS_CHROME):
-            acciones.asegurar_chrome()
-        orden = [
-            self.ejecutable, "-p",
-            "--output-format", "json",
-            "--json-schema", json.dumps(ESQUEMA, ensure_ascii=False),
-            "--system-prompt-file", str(self.archivo_sistema),
-            "--model", self.modelo,
-            "--tools", "WebSearch",
-            "--allowedTools", "WebSearch",
-        ]
-        if self.chrome:
-            orden += ["--chrome", "--allowedTools", "mcp__claude-in-chrome"]
-        if self.sesion:
-            orden += ["--resume", self.sesion]
+    def reiniciar(self) -> None:
+        self.sesion = None
+
+    def _ejecutar(self, orden: list[str], entrada: str, tiempo: int = 600) -> dict:
         try:
-            r = subprocess.run(orden, input=f"[Fecha y hora del PC: {_hora()}]\n{texto}",
-                               capture_output=True, text=True, encoding="utf-8", timeout=600,
-                               cwd=BASE, creationflags=acciones.SIN_VENTANA)
+            r = subprocess.run(orden, input=entrada, capture_output=True, text=True, encoding="utf-8",
+                               timeout=tiempo, cwd=BASE, creationflags=acciones.SIN_VENTANA)
         except subprocess.TimeoutExpired:
             raise ErrorCerebro("Claude ha tardado demasiado en responder.")
         try:
@@ -184,6 +210,38 @@ class CerebroClaudeCode(Cerebro):
         if datos.get("is_error") or not datos.get("structured_output"):
             print(f"(Error de claude: {datos.get('result') or datos.get('subtype')})")
             raise ErrorCerebro("Claude no ha podido responder. Puede que hayas llegado al límite de uso de tu plan.")
+        return datos
+
+    def clasificar_tema(self, pregunta: str) -> bool:
+        # Haiku, rápido y sin herramientas: solo decide si es el mismo tema
+        datos = self._ejecutar([self.ejecutable, "-p", "--output-format", "json",
+                                "--json-schema", json.dumps(ESQUEMA_TEMA), "--model", "haiku",
+                                "--effort", "low", "--tools", "", "--no-session-persistence"],
+                               pregunta, tiempo=60)
+        return datos["structured_output"]["mismo_tema"]
+
+    def preguntar(self, texto: str) -> dict:
+        if self.chrome and any(p in normalizar(texto) for p in PALABRAS_CHROME):
+            acciones.asegurar_chrome()
+        orden = [
+            self.ejecutable, "-p",
+            "--output-format", "json",
+            "--json-schema", json.dumps(ESQUEMA, ensure_ascii=False),
+            "--system-prompt-file", str(self.archivo_sistema),
+            "--model", self.modelo,
+            "--effort", self.esfuerzo,
+            "--tools", "WebSearch",
+            "--allowedTools", "WebSearch",
+        ]
+        if self.chrome:
+            orden += ["--chrome", "--allowedTools", "mcp__claude-in-chrome"]
+        if self.sesion:
+            orden += ["--resume", self.sesion]
+        else:
+            # Chat nuevo: con nombre, para encontrarlo luego con «claude --resume»
+            titulo = texto.strip()[:50] + ("…" if len(texto.strip()) > 50 else "")
+            orden += ["--name", f"Jarvis: {titulo}"]
+        datos = self._ejecutar(orden, f"[Fecha y hora del PC: {_hora()}]\n{texto}")
         self.sesion = datos.get("session_id") or self.sesion
         return datos["structured_output"]
 
@@ -256,11 +314,16 @@ class CerebroCompatible(Cerebro):
         self.historial: list[dict] = []
         self.usar_formato_json = True
 
+    def reiniciar(self) -> None:
+        self.historial = []
+
+    def clasificar_tema(self, pregunta: str) -> bool:
+        r = self.cliente.chat.completions.create(model=self.modelo, messages=[{"role": "user", "content": pregunta}])
+        return bool(_leer_json(r.choices[0].message.content or "").get("mismo_tema", True))
+
     def preguntar(self, texto: str) -> dict:
         import openai
 
-        if self.conversacion_caducada():
-            self.historial = []
         self.historial.append({"role": "user", "content": f"[Fecha y hora del PC: {_hora()}]\n{texto}"})
         mensajes = [self.sistema] + self.historial[-20:]
         try:

@@ -105,7 +105,10 @@
   </section>
 
   <section class="columna derecha">
-    <h2>Conversación</h2>
+    <div class="cabecera-chat">
+      <h2>Conversación</h2>
+      <button class="boton pequeno" id="btn-nuevo-chat" title="Lo siguiente empieza sin lo de antes">Nuevo chat</button>
+    </div>
     <ol class="chat" id="chat"></ol>
     <form class="entrada" id="entrada">
       <input id="texto" type="text" autocomplete="off" placeholder="Escribe una orden…">
@@ -148,6 +151,27 @@
         <button class="boton" id="buscar-modelos" type="button">Buscar modelos</button>
       </div>
       <p class="ayuda" id="ayuda-modelo"></p>
+    </fieldset>
+
+    <fieldset id="grupo-esfuerzo">
+      <legend>Cuánto piensa antes de contestar</legend>
+      <select id="esfuerzo">
+        <option value="low">Poco (responde antes)</option>
+        <option value="medium">Normal</option>
+        <option value="high">Alto</option>
+        <option value="xhigh">Muy alto</option>
+        <option value="max">Máximo (tarda más y gasta más uso)</option>
+      </select>
+      <p class="ayuda">Más esfuerzo hace mejor las tareas difíciles, pero tarda más y gasta más límite de tu plan.</p>
+    </fieldset>
+
+    <fieldset>
+      <label class="interruptor">
+        <input type="checkbox" id="nuevo-chat-tema">
+        <span></span>
+        Empezar un chat nuevo cuando cambio de tema
+      </label>
+      <p class="ayuda">También empieza uno nuevo al cerrar la ventana, al decir «adiós» o tras 10 minutos sin hablar.</p>
     </fieldset>
 
     <fieldset id="grupo-chrome">
