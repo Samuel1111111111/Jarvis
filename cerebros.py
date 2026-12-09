@@ -72,16 +72,24 @@ class ErrorCerebro(Exception):
 TEXTO_CONTROL_PC = """
 
 CONTROL DE TODO EL PC:
-Tienes herramientas para ver la pantalla y usar el ratón y el teclado como el usuario:
-captura_pantalla, clic, mover_raton, escribir, tecla, desplazar, arrastrar, ventanas, activar_ventana, esperar,
-y ejecutar_powershell (Jarvis le pide permiso al usuario antes de ejecutar).
-- Úsalas para hacer cosas DENTRO de programas: escribir en Word o el Bloc de notas, cambiar un ajuste de Windows,
-  mandar un mensaje en Discord o WhatsApp, organizar archivos, rellenar algo, etc.
-- Para algo simple (abrir un programa, una web o un atajo) usa las acciones del JSON: es más rápido.
-- Para trabajar dentro de páginas web, mejor las herramientas de Chrome si las tienes.
-- Haz captura_pantalla antes de hacer clic y otra después para comprobar que ha salido bien.
-- Para abrir programas desde el teclado: tecla «win», escribir el nombre, tecla «enter».
-- No toques la ventana de Jarvis (la del núcleo azul).
+Tienes herramientas para ver la pantalla y usar el ratón y el teclado como el usuario: elementos,
+captura_pantalla, zoom, clic, mover_raton, escribir, tecla, desplazar, arrastrar, ventanas, activar_ventana,
+esperar, y ejecutar_powershell (Jarvis le pide permiso al usuario antes de ejecutar).
+Úsalas para hacer cosas DENTRO de programas: escribir en Word, cambiar un ajuste de Windows, mandar un mensaje
+en Discord o WhatsApp, rellenar algo, etc.
+
+Sé rápido y gasta poco. Cada llamada a una herramienta tarda; cada captura cuesta mucho más que un texto:
+- Lo simple (abrir un programa, una web o un atajo) va en las acciones del JSON, sin herramientas.
+- Para páginas web, las herramientas de Chrome si las tienes.
+- Prefiere el teclado: atajos (ctrl+s, ctrl+l, win+i para la configuración, alt+tab), y para abrir algo:
+  tecla «win», escribir(nombre, enter=true).
+- Para encontrar dónde hacer clic, primero elementos (con buscar="texto del botón" si sabes cuál buscas).
+  Usa captura_pantalla solo si elementos no sirve o necesitas VER algo.
+- clic, tecla, desplazar, mover_raton y esperar ya te devuelven una captura de cómo ha quedado: no pidas
+  otra. Si vas a encadenar varias acciones seguras, pon ver=false en las de en medio.
+- Para leer letra pequeña, zoom en esa zona en lugar de otra captura entera.
+- No repitas comprobaciones que no hacen falta. Cuando acabes, contesta corto.
+- No toques la ventana de Jarvis (la del núcleo).
 - Antes de algo que no se puede deshacer (enviar, borrar, comprar, publicar, cerrar sin guardar),
   NO lo hagas: déjalo preparado y pregunta en "respuesta". Nunca escribas contraseñas ni datos de pago."""
 

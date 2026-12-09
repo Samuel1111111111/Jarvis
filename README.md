@@ -67,6 +67,8 @@ Botón de la rueda (arriba a la derecha):
   núcleo), icono junto al reloj → *Parar lo que está haciendo*, o lleva el ratón de golpe a la **esquina de
   arriba a la izquierda** de la pantalla. Antes de ejecutar comandos de PowerShell te pide permiso.
   Las capturas se envían a Claude para que vea la pantalla: apágalo si tienes algo privado a la vista.
+  Para ir rápido y gastar poco límite, Jarvis primero lee los botones de la ventana como texto (como hace
+  el lector de pantalla de Windows), usa atajos de teclado, y solo hace capturas cuando de verdad necesita ver.
 - **Usar mi Chrome**: solo con Claude. Necesita la extensión Claude in Chrome con la misma cuenta.
 - Cuando Jarvis usa Chrome, lo pone delante para que lo veas trabajar, y siempre habla como Jarvis.
   Para que no salga el aviso amarillo de Chrome («… ha empezado a depurar este navegador»), deja que Chrome
@@ -112,7 +114,7 @@ Botón de la rueda (arriba a la derecha):
 |---|---|
 | `jarvis.py` | La app: ventana, icono junto al reloj, escucha y órdenes. |
 | `cerebros.py` | Conexión con Claude (vía Claude Code), ChatGPT, Gemini y Ollama. |
-| `escritorio_mcp.py` | Herramientas para que Claude use el PC: captura, ratón, teclado, ventanas. |
+| `escritorio_mcp.py` | Herramientas para que Claude use el PC: botones de la ventana, captura, zoom, ratón, teclado. |
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, PowerShell. |
 | `voz.py` | Hablar (voz de Windows) y escuchar (micrófono). |
 | `ui/` | La interfaz (HTML, CSS y JavaScript, mostrada con pywebview). |
