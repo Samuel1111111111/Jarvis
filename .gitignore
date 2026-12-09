@@ -3,3 +3,5 @@ __pycache__/
 jarvis.log
 .jarvis_sistema.txt
 claves.json
+navegador/
+.playwright-mcp/

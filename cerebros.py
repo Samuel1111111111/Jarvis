@@ -80,16 +80,14 @@ esperar, y ejecutar_powershell (Jarvis le pide permiso al usuario antes de ejecu
 en Discord o WhatsApp, rellenar algo, etc.
 
 ARCHIVOS: para archivos y carpetas NO uses el ratón ni PowerShell, usa directamente:
-- Read (lee texto, PDF e imágenes), Glob (busca archivos por nombre, p. ej. «**/*tema 4*.pdf»), Grep (busca texto
-  dentro de archivos). La carpeta del usuario es la de carpetas_del_usuario; el escritorio, documentos y
-  descargas pueden estar dentro de OneDrive, así que mira sus rutas reales antes de buscar.
+{leer_archivos}
 - crear_carpeta, crear_archivo, mover (también renombrar), copiar y a_la_papelera (pide permiso al usuario).
   Aceptan rutas como «escritorio/Prácticas» o «descargas/apuntes.pdf».
 - abrir_archivo para abrirlo en su programa (PDF, Word, una carpeta en el Explorador…).
 
 Sé rápido y gasta poco. Cada llamada a una herramienta tarda; cada captura cuesta mucho más que un texto:
 - Lo simple (abrir un programa, una web o un atajo) va en las acciones del JSON, sin herramientas.
-- Para páginas web, las herramientas de Chrome si las tienes.
+- Para páginas web, las herramientas del navegador si las tienes.
 - Prefiere el teclado: atajos (ctrl+s, ctrl+l, win+i para la configuración, alt+tab), y para abrir algo:
   tecla «win», escribir(nombre, enter=true).
 - Para encontrar dónde hacer clic, primero elementos (con buscar="texto del botón" si sabes cuál buscas).
@@ -103,7 +101,44 @@ Sé rápido y gasta poco. Cada llamada a una herramienta tarda; cada captura cue
   NO lo hagas: déjalo preparado y pregunta en "respuesta". Nunca escribas contraseñas ni datos de pago."""
 
 
-def instrucciones(config: dict, con_chrome: bool, con_busqueda_web: bool, con_pc: bool = False) -> str:
+LEER_ARCHIVOS_CLAUDE = """- Read (lee texto, PDF e imágenes), Glob (busca archivos por nombre, p. ej. «**/*tema 4*.pdf»), Grep (busca texto
+  dentro de archivos). La carpeta del usuario es la de carpetas_del_usuario; el escritorio, documentos y
+  descargas pueden estar dentro de OneDrive, así que mira sus rutas reales antes de buscar."""
+
+LEER_ARCHIVOS_OTRAS = """- listar_carpeta («descargas»), buscar_archivos (por nombre, p. ej. «tema 4») y leer_archivo (texto, PDF,
+  Word e imágenes)."""
+
+TEXTO_CHROME_CLAUDE = """
+
+CHROME DEL USUARIO:
+Tienes herramientas para controlar el Chrome real del usuario, con sus sesiones ya iniciadas (Moodle, Gmail...).
+- Si solo hay que ABRIR una web o un atajo, usa las acciones abrir_web / abrir_atajo (es lo más rápido).
+- Usa las herramientas de Chrome cuando haya que HACER algo dentro de una web: leer las tareas del Moodle,
+  entrar en un tema, descargar un archivo, rellenar un formulario, leer un correo, comparar precios...
+  Para ir a un atajo dentro de Chrome, navega a su dirección.{normas_web}
+- El usuario ve Chrome mientras trabajas: deja a la vista la página con el resultado al terminar."""
+
+TEXTO_NAVEGADOR_OTRAS = """
+
+NAVEGADOR (Chrome):
+Tienes herramientas browser_* para manejar {que_chrome}.
+- Si solo hay que ABRIR una web o un atajo, usa las acciones abrir_web / abrir_atajo (es lo más rápido).
+- Para HACER algo dentro de una web (leer las tareas del Moodle, un correo, rellenar algo…): browser_navigate a
+  la dirección (la del atajo si lo hay). Te devuelve la página como texto con referencias [ref=...]: pásalas
+  como target a browser_click, browser_type, browser_select_option… Cada acción te devuelve ya la página
+  nueva: no pidas browser_snapshot otra vez salvo que algo cambie solo.
+- Para solo leer una web pública (noticias, Wikipedia…) es más rápido leer_web, sin navegador.{normas_web}"""
+
+NORMAS_WEB = """
+- Antes de algo que no se puede deshacer (enviar, entregar una tarea, publicar, comprar, borrar, pagar),
+  NO lo hagas: déjalo preparado y pregunta en "respuesta" ("¿Lo entrego?"). El usuario contestará por voz.
+- Nunca escribas contraseñas ni datos de pago. Si una web pide iniciar sesión, díselo al usuario.
+- Cuando acabes, resume en "respuesta" lo importante en una o dos frases (p. ej. "Tienes dos tareas para el viernes")."""
+
+
+def instrucciones(config: dict, con_chrome: bool, con_busqueda_web: bool, con_pc: bool = False,
+                  es_claude: bool = True, chrome_propio: bool = False, avisos: list[str] = ()) -> str:
+    """El texto de sistema. Claude usa sus herramientas (Claude in Chrome, Read…); las demás IAs, las de Jarvis."""
     atajos = "\n".join(f"- {k}: {v}" for k, v in config.get("atajos", {}).items()) or "(ninguno)"
     texto = f"""Eres JARVIS, el asistente de voz del ordenador Windows del usuario.
 Hablas siempre como Jarvis: no menciones Claude, Claude Code, Anthropic, extensiones ni herramientas
@@ -135,26 +170,22 @@ Normas para "respuesta" (se lee en voz alta):
 - El reconocimiento de voz comete errores: interpreta lo que quiso decir
   (p. ej. "xarxes locals", "charges locales" o "redes locales" es el atajo del Moodle de Xarxes Locals)."""
     if con_busqueda_web:
-        texto += "\n- Para preguntas de actualidad (tiempo, noticias, resultados) puedes usar la búsqueda web."
+        herramienta = "la búsqueda web" if es_claude else "buscar_web (y leer_web para ver una página)"
+        texto += f"\n- Para preguntas de actualidad (tiempo, noticias, resultados) usa {herramienta}."
     else:
         texto += ("\n- No puedes navegar por internet: para cosas de actualidad, abre una búsqueda de Google "
                   "con buscar_en_google y dilo.")
-    if con_chrome:
-        texto += """
-
-CHROME DEL USUARIO (extensión Claude in Chrome):
-Tienes herramientas para controlar el Chrome real del usuario, con sus sesiones ya iniciadas (Moodle, Gmail...).
-- Si solo hay que ABRIR una web o un atajo, usa las acciones abrir_web / abrir_atajo (es lo más rápido).
-- Usa las herramientas de Chrome cuando haya que HACER algo dentro de una web: leer las tareas del Moodle,
-  entrar en un tema, descargar un archivo, rellenar un formulario, leer un correo, comparar precios...
-  Para ir a un atajo dentro de Chrome, navega a su dirección.
-- Antes de algo que no se puede deshacer (enviar, entregar una tarea, publicar, comprar, borrar, pagar),
-  NO lo hagas: déjalo preparado y pregunta en "respuesta" ("¿Lo entrego?"). El usuario contestará por voz.
-- Nunca escribas contraseñas ni datos de pago. Si una web pide iniciar sesión, díselo al usuario.
-- Cuando acabes, resume en "respuesta" lo importante en una o dos frases (p. ej. "Tienes dos tareas para el viernes").
-- El usuario ve Chrome mientras trabajas: deja a la vista la página con el resultado al terminar."""
+    if con_chrome and es_claude:
+        texto += TEXTO_CHROME_CLAUDE.format(normas_web=NORMAS_WEB)
+    elif con_chrome:
+        que = ("un Chrome propio de Jarvis (el usuario ya ha iniciado sesión en las webs que usa; si alguna pide "
+               "iniciar sesión, dile que lo haga una vez en esa ventana y quedará guardado)" if chrome_propio
+               else "el Chrome real del usuario, con sus sesiones ya iniciadas (Moodle, Gmail...)")
+        texto += TEXTO_NAVEGADOR_OTRAS.format(que_chrome=que, normas_web=NORMAS_WEB)
     if con_pc:
-        texto += TEXTO_CONTROL_PC
+        texto += TEXTO_CONTROL_PC.replace("{leer_archivos}", LEER_ARCHIVOS_CLAUDE if es_claude else LEER_ARCHIVOS_OTRAS)
+    for aviso in avisos:
+        texto += "\n- " + aviso
     return texto
 
 
@@ -201,6 +232,9 @@ class Cerebro:
     def cancelar(self) -> bool:
         """Para lo que esté haciendo (si se puede). Devuelve si había algo en marcha."""
         return False
+
+    def cerrar(self) -> None:
+        """Al salir de Jarvis o cambiar de motor: apaga lo que haya arrancado."""
 
     def preguntar(self, texto: str) -> dict:
         raise NotImplementedError
@@ -392,9 +426,14 @@ def _traducir_error(motor: str, e: Exception) -> ErrorCerebro:
 
 
 class CerebroCompatible(Cerebro):
-    """ChatGPT, Gemini u Ollama (todos hablan el mismo idioma que la API de OpenAI)."""
+    """ChatGPT, Gemini u Ollama (todos hablan el mismo idioma que la API de OpenAI).
 
-    def __init__(self, config: dict, motor: str, clave: str | None):
+    Con herramientas (si el modelo las admite): navegador, pantalla, ratón, teclado, archivos y búsqueda web.
+    """
+
+    MAX_PASOS = 30
+
+    def __init__(self, config: dict, motor: str, clave: str | None, claves: dict | None = None):
         super().__init__(config)
         self.motor = motor
         self.cliente = _cliente(motor, clave)
@@ -403,9 +442,28 @@ class CerebroCompatible(Cerebro):
             self.modelo = modelo_recomendado(motor, listar_modelos(motor, clave))
             if not self.modelo:
                 raise ErrorCerebro(f"No encuentro ningún modelo en {MOTORES[motor]['nombre']}. Elige uno en los ajustes.")
-        self.sistema = {"role": "system", "content": instrucciones(config, False, False)}
+        self.claves = claves or {}
         self.historial: list[dict] = []
         self.usar_formato_json = True
+        self.ve_imagenes = True
+        self.cancelado = False
+        self.trabajando = False
+        self.herramientas = None
+        try:
+            from herramientas import Herramientas
+
+            self.herramientas = Herramientas(config, self.claves)  # arrancan en segundo plano
+        except Exception as e:
+            print(f"(Sin herramientas: {e!r})")
+        self.sistema = {"role": "system", "content": instrucciones(config, False, False)}
+
+    def _sistema_con_herramientas(self) -> dict:
+        h = self.herramientas
+        nombres = {e["function"]["name"] for e in h.esquemas}
+        return {"role": "system", "content": instrucciones(
+            self.config, con_chrome="browser_navigate" in nombres, con_busqueda_web="buscar_web" in nombres,
+            con_pc="clic" in nombres, es_claude=False, chrome_propio=not self.claves.get("playwright"),
+            avisos=h.avisos)}
 
     def reiniciar(self) -> None:
         self.historial = []
@@ -414,27 +472,120 @@ class CerebroCompatible(Cerebro):
         r = self.cliente.chat.completions.create(model=self.modelo, messages=[{"role": "user", "content": pregunta}])
         return bool(_leer_json(r.choices[0].message.content or "").get("mismo_tema", True))
 
-    def preguntar(self, texto: str) -> dict:
-        import openai
+    def cancelar(self) -> bool:
+        if not self.trabajando:
+            return False
+        self.cancelado = True
+        if self.herramientas:
+            self.herramientas.cancelar()
+        return True
 
+    def cerrar(self) -> None:
+        if self.herramientas:
+            self.herramientas.cerrar()
+
+    def preguntar(self, texto: str) -> dict:
         self.historial.append({"role": "user", "content": f"[Fecha y hora del PC: {_hora()}]\n{texto}"})
-        mensajes = [self.sistema] + self.historial[-20:]
+        self.cancelado, self.trabajando = False, True
         try:
-            try:
-                extra = {"response_format": {"type": "json_object"}} if self.usar_formato_json else {}
-                r = self.cliente.chat.completions.create(model=self.modelo, messages=mensajes, **extra)
-            except openai.BadRequestError as e:
-                if not self.usar_formato_json or "key" in _texto_error(e):
-                    raise
-                # Algunos modelos no aceptan el modo JSON: se repite sin él
-                self.usar_formato_json = False
-                r = self.cliente.chat.completions.create(model=self.modelo, messages=mensajes)
+            contenido = None
+            if self.herramientas:
+                self.herramientas.esperar_listas()
+                if self.herramientas.esquemas:
+                    contenido = self._con_herramientas()
+            if contenido is None:
+                contenido = self._sin_herramientas()
+        except ErrorCerebro:
+            self.historial.pop()
+            raise
         except Exception as e:
             self.historial.pop()
             raise _traducir_error(self.motor, e)
-        contenido = r.choices[0].message.content or ""
+        finally:
+            self.trabajando = False
         self.historial.append({"role": "assistant", "content": contenido})
         return _leer_json(contenido)
+
+    def _sin_herramientas(self) -> str:
+        import openai
+
+        mensajes = [self.sistema] + self.historial[-20:]
+        try:
+            extra = {"response_format": {"type": "json_object"}} if self.usar_formato_json else {}
+            r = self.cliente.chat.completions.create(model=self.modelo, messages=mensajes, **extra)
+        except openai.BadRequestError as e:
+            if not self.usar_formato_json or "key" in _texto_error(e):
+                raise
+            # Algunos modelos no aceptan el modo JSON: se repite sin él
+            self.usar_formato_json = False
+            r = self.cliente.chat.completions.create(model=self.modelo, messages=mensajes)
+        return r.choices[0].message.content or ""
+
+    def _con_herramientas(self) -> str | None:
+        """La IA pide herramientas, Jarvis las ejecuta y le devuelve el resultado, hasta que contesta.
+        Devuelve None si el modelo no admite herramientas (entonces se usa el modo simple)."""
+        import openai
+
+        trabajo = [self._sistema_con_herramientas()] + self.historial[-20:]
+        for _ in range(self.MAX_PASOS):
+            if self.cancelado:
+                raise ErrorCerebro("Vale, paro.")
+            try:
+                r = self.cliente.chat.completions.create(model=self.modelo, messages=self._compactar(trabajo),
+                                                         tools=self.herramientas.esquemas)
+            except openai.BadRequestError as e:
+                error = _texto_error(e)
+                if "tool" in error or "function" in error:
+                    print(f"(El modelo {self.modelo} no admite herramientas: se usa el modo simple)")
+                    self.herramientas.cerrar()
+                    self.herramientas = None
+                    return None
+                if self.ve_imagenes and ("image" in error or "vision" in error or "multimodal" in error):
+                    self.ve_imagenes = False  # modelo sin vista: se le explica y se repite
+                    continue
+                raise
+            if self.cancelado:
+                raise ErrorCerebro("Vale, paro.")
+            mensaje = r.choices[0].message
+            if not mensaje.tool_calls:
+                return mensaje.content or ""
+            trabajo.append({"role": "assistant", "content": mensaje.content or "", "tool_calls": [
+                {"id": t.id, "type": "function", "function": {"name": t.function.name, "arguments": t.function.arguments}}
+                for t in mensaje.tool_calls]})
+            imagenes = []
+            for llamada in mensaje.tool_calls:
+                try:
+                    argumentos = json.loads(llamada.function.arguments or "{}") or {}
+                except json.JSONDecodeError:
+                    argumentos = {}
+                print(f"  · {llamada.function.name} {json.dumps(argumentos, ensure_ascii=False)[:150]}")
+                resultado, fotos = self.herramientas.llamar(llamada.function.name, argumentos)
+                if fotos:
+                    resultado = (resultado + "\n" if resultado else "") + "(Captura en el mensaje siguiente.)"
+                trabajo.append({"role": "tool", "tool_call_id": llamada.id, "content": resultado or "Hecho."})
+                imagenes += fotos
+            if imagenes:
+                tipo, datos = imagenes[-1]
+                trabajo.append({"role": "user", "content": [
+                    {"type": "text", "text": "[Captura que ha devuelto la herramienta]"},
+                    {"type": "image_url", "image_url": {"url": f"data:{tipo};base64,{datos}"}}]})
+        return '{"respuesta": "Lo dejo aquí: me está costando demasiados pasos. ¿Lo intento de otra forma?", "acciones": []}'
+
+    def _compactar(self, trabajo: list[dict]) -> list[dict]:
+        """Para gastar menos: solo la última captura y los dos últimos resultados largos van enteros."""
+        ultimas_herramientas = [i for i, m in enumerate(trabajo) if m["role"] == "tool"][-2:]
+        ultima_imagen = max((i for i, m in enumerate(trabajo) if isinstance(m.get("content"), list)), default=-1)
+        salida = []
+        for i, m in enumerate(trabajo):
+            if isinstance(m.get("content"), list):  # mensaje con captura
+                if i != ultima_imagen or not self.ve_imagenes:
+                    texto = ("(Captura antigua quitada para ahorrar.)" if self.ve_imagenes else
+                             "(Este modelo no puede ver imágenes: usa elementos o browser_snapshot, que dan texto.)")
+                    m = {"role": "user", "content": texto}
+            elif m["role"] == "tool" and i not in ultimas_herramientas and len(m["content"]) > 600:
+                m = {**m, "content": m["content"][:600] + "\n…(recortado para ahorrar)"}
+            salida.append(m)
+        return salida
 
 
 def listar_modelos(motor: str, clave: str | None) -> list[str]:
@@ -477,5 +628,5 @@ def crear(config: dict, claves: dict) -> Cerebro:
     if motor == "claude_code":
         return CerebroClaudeCode(config)
     if motor in MOTORES:
-        return CerebroCompatible(config, motor, claves.get(motor))
+        return CerebroCompatible(config, motor, claves.get(motor), claves)
     raise ErrorCerebro(f"Motor desconocido: {motor}")

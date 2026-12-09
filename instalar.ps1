@@ -19,7 +19,7 @@ if ($LASTEXITCODE -ne 0) { Read-Host "Error instalando librerías. Pulsa Enter p
 # 2. Elegir la inteligencia
 Write-Host ""
 Write-Host "¿Qué inteligencia quieres que use Jarvis? (se puede cambiar luego en Ajustes)" -ForegroundColor Cyan
-Write-Host "  1) Claude con tu plan Pro o Max (recomendado, puede usar tu Chrome)"
+Write-Host "  1) Claude con tu plan Pro o Max (recomendado)"
 Write-Host "  2) ChatGPT (necesita clave de la API de OpenAI, de pago)"
 Write-Host "  3) Gemini (necesita clave de Google AI Studio, tiene uso gratis)"
 Write-Host "  4) Ollama (gratis y en tu PC, sin internet; va mejor con un PC potente)"
@@ -67,10 +67,30 @@ elseif ($motor -eq "ollama") {
         Start-Process "https://ollama.com/download"
         Read-Host "Pulsa Enter para salir"; exit 0
     }
-    Write-Host "Elige un modelo de https://ollama.com/library (por ejemplo: llama3.2 para PCs normales, o qwen3 si tienes buena tarjeta gráfica)."
-    $modelo = Read-Host "Nombre del modelo a descargar (Enter para llama3.2)"
-    if (-not $modelo) { $modelo = "llama3.2" }
+    Write-Host "Elige un modelo de https://ollama.com/library que sepa usar herramientas (para que maneje el navegador y el PC)."
+    Write-Host "Por ejemplo: qwen3:4b para PCs normales, o qwen3:14b si tienes buena tarjeta gráfica."
+    $modelo = Read-Host "Nombre del modelo a descargar (Enter para qwen3:4b)"
+    if (-not $modelo) { $modelo = "qwen3:4b" }
     ollama pull $modelo
+}
+
+# Con ChatGPT, Gemini u Ollama, Jarvis maneja Chrome con Playwright MCP, que necesita Node.js
+if ($motor -ne "claude_code") {
+    Write-Host "Preparando Chrome para Jarvis (Node.js y Playwright)..."
+    if (-not (Get-Command npx -ErrorAction SilentlyContinue)) {
+        winget install -e --id OpenJS.NodeJS.LTS --accept-source-agreements --accept-package-agreements
+        $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+    }
+    if (Get-Command npx -ErrorAction SilentlyContinue) {
+        npx -y @playwright/mcp@latest --version | Out-Null  # se descarga ya, para que la primera orden vaya rápida
+        Write-Host "Opcional: para que Jarvis use TU Chrome con tus sesiones iniciadas, instala la extensión Playwright"
+        Write-Host "(se abre la página), pulsa su icono y pega el token en Jarvis > Ajustes. Si no, Jarvis abre su propio Chrome."
+        Start-Process "https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm"
+    }
+    else {
+        Write-Host "No he podido instalar Node.js: Jarvis funcionará, pero sin usar Chrome." -ForegroundColor Yellow
+        Write-Host "Instálalo desde https://nodejs.org y vuelve a ejecutar este instalador." -ForegroundColor Yellow
+    }
 }
 
 # 3. Accesos directos: escritorio (abre la ventana) e inicio de Windows (arranca escondido junto al reloj)

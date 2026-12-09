@@ -416,6 +416,80 @@ def a_la_papelera(rutas: list[str]) -> str:
     return f"En la papelera: {nombres}"
 
 
+# ---------- Leer y buscar archivos: solo para las IAs que no traen herramientas propias ----------
+
+def listar_carpeta(ruta: str = "escritorio") -> str:
+    """Lista lo que hay en una carpeta (carpetas primero), con tamaño y fecha. Ej.: «descargas»."""
+    try:
+        real = _ruta(ruta)
+        entradas = sorted(os.scandir(real), key=lambda e: (not e.is_dir(), e.name.lower()))
+    except Exception as e:
+        return _error(e)
+    lineas = []
+    for e in entradas[:200]:
+        if e.name.startswith((".", "~$")) or e.name.lower() in ("desktop.ini", "thumbs.db"):
+            continue
+        if e.is_dir():
+            lineas.append(f"[carpeta] {e.name}")
+        else:
+            info = e.stat()
+            lineas.append(f"{e.name}  ({info.st_size // 1024} KB, {time.strftime('%d/%m/%Y', time.localtime(info.st_mtime))})")
+    return f"{real}:\n" + ("\n".join(lineas) or "(vacía)")
+
+
+def buscar_archivos(nombre: str, carpeta: str = "") -> str:
+    """Busca archivos cuyo nombre contenga ese texto (sin distinguir mayúsculas), dentro de una carpeta
+    (por defecto, toda tu carpeta de usuario). Ej.: nombre="tema 4", carpeta="descargas"."""
+    try:
+        raiz = _ruta(carpeta) if carpeta else CASA
+    except Exception as e:
+        return _error(e)
+    buscado, encontrados, inicio = nombre.lower().strip(), [], time.time()
+    for actual, carpetas, archivos in os.walk(raiz):
+        carpetas[:] = [c for c in carpetas if not c.startswith(".") and c not in ("AppData", "node_modules", "__pycache__")]
+        encontrados += [os.path.join(actual, a) for a in archivos + carpetas if buscado in a.lower()]
+        if len(encontrados) >= 50 or time.time() - inicio > 8:
+            break
+    return "\n".join(encontrados[:50]) or f"No hay nada con «{nombre}» en {raiz}."
+
+
+def leer_archivo(ruta: str, desde: int = 0) -> str | Image:
+    """Lee un archivo: texto, PDF, Word (.docx) o imagen. Si es largo, vuelve a llamar con desde=<número indicado>."""
+    try:
+        real = _ruta(ruta)
+        extension = os.path.splitext(real)[1].lower()
+        if extension in (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"):
+            from PIL import Image as Imagen
+
+            imagen = Imagen.open(real)
+            imagen.thumbnail((1280, 1280))
+            return _jpeg(imagen)
+        if extension == ".pdf":
+            from pypdf import PdfReader
+
+            texto = "\n\n".join(f"[Página {i}]\n{p.extract_text() or ''}" for i, p in enumerate(PdfReader(real).pages, 1))
+        elif extension == ".docx":
+            import re
+            import zipfile
+
+            with zipfile.ZipFile(real) as z:
+                xml = z.read("word/document.xml").decode("utf-8")
+            texto = re.sub(r"<[^>]+>", "", re.sub(r"</w:p>", "\n", xml))
+        else:
+            with open(real, encoding="utf-8", errors="replace") as f:
+                texto = f.read(2_000_000)
+    except Exception as e:
+        return _error(e)
+    trozo = texto[desde:desde + 8000]
+    sigue = f"\n\n(Sigue: llama otra vez con desde={desde + 8000}.)" if len(texto) > desde + 8000 else ""
+    return (trozo or "(No tiene texto: si es un PDF escaneado, ábrelo y haz una captura.)") + sigue
+
+
+if os.environ.get("JARVIS_LEER_ARCHIVOS"):
+    for _funcion in (listar_carpeta, buscar_archivos, leer_archivo):
+        servidor.tool(structured_output=False)(_funcion)
+
+
 def _confirmar_con_jarvis(pregunta: str) -> bool:
     """Jarvis le pregunta al usuario (por voz o con botones) y devuelve su respuesta."""
     try:

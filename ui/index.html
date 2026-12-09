@@ -181,17 +181,31 @@
         <span></span>
         Dejar que use todo el PC: ver la pantalla, ratón y teclado
       </label>
-      <p class="ayuda">Para pararlo en cualquier momento: botón Parar, o mueve el ratón a la esquina de arriba a la izquierda.</p>
+      <p class="ayuda">También busca, lee y ordena tus archivos. Para pararlo en cualquier momento: botón Parar,
+        o mueve el ratón a la esquina de arriba a la izquierda.</p>
     </fieldset>
 
     <fieldset id="grupo-chrome">
       <label class="interruptor">
         <input type="checkbox" id="usar-chrome">
         <span></span>
-        Dejar que use mi Chrome con la extensión Claude in Chrome
+        <span id="texto-chrome">Dejar que use mi Chrome con la extensión Claude in Chrome</span>
       </label>
-      <p class="ayuda">Cuando Jarvis usa Chrome, lo pone delante para que lo veas trabajar.
+      <p class="ayuda" id="ayuda-chrome-claude">Cuando Jarvis usa Chrome, lo pone delante para que lo veas trabajar.
         Ábrelo con «Jarvis, abre Chrome» para que no salga el aviso amarillo de arriba.</p>
+      <div id="chrome-otras" hidden>
+        <p class="ayuda">Sin nada más, Jarvis abre su propio Chrome: inicia sesión allí una vez (Moodle, Gmail…) y
+          se queda guardado. Para que use <b>tu</b> Chrome con tus sesiones, instala la
+          <a href="#" id="enlace-playwright">extensión Playwright</a>, pulsa su icono y pega aquí el token:</p>
+        <input type="password" id="clave-playwright" autocomplete="off">
+      </div>
+    </fieldset>
+
+    <fieldset id="grupo-brave" hidden>
+      <legend>Buscar en internet</legend>
+      <p class="ayuda">Gratis con DuckDuckGo. Si tienes una clave de
+        <a href="#" id="enlace-brave">Brave Search</a>, pégala aquí para búsquedas más fiables (opcional):</p>
+      <input type="password" id="clave-brave" autocomplete="off">
     </fieldset>
 
     <fieldset>

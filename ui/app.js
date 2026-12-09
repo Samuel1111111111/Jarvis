@@ -15,10 +15,10 @@ const ESTADOS = {
 };
 
 const DESCRIPCION_MOTOR = {
-  claude_code: "Usa tu suscripción de Claude. Puede usar tu Chrome.",
+  claude_code: "Usa tu suscripción de Claude. Puede usar tu Chrome y tu PC.",
   openai: "Necesita una clave de la API de OpenAI (de pago).",
   gemini: "Necesita una clave de Google AI Studio (tiene uso gratuito).",
-  ollama: "Gratis y sin enviar nada fuera. Necesita Ollama instalado.",
+  ollama: "Gratis y en tu PC. Necesita Ollama instalado.",
 };
 
 const CORTO_CLAUDE = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku", fable: "Fable" };
@@ -235,15 +235,23 @@ function alCambiarMotor() {
   const motor = motorElegido();
   const info = datosAjustes.motores[motor];
   $("grupo-clave").hidden = !info.necesita_clave;
-  $("grupo-chrome").hidden = motor !== "claude_code";
-  $("grupo-esfuerzo").hidden = motor !== "claude_code";
-  $("grupo-pc").hidden = motor !== "claude_code";
+  const esClaude = motor === "claude_code";
+  $("grupo-esfuerzo").hidden = !esClaude;
+  $("texto-chrome").textContent = esClaude ? "Dejar que use mi Chrome con la extensión Claude in Chrome"
+                                           : "Dejar que use Chrome (entrar en webs, leer, rellenar…)";
+  $("ayuda-chrome-claude").hidden = !esClaude;
+  $("chrome-otras").hidden = esClaude;
+  $("grupo-brave").hidden = esClaude;
+  for (const [campo, clave] of [["clave-playwright", "playwright"], ["clave-brave", "brave"]]) {
+    $(campo).value = "";
+    $(campo).placeholder = datosAjustes.tiene_clave[clave] ? "Ya hay uno guardado" : "Opcional";
+  }
   $("clave").value = "";
   $("clave").placeholder = datosAjustes.tiene_clave[motor] ? "Ya hay una clave guardada" : "Pega aquí tu clave";
   $("enlace-clave").dataset.url = info.web_clave || "";
   $("buscar-modelos").hidden = motor === "claude_code";
   $("ayuda-modelo").textContent = motor === "ollama"
-    ? "Descarga modelos con «ollama pull nombre» y pulsa Buscar modelos."
+    ? "Descarga modelos con «ollama pull nombre» y pulsa Buscar modelos. Para que use el navegador y el PC, elige uno que sepa usar herramientas (qwen3, llama3.1…)."
     : motor === "claude_code" ? "" : "Pulsa Buscar modelos para ver los que tienes disponibles.";
   rellenarModelos(motor, [], datosAjustes.modelos[motor]);
 }
@@ -327,6 +335,7 @@ async function guardarAjustes() {
     motor: motorElegido(), modelo: $("modelo").value, clave: $("clave").value,
     usar_chrome: $("usar-chrome").checked, idioma: $("idioma").value, atajos,
     esfuerzo: $("esfuerzo").value, control_pc: $("control-pc").checked, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
+    clave_playwright: $("clave-playwright").value, clave_brave: $("clave-brave").value,
   });
   boton.disabled = false; boton.textContent = "Guardar";
   if (!r.ok) { $("aviso-ajustes").textContent = r.error; return; }
@@ -369,6 +378,8 @@ function conectarBotones() {
   $("buscar-modelos").onclick = buscarModelos;
   $("anadir-atajo").onclick = () => filaAtajo().focus();
   $("enlace-clave").onclick = (e) => { e.preventDefault(); if (e.target.dataset.url) api.abrir_web(e.target.dataset.url); };
+  $("enlace-playwright").onclick = (e) => { e.preventDefault(); api.abrir_web("https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm"); };
+  $("enlace-brave").onclick = (e) => { e.preventDefault(); api.abrir_web("https://brave.com/search/api/"); };
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") cerrarAjustes(); });
 }
 

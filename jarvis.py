@@ -83,6 +83,9 @@ class App:
 
     # ---------------------------------------------------------------- cerebro
     def crear_cerebro(self) -> None:
+        anterior = getattr(self, "cerebro", None)
+        if anterior is not None:
+            threading.Thread(target=anterior.cerrar, daemon=True).start()  # apaga su navegador y herramientas
         try:
             self.cerebro = cerebros.crear(self.config, self.claves)
             self.error_cerebro = None
@@ -247,6 +250,8 @@ class App:
     def salir(self) -> None:
         self.nuevo_chat("Jarvis cerrado")
         self.saliendo = True
+        if self.cerebro is not None:
+            self.cerebro.cerrar()
         if self.icono is not None:
             self.icono.stop()
         if self.ventana is not None:
@@ -383,7 +388,7 @@ class Api:
             "esfuerzo": c.get("esfuerzo", "high"), "esfuerzos": cerebros.ESFUERZOS,
             "control_pc": c.get("control_pc", True),
             "nuevo_chat_al_cambiar_tema": c.get("nuevo_chat_al_cambiar_tema", True),
-            "tiene_clave": {m: bool(claves.get(m)) for m in cerebros.MOTORES},
+            "tiene_clave": {m: bool(claves.get(m)) for m in [*cerebros.MOTORES, "playwright", "brave"]},
             "motores": cerebros.MOTORES,
         }
 
@@ -402,9 +407,10 @@ class Api:
         motor = datos.get("motor", "claude_code")
         if motor not in cerebros.MOTORES:
             return {"ok": False, "error": "Motor desconocido."}
-        clave = (datos.get("clave") or "").strip()
-        if clave:
-            a.claves[motor] = clave
+        nuevas = {motor: datos.get("clave"), "playwright": datos.get("clave_playwright"), "brave": datos.get("clave_brave")}
+        nuevas = {k: v.strip() for k, v in nuevas.items() if (v or "").strip()}
+        if nuevas:
+            a.claves.update(nuevas)
             ajustes.guardar_claves({k: v for k, v in a.claves.items() if v})
         a.config["motor"] = motor
         a.config["modelos"][motor] = (datos.get("modelo") or "").strip()
@@ -462,8 +468,13 @@ def modo_texto() -> None:
     if app.error_cerebro:
         print("Aviso:", app.error_cerebro)
     while True:
-        orden = input("Tú: ").strip()
+        try:
+            orden = input("Tú: ").strip()
+        except EOFError:
+            orden = "salir"
         if orden.lower() in ("salir", "exit", "quit"):
+            if app.cerebro is not None:
+                app.cerebro.cerrar()
             break
         if orden:
             if orden.lower() == "nuevo":

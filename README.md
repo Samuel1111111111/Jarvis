@@ -10,10 +10,12 @@ Le hablas y hace cosas en tu PC:
 
 - Funciona con la IA que prefieras: **Claude** (con tu plan Pro, sin pagar más), **ChatGPT**, **Gemini**
   u **Ollama** (gratis, dentro de tu PC).
-- Con Claude puede **usar todo tu PC**: mira la pantalla y mueve el ratón y el teclado en cualquier programa
-  (Word, el Explorador, Packet Tracer, la configuración de Windows…).
-- Con Claude también usa tu **Chrome de verdad** gracias a la extensión Claude in Chrome: entra en webs con tu
-  sesión iniciada, lee, hace clics y rellena cosas.
+- Con cualquiera de ellas puede:
+  - **usar Chrome**: entrar en webs con tu sesión iniciada (Moodle, Gmail…), leer, hacer clics y rellenar cosas;
+  - **usar todo tu PC**: mirar la pantalla y mover el ratón y el teclado en cualquier programa
+    (Word, el Explorador, Packet Tracer, la configuración de Windows…);
+  - **manejar tus archivos**: buscar, leer (PDF, Word…), crear carpetas, mover y renombrar;
+  - **buscar en internet** y leer páginas.
 - Se queda en segundo plano junto al reloj y se abre solo al encender el PC.
 - Antes de algo que no se puede deshacer (entregar una tarea, enviar un correo, borrar, ejecutar comandos)
   te pregunta y espera tu «sí».
@@ -30,7 +32,10 @@ Le hablas y hace cosas en tu PC:
 | **Claude** (recomendado) | Una cuenta de Claude Pro o Max. El instalador pone Claude Code, que Jarvis usa por detrás. | Incluido en tu plan |
 | **ChatGPT** | Una clave de la API de OpenAI ([crear clave](https://platform.openai.com/api-keys)). | Pago por uso |
 | **Gemini** | Una clave de Google AI Studio ([crear clave](https://aistudio.google.com/apikey)). | Tiene uso gratis |
-| **Ollama** | [Ollama](https://ollama.com/download) instalado y un modelo descargado. | Gratis, en tu PC |
+| **Ollama** | [Ollama](https://ollama.com/download) instalado y un modelo que sepa usar herramientas (el instalador propone `qwen3:4b`). | Gratis, en tu PC |
+
+Con ChatGPT, Gemini u Ollama, el instalador pone también **Node.js**, que hace falta para que Jarvis use Chrome
+(con [Playwright MCP](https://github.com/microsoft/playwright-mcp), de Microsoft).
 
 Al terminar, Jarvis se abre y queda un acceso directo en el escritorio.
 
@@ -62,18 +67,28 @@ Botón de la rueda (arriba a la derecha):
   nuevo para no mezclar temas. También empieza uno nuevo al salir de Jarvis (icono → Salir), al decir «adiós»,
   con el botón *Nuevo chat* o tras 10 minutos sin hablar. Esconder o minimizar la ventana no cierra el chat. Con Claude, cada chat se guarda con nombre y lo puedes retomar
   con `claude --resume`.
-- **Controlar todo el PC**: solo con Claude. Jarvis hace capturas de pantalla, mueve el ratón, hace clics,
+- **Controlar todo el PC**: Jarvis hace capturas de pantalla, mueve el ratón, hace clics,
   escribe y pulsa teclas en cualquier programa. Para pararlo en cualquier momento: botón **Parar** (bajo el
   núcleo), icono junto al reloj → *Parar lo que está haciendo*, o lleva el ratón de golpe a la **esquina de
   arriba a la izquierda** de la pantalla. Antes de ejecutar comandos de PowerShell te pide permiso.
-  Las capturas se envían a Claude para que vea la pantalla: apágalo si tienes algo privado a la vista.
+  Las capturas se envían a la IA para que vea la pantalla: apágalo si tienes algo privado a la vista.
+  (Si tu modelo de Ollama no ve imágenes, Jarvis se apaña leyendo los botones como texto.)
   Para ir rápido y gastar poco límite, Jarvis primero lee los botones de la ventana como texto (como hace
   el lector de pantalla de Windows), usa atajos de teclado, y solo hace capturas cuando de verdad necesita ver.
 - **Archivos**: con el control del PC, Jarvis también busca, lee (texto, PDF, imágenes), crea, mueve, renombra
   y copia archivos directamente, sin ratón ni capturas. Solo dentro de tu carpeta de usuario, nunca
   sobrescribe nada, y para borrar los manda a la papelera y te pide permiso.
-- **Usar mi Chrome**: solo con Claude. Necesita la extensión Claude in Chrome con la misma cuenta.
-- Cuando Jarvis usa Chrome, lo pone delante para que lo veas trabajar, y siempre habla como Jarvis.
+- **Usar Chrome**:
+  - Con **Claude** usa la extensión Claude in Chrome (con la misma cuenta).
+  - Con **ChatGPT, Gemini u Ollama** usa Playwright MCP. Sin hacer nada más, Jarvis abre **su propio Chrome**:
+    inicia sesión allí una vez en tus webs (Moodle, Gmail…) y se queda guardado. Si prefieres que use
+    **tu Chrome de siempre** con tus sesiones, instala la
+    [extensión Playwright](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm),
+    pulsa su icono, copia el token y pégalo en Ajustes. Jarvis lee las páginas como texto, así que funciona
+    también con modelos que no ven imágenes.
+- **Buscar en internet** (ChatGPT, Gemini, Ollama): gratis con DuckDuckGo. Si tienes una clave de
+  [Brave Search](https://brave.com/search/api/), pégala en Ajustes para búsquedas más fiables.
+- Con Claude, cuando Jarvis usa Chrome lo pone delante para que lo veas trabajar, y siempre habla como Jarvis.
   Para que no salga el aviso amarillo de Chrome («… ha empezado a depurar este navegador»), deja que Chrome
   lo abra Jarvis: cierra Chrome y di «Jarvis, abre Chrome». Las marcas que la extensión pone en sus pestañas
   no se pueden quitar desde fuera.
@@ -84,24 +99,27 @@ Botón de la rueda (arriba a la derecha):
 ## Ejemplos
 
 - «Jarvis, abre Chrome y entra al Moodle de Xarxes Locals»
-- «Jarvis, entra al Moodle y dime qué tareas tengo para esta semana» *(Claude + Chrome)*
-- «Jarvis, mira en mi Gmail si me ha escrito el profe» *(Claude + Chrome)*
+- «Jarvis, entra al Moodle y dime qué tareas tengo para esta semana» *(Chrome)*
+- «Jarvis, mira en mi Gmail si me ha escrito el profe» *(Chrome)*
 - «Jarvis, busca en Google qué es una VLAN»
 - «Jarvis, abre Spotify y pon música»
 - «Jarvis, explícame la diferencia entre un switch y un router»
 - «Jarvis, crea una carpeta en el escritorio que se llame Prácticas» *(te pide confirmación)*
-- «Jarvis, abre el Word que tengo abierto y ponle el título en negrita» *(Claude + control del PC)*
-- «Jarvis, mira la pantalla y dime qué error me sale» *(Claude + control del PC)*
-- «Jarvis, mete en una carpeta del escritorio los PDFs de Xarxes que tengo en descargas» *(Claude + control del PC)*
-- «Jarvis, léete el PDF del tema 4 y hazme un resumen» *(Claude + control del PC)*
-- «Jarvis, activa el modo oscuro en la configuración de Windows» *(Claude + control del PC)*
+- «Jarvis, abre el Word que tengo abierto y ponle el título en negrita» *(control del PC)*
+- «Jarvis, mira la pantalla y dime qué error me sale» *(control del PC)*
+- «Jarvis, mete en una carpeta del escritorio los PDFs de Xarxes que tengo en descargas» *(control del PC)*
+- «Jarvis, léete el PDF del tema 4 y hazme un resumen» *(control del PC)*
+- «Jarvis, activa el modo oscuro en la configuración de Windows» *(control del PC)*
 
 ## Si algo falla
 
 - Abre **`probar_con_consola.bat`** (cierra antes el otro Jarvis): verás en una ventana todo lo que oye y hace.
 - **No hace nada en Chrome o se queda en ámbar mucho rato**: mira si la extensión te pide permiso en Chrome.
+- **Con ChatGPT, Gemini u Ollama no usa Chrome**: vuelve a ejecutar `instalar.bat` para que instale Node.js.
 - **«Puede que hayas llegado al límite»**: has gastado el uso de tu plan por ahora. Se renueva en unas horas.
-- **Ollama no responde**: comprueba que Ollama está abierto y que has descargado un modelo (`ollama pull llama3.2`).
+- **Ollama no responde**: comprueba que Ollama está abierto y que has descargado un modelo (`ollama pull qwen3:4b`).
+- **Con Ollama solo contesta, no hace cosas**: ese modelo no sabe usar herramientas. Prueba con `qwen3`
+  o `llama3.1`. Los modelos pequeños se lían con tareas largas: para eso, mejor Claude, ChatGPT o Gemini.
 - **Hace clics donde no es**: si usas escalado de pantalla raro o varias pantallas, Jarvis solo ve la pantalla
   principal. Para pararlo, botón *Parar* o ratón a la esquina de arriba a la izquierda.
 - **No te entiende**: debajo del núcleo ves lo que ha oído. Habla más cerca del micro.
@@ -110,7 +128,8 @@ Botón de la rueda (arriba a la derecha):
 
 - Solo reacciona cuando oye «Jarvis». Lo que dices se pasa a texto con el reconocimiento de voz de Google
   y se envía a la IA que hayas elegido (con Ollama, la IA no sale de tu PC).
-- Con *Controlar todo el PC* encendido, las capturas de pantalla que hace se envían a Claude.
+- Con *Controlar todo el PC* encendido, las capturas de pantalla que hace se envían a la IA elegida
+  (con Ollama no salen de tu PC).
 - Nunca escribe contraseñas ni datos de pago.
 
 ## Cómo está hecho
@@ -119,7 +138,9 @@ Botón de la rueda (arriba a la derecha):
 |---|---|
 | `jarvis.py` | La app: ventana, icono junto al reloj, escucha y órdenes. |
 | `cerebros.py` | Conexión con Claude (vía Claude Code), ChatGPT, Gemini y Ollama. |
-| `escritorio_mcp.py` | Herramientas para que Claude use el PC: botones de la ventana, captura, zoom, ratón, teclado y archivos. |
+| `escritorio_mcp.py` | Herramientas para usar el PC: botones de la ventana, captura, zoom, ratón, teclado y archivos. |
+| `web_mcp.py` | Buscar en internet y leer páginas (para ChatGPT, Gemini y Ollama). |
+| `herramientas.py` | Conecta ChatGPT, Gemini y Ollama con las herramientas (PC, web y Chrome con Playwright MCP). |
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, PowerShell. |
 | `voz.py` | Hablar (voz de Windows) y escuchar (micrófono). |
 | `ui/` | La interfaz (HTML, CSS y JavaScript, mostrada con pywebview). |

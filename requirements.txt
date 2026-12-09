@@ -11,3 +11,5 @@ openai>=1.40
 mcp>=2.3,<3
 uiautomation>=2.0.29; sys_platform == "win32"
 Send2Trash>=1.8
+pypdf>=5.0
+ddgs>=9.0
