@@ -16,6 +16,7 @@ const ESTADOS = {
 
 const DESCRIPCION_MOTOR = {
   claude_code: "Usa tu suscripción de Claude. Puede usar tu Chrome y tu PC.",
+  codex: "Usa tu suscripción de ChatGPT (Plus, Pro, Business, Edu o Enterprise). Puede usar Chrome y tu PC.",
   openai: "Necesita una clave de la API de OpenAI (de pago).",
   groq: "Gratis con una clave de Groq: la opción gratis con más uso al día.",
   gemini: "Clave gratis de Google AI Studio, pero con pocas peticiones al día.",
@@ -237,7 +238,8 @@ function alCambiarMotor() {
   const info = datosAjustes.motores[motor];
   $("grupo-clave").hidden = !info.necesita_clave;
   const esClaude = motor === "claude_code";
-  $("grupo-esfuerzo").hidden = !esClaude;
+  const conPlan = esClaude || motor === "codex";  // usan tu suscripción: sin clave, con esfuerzo
+  $("grupo-esfuerzo").hidden = !conPlan;
   $("texto-chrome").textContent = esClaude ? "Dejar que use mi Chrome con la extensión Claude in Chrome"
                                            : "Dejar que use Chrome (entrar en webs, leer, rellenar…)";
   $("ayuda-chrome-claude").hidden = !esClaude;
@@ -250,9 +252,10 @@ function alCambiarMotor() {
   $("clave").value = "";
   $("clave").placeholder = datosAjustes.tiene_clave[motor] ? "Ya hay una clave guardada" : "Pega aquí tu clave";
   $("enlace-clave").dataset.url = info.web_clave || "";
-  $("buscar-modelos").hidden = motor === "claude_code";
+  $("buscar-modelos").hidden = conPlan;
   $("ayuda-modelo").textContent = motor === "ollama"
     ? "Descarga modelos con «ollama pull nombre» y pulsa Buscar modelos. Para que use el navegador y el PC, elige uno que sepa usar herramientas (qwen3, llama3.1…)."
+    : motor === "codex" ? "Automático usa el modelo que tu plan de ChatGPT tenga por defecto (el mejor que incluya)."
     : motor === "claude_code" ? "" : "Pulsa Buscar modelos para ver los que tienes disponibles.";
   rellenarModelos(motor, [], datosAjustes.modelos[motor]);
 }

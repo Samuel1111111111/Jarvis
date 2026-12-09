@@ -11,7 +11,7 @@ ARCHIVO_CLAVES = BASE / "claves.json"
 
 POR_DEFECTO = {
     "motor": "claude_code",
-    "modelos": {"claude_code": "opus", "groq": "", "gemini": "", "ollama": "", "openai": ""},
+    "modelos": {"claude_code": "opus", "codex": "", "groq": "", "gemini": "", "ollama": "", "openai": ""},
     "esfuerzo": "high",
     "nuevo_chat_al_cambiar_tema": True,
     "usar_chrome": True,

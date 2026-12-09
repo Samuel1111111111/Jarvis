@@ -21,13 +21,14 @@ Write-Host ""
 Write-Host "¿Qué inteligencia quieres que use Jarvis? (se puede cambiar luego en Ajustes)" -ForegroundColor Cyan
 Write-Host "  De pago:"
 Write-Host "    1) Claude con tu plan Pro o Max (recomendado)"
-Write-Host "    2) ChatGPT (clave de la API de OpenAI, pago por uso)"
+Write-Host "    2) ChatGPT con tu plan Plus, Pro, Business, Edu o Enterprise"
+Write-Host "    3) ChatGPT con clave de la API de OpenAI (pago por uso)"
 Write-Host "  Gratis:"
-Write-Host "    3) Groq (clave gratis; la opción gratis con más uso al día)"
-Write-Host "    4) Gemini (clave gratis de Google; pocas peticiones al día)"
-Write-Host "    5) Ollama (en tu PC, sin límites; va mejor con un PC potente)"
-$opcion = Read-Host "Escribe un número del 1 al 5"
-$motor = @{ "1" = "claude_code"; "2" = "openai"; "3" = "groq"; "4" = "gemini"; "5" = "ollama" }[$opcion]
+Write-Host "    4) Groq (clave gratis; la opción gratis con más uso al día)"
+Write-Host "    5) Gemini (clave gratis de Google; pocas peticiones al día)"
+Write-Host "    6) Ollama (en tu PC, sin límites; va mejor con un PC potente)"
+$opcion = Read-Host "Escribe un número del 1 al 6"
+$motor = @{ "1" = "claude_code"; "2" = "codex"; "3" = "openai"; "4" = "groq"; "5" = "gemini"; "6" = "ollama" }[$opcion]
 if (-not $motor) { $motor = "claude_code" }
 & .venv\Scripts\python.exe -c "import ajustes as a; c = a.cargar(); c['motor'] = '$motor'; a.guardar(c)"
 
@@ -54,6 +55,29 @@ if ($motor -eq "claude_code") {
         claude --chrome
     } else {
         & .venv\Scripts\python.exe -c "import ajustes as a; c = a.cargar(); c['usar_chrome'] = False; a.guardar(c)"
+    }
+}
+elseif ($motor -eq "codex") {
+    # ChatGPT con tu plan: Jarvis usa Codex (el programa de OpenAI) por detrás, con tu cuenta. Necesita Node.js.
+    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+        winget install -e --id OpenJS.NodeJS.LTS --accept-source-agreements --accept-package-agreements
+        $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+    }
+    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+        Write-Host "No he podido instalar Node.js. Instálalo desde https://nodejs.org y vuelve a abrir este instalador." -ForegroundColor Yellow
+        Read-Host "Pulsa Enter para salir"; exit 1
+    }
+    Write-Host "Instalando Codex (Jarvis lo usa por detrás con tu cuenta de ChatGPT)..." -ForegroundColor Cyan
+    npm install -g @openai/codex@latest
+    $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+    # «Not logged in» sale por stderr: con Stop, PowerShell 5 lo tomaría como un error y pararía
+    $ErrorActionPreference = "Continue"
+    codex login status *> $null
+    $sesion = $LASTEXITCODE
+    $ErrorActionPreference = "Stop"
+    if ($sesion -ne 0) {
+        Write-Host "Inicia sesión con tu cuenta de ChatGPT en el navegador que se abre (Sign in with ChatGPT)." -ForegroundColor Yellow
+        codex login
     }
 }
 elseif ($motor -eq "openai") {

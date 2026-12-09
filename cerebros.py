@@ -2,6 +2,7 @@
 Los "cerebros" de Jarvis: la IA que decide qué contestar y qué acciones hacer.
 
 - claude_code: Claude con tu plan Pro (a través de Claude Code), con búsqueda web y la extensión Claude in Chrome.
+- codex: ChatGPT con tu plan Plus, Pro, Business, Edu o Enterprise (a través de Codex CLI, sin clave de API).
 - openai / gemini / ollama: cualquier servicio compatible con la API de OpenAI (ChatGPT, Gemini, o Ollama en tu PC).
 
 Todos devuelven lo mismo: {"respuesta": "lo que dice en voz alta", "acciones": [{"tipo", "valor", "explicacion"}]}
@@ -21,6 +22,7 @@ from ajustes import BASE, normalizar
 
 MOTORES = {  # en el orden en que salen en los ajustes: primero la recomendada, luego las gratis
     "claude_code": {"nombre": "Claude (plan Pro)", "necesita_clave": False},
+    "codex": {"nombre": "ChatGPT (plan Plus o Pro)", "necesita_clave": False},
     "groq": {"nombre": "Groq (gratis, muy rápido)", "necesita_clave": True,
              "url": "https://api.groq.com/openai/v1", "web_clave": "https://console.groq.com/keys"},
     "gemini": {"nombre": "Gemini (Google)", "necesita_clave": True,
@@ -28,10 +30,11 @@ MOTORES = {  # en el orden en que salen en los ajustes: primero la recomendada, 
                "web_clave": "https://aistudio.google.com/apikey"},
     "ollama": {"nombre": "Ollama (local, gratis)", "necesita_clave": False,
                "url": "http://localhost:11434/v1"},
-    "openai": {"nombre": "ChatGPT (OpenAI)", "necesita_clave": True, "url": None,
+    "openai": {"nombre": "ChatGPT (clave de API)", "necesita_clave": True, "url": None,
                "web_clave": "https://platform.openai.com/api-keys"},
 }
 
+CON_PLAN = ("claude_code", "codex")  # usan tu suscripción (sin clave de API) y tienen nivel de esfuerzo
 MODELOS_CLAUDE = ["opus", "sonnet", "haiku", "fable"]
 ESFUERZOS = ["low", "medium", "high", "xhigh", "max"]
 
@@ -139,7 +142,8 @@ NORMAS_WEB = """
 
 
 def instrucciones(config: dict, con_chrome: bool, con_busqueda_web: bool, con_pc: bool = False,
-                  es_claude: bool = True, chrome_propio: bool = False, avisos: list[str] = ()) -> str:
+                  es_claude: bool = True, chrome_propio: bool = False, avisos: list[str] = (),
+                  por_grupos: bool | None = None) -> str:
     """El texto de sistema. Claude usa sus herramientas (Claude in Chrome, Read…); las demás IAs, las de Jarvis."""
     atajos = "\n".join(f"- {k}: {v}" for k, v in config.get("atajos", {}).items()) or "(ninguno)"
     texto = f"""Eres JARVIS, el asistente de voz del ordenador Windows del usuario.
@@ -184,7 +188,9 @@ Normas para "respuesta" (se lee en voz alta):
                "iniciar sesión, dile que lo haga una vez en esa ventana y quedará guardado)" if chrome_propio
                else "el Chrome real del usuario, con sus sesiones ya iniciadas (Moodle, Gmail...)")
         texto += TEXTO_NAVEGADOR_OTRAS.format(que_chrome=que, normas_web=NORMAS_WEB)
-    if not es_claude and (con_chrome or con_pc or con_busqueda_web):
+    if por_grupos is None:
+        por_grupos = not es_claude  # las IAs con clave reciben las herramientas por grupos (usar_herramientas)
+    if por_grupos and (con_chrome or con_pc or con_busqueda_web):
         texto += ("\n\nHERRAMIENTAS: si no tienes a mano las que necesitas (navegador, pc, archivos, internet), "
                   "actívalas con usar_herramientas y sigue. Para charlar o explicar algo no hacen falta.")
     if con_pc:
@@ -357,6 +363,213 @@ class CerebroClaudeCode(Cerebro):
         datos = self._ejecutar(orden, f"[Fecha y hora del PC: {_hora()}]\n{texto}")
         self.sesion = datos.get("session_id") or self.sesion
         return datos["structured_output"]
+
+
+def _estricto(esquema):
+    """Los esquemas de respuesta de OpenAI piden todos los campos obligatorios y sin campos extra."""
+    if isinstance(esquema, list):
+        return [_estricto(e) for e in esquema]
+    if not isinstance(esquema, dict):
+        return esquema
+    nuevo = {k: _estricto(v) for k, v in esquema.items()}
+    if nuevo.get("type") == "object" and "properties" in nuevo:
+        nuevo["required"] = list(nuevo["properties"])
+        nuevo["additionalProperties"] = False
+    return nuevo
+
+
+def _toml(valor) -> str:
+    """Un valor para «codex -c clave=valor» (TOML en una línea)."""
+    if isinstance(valor, dict):
+        return "{" + ", ".join(f"{json.dumps(k)} = {_toml(v)}" for k, v in valor.items()) + "}"
+    if isinstance(valor, list):
+        return "[" + ", ".join(_toml(v) for v in valor) + "]"
+    if isinstance(valor, bool):
+        return "true" if valor else "false"
+    if isinstance(valor, (int, float)):
+        return str(valor)
+    return json.dumps(str(valor), ensure_ascii=False)  # las comillas y barras de JSON valen en TOML
+
+
+def _buscar_codex() -> list[str] | None:
+    """Cómo arrancar Codex CLI. Si es el de npm, se llama a node directamente: el .cmd de Windows
+    estropea las comillas de los argumentos."""
+    ruta = shutil.which("codex")
+    candidatos = []
+    if ruta and Path(ruta).suffix.lower() in (".cmd", ".bat", ".ps1", ""):
+        candidatos.append(Path(ruta).parent / "node_modules" / "@openai" / "codex" / "bin" / "codex.js")
+    if os.environ.get("APPDATA"):
+        candidatos.append(Path(os.environ["APPDATA"]) / "npm" / "node_modules" / "@openai" / "codex" / "bin" / "codex.js")
+    node = shutil.which("node")
+    for script in candidatos:
+        if node and script.exists():
+            return [node, str(script)]
+    if ruta and Path(ruta).suffix.lower() not in (".cmd", ".bat", ".ps1"):
+        return [ruta]  # el ejecutable nativo (instalador de OpenAI) o Linux/Mac
+    for exe in (Path.home() / ".codex" / "bin" / "codex.exe", Path.home() / ".local" / "bin" / "codex.exe"):
+        if exe.exists():
+            return [str(exe)]
+    return [ruta] if ruta else None
+
+
+SIN_SESION_CODEX = ("No has iniciado sesión en ChatGPT. Vuelve a abrir instalar.bat y elige ChatGPT con tu plan "
+                    "para iniciarla, o elige otra IA en los ajustes.")
+
+# El esfuerzo de Jarvis -> el de Codex (model_reasoning_effort)
+ESFUERZO_CODEX = {"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "xhigh"}
+
+
+class CerebroCodex(Cerebro):
+    """ChatGPT con tu plan (Plus, Pro, Business, Edu, Enterprise), a través de Codex CLI.
+
+    Como Claude Code: cada orden es un «codex exec» que gasta de tu suscripción. Usa las mismas herramientas
+    que las otras IAs (navegador con Playwright, pantalla/ratón/teclado/archivos y leer webs).
+    """
+
+    def __init__(self, config: dict, claves: dict | None = None):
+        super().__init__(config)
+        self.orden_base = _buscar_codex()
+        if not self.orden_base:
+            raise ErrorCerebro("No tienes Codex instalado (lo que usa Jarvis para hablar con ChatGPT). "
+                               "Abre instalar.bat y elige ChatGPT con tu plan, o elige otra IA en los ajustes.")
+        if not self._sesion_iniciada():
+            raise ErrorCerebro(SIN_SESION_CODEX)
+        self.claves = claves or {}
+        self.modelo = config["modelos"].get("codex") or ""
+        self.esfuerzo = ESFUERZO_CODEX.get(config.get("esfuerzo", "high"), "high")
+        from herramientas import servidores
+
+        self.servidores, avisos = servidores(config, self.claves)
+        carpeta = BASE / ".codex_jarvis"
+        carpeta.mkdir(exist_ok=True)
+        self.sistema = instrucciones(
+            config, con_chrome="navegador" in self.servidores, con_busqueda_web=True, con_pc="pc" in self.servidores,
+            es_claude=False, chrome_propio=not self.claves.get("playwright"), avisos=avisos, por_grupos=False)
+        self.archivo_esquema = carpeta / "esquema.json"
+        self.archivo_esquema.write_text(json.dumps(_estricto(ESQUEMA), ensure_ascii=False), encoding="utf-8")
+        self.archivo_esquema_tema = carpeta / "esquema_tema.json"
+        self.archivo_esquema_tema.write_text(json.dumps(_estricto(ESQUEMA_TEMA)), encoding="utf-8")
+        self.carpeta = carpeta
+        self.sesion: str | None = None
+        self.proceso: subprocess.Popen | None = None
+        self.cancelado = False
+
+    def _sesion_iniciada(self) -> bool:
+        """«codex login status» termina bien solo si hay sesión. Si no se puede saber, se da por buena."""
+        try:
+            r = subprocess.run([*self.orden_base, "login", "status"], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=30, creationflags=acciones.SIN_VENTANA)
+        except Exception:
+            return True
+        texto = (r.stdout + r.stderr).lower()
+        if "not logged in" in texto:
+            return False
+        return r.returncode == 0 or not texto
+
+    def reiniciar(self) -> None:
+        self.sesion = None
+
+    def cancelar(self) -> bool:
+        if self.proceso is None:
+            return False
+        self.cancelado = True
+        _matar_con_hijos(self.proceso.pid)
+        return True
+
+    def _opciones(self, esfuerzo: str, con_herramientas: bool) -> list[str]:
+        # Las instrucciones de Jarvis van como mensaje de «developer»; nunca pregunta nada (no hay nadie en la terminal)
+        opciones = ["--json", "--skip-git-repo-check", "-c", f"model_reasoning_effort={_toml(esfuerzo)}",
+                    "-c", 'approval_policy="never"']
+        if self.modelo:
+            opciones += ["-m", self.modelo]
+        if con_herramientas:
+            opciones += ["-c", f"developer_instructions={_toml(self.sistema)}"]
+            for nombre, s in self.servidores.items():
+                datos = {"command": s["command"], "args": s.get("args", [])}
+                if s.get("env"):
+                    datos["env"] = s["env"]
+                datos["startup_timeout_sec"] = 60  # la primera vez npx descarga Playwright
+                datos["tool_timeout_sec"] = 300   # esperar a que el usuario confirme algo
+                opciones += ["-c", f"mcp_servers.{nombre}={_toml(datos)}"]
+        else:
+            opciones += ["-c", "mcp_servers={}"]
+        return opciones
+
+    def _ejecutar(self, argumentos: list[str], tiempo: int = 900) -> tuple[dict, str | None]:
+        """Lanza «codex exec …» y devuelve (lo que ha contestado en JSON, id de la conversación).
+        El mensaje va como último argumento (sin nada por la entrada: Codex lo añadiría al mensaje)."""
+        self.cancelado = False
+        entorno = {**os.environ, "NO_COLOR": "1"}
+        self.proceso = subprocess.Popen([*self.orden_base, "exec", *argumentos], stdin=subprocess.DEVNULL,
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                        encoding="utf-8", errors="replace", cwd=self.carpeta, env=entorno,
+                                        creationflags=acciones.SIN_VENTANA)
+        try:
+            salida, errores = self.proceso.communicate(timeout=tiempo)
+        except subprocess.TimeoutExpired:
+            _matar_con_hijos(self.proceso.pid)
+            self.proceso.communicate()
+            raise ErrorCerebro("ChatGPT ha tardado demasiado y lo he parado.")
+        finally:
+            self.proceso = None
+        if self.cancelado:
+            self.cancelado = False
+            raise ErrorCerebro("Vale, paro.")
+        sesion, mensaje, fallo = None, None, None
+        for linea in salida.splitlines():
+            try:
+                evento = json.loads(linea)
+            except json.JSONDecodeError:
+                continue
+            tipo = evento.get("type")
+            if tipo == "thread.started":
+                sesion = evento.get("thread_id") or sesion
+            elif tipo == "item.completed" and (evento.get("item") or {}).get("type") == "agent_message":
+                mensaje = evento["item"].get("text") or mensaje
+            elif tipo == "turn.failed":
+                fallo = (evento.get("error") or {}).get("message") or "turn.failed"
+            elif tipo == "error":
+                fallo = evento.get("message") or fallo
+        if mensaje is None:
+            detalle = fallo or (errores or salida).strip()[-500:]
+            print(f"(Error de codex: {detalle})")
+            raise ErrorCerebro(_explicar_error_codex(detalle))
+        return _leer_json(mensaje), sesion
+
+    def clasificar_tema(self, pregunta: str) -> bool:
+        datos, _ = self._ejecutar([*self._opciones("low", False), "--ephemeral", "--sandbox", "read-only",
+                                   "--output-schema", str(self.archivo_esquema_tema), pregunta], tiempo=90)
+        return bool(datos.get("mismo_tema", True))
+
+    def preguntar(self, texto: str) -> dict:
+        if "navegador" in self.servidores and any(p in normalizar(texto) for p in PALABRAS_CHROME):
+            acciones.traer_chrome_delante()
+        # Solo lectura: los cambios en archivos van por las herramientas de Jarvis, que piden permiso si hace falta
+        opciones = [*self._opciones(self.esfuerzo, True), "--sandbox", "read-only",
+                    "--output-schema", str(self.archivo_esquema)]
+        entrada = f"[Fecha y hora del PC: {_hora()}]\n{texto}"
+        if self.sesion:  # sigue la misma conversación
+            datos, sesion = self._ejecutar([*opciones, "resume", self.sesion, entrada])
+        else:
+            datos, sesion = self._ejecutar([*opciones, entrada])
+        self.sesion = sesion or self.sesion
+        return datos
+
+
+def _explicar_error_codex(texto: str) -> str:
+    texto = (texto or "").lower()
+    if any(p in texto for p in ("not logged in", "log in", "login again", "401", "unauthorized", "token expired")):
+        return SIN_SESION_CODEX
+    if any(p in texto for p in ("usage limit", "rate limit", "429", "quota", "limit")):
+        return ("Has llegado al límite de uso de tu plan de ChatGPT por ahora. Se renueva en unas horas; "
+                "mientras, puedes bajar el esfuerzo o cambiar a otra IA en los ajustes.")
+    if "reasoning" in texto and any(p in texto for p in ("unsupported", "invalid", "not supported")):
+        return "Ese nivel de esfuerzo no lo admite tu modelo de ChatGPT. Bájalo en los ajustes."
+    if "model" in texto and any(p in texto for p in ("not supported", "not found", "does not exist")):
+        return "Tu plan de ChatGPT no incluye ese modelo. En los ajustes, deja el modelo en Automático."
+    if any(p in texto for p in ("500", "502", "503", "overloaded", "server error")):
+        return "ChatGPT está saturado ahora mismo. Prueba otra vez en un momento."
+    return "ChatGPT no ha podido responder. Mira jarvis.log para más detalles."
 
 
 SIN_SESION = ("No has iniciado sesión en Claude. Vuelve a abrir instalar.bat y elige Claude para iniciarla, "
@@ -656,6 +869,8 @@ def listar_modelos(motor: str, clave: str | None) -> list[str]:
     """Pregunta al servicio qué modelos hay (así no hace falta saberse los nombres)."""
     if motor == "claude_code":
         return MODELOS_CLAUDE
+    if motor == "codex":
+        return []  # Automático: el que tu plan tenga por defecto
     try:
         ids = [m.id.removeprefix("models/") for m in _cliente(motor, clave).models.list()]
     except ErrorCerebro:
@@ -679,6 +894,8 @@ def modelo_recomendado(motor: str, modelos: list[str]) -> str:
         return ""
     if motor == "claude_code":
         return "sonnet"
+    if motor == "codex":
+        return ""
     preferidos = {"openai": ["mini"], "gemini": ["flash"], "ollama": [],
                   # en Groq, los que mejor usan herramientas (navegador, PC)
                   "groq": ["gpt-oss-120b", "kimi-k2", "llama-4-maverick", "llama-3.3-70b", "qwen3"]}[motor]
@@ -694,6 +911,8 @@ def crear(config: dict, claves: dict) -> Cerebro:
     motor = config.get("motor", "claude_code")
     if motor == "claude_code":
         return CerebroClaudeCode(config)
+    if motor == "codex":
+        return CerebroCodex(config, claves)
     if motor in MOTORES:
         return CerebroCompatible(config, motor, claves.get(motor), claves)
     raise ErrorCerebro(f"Motor desconocido: {motor}")

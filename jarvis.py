@@ -98,7 +98,7 @@ class App:
         motor = self.config["motor"]
         return {"motor": motor, "nombre": cerebros.MOTORES[motor]["nombre"],
                 "modelo": getattr(self.cerebro, "modelo", "") or self.config["modelos"].get(motor, ""),
-                "esfuerzo": self.config.get("esfuerzo", "high") if motor == "claude_code" else "",
+                "esfuerzo": self.config.get("esfuerzo", "high") if motor in cerebros.CON_PLAN else "",
                 "error": self.error_cerebro, "atajos": list(self.config.get("atajos", {}))}
 
     # ------------------------------------------------------- avisar a la ventana

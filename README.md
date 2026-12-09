@@ -8,7 +8,7 @@ Le hablas y hace cosas en tu PC:
 
 ![Jarvis esperando una orden](docs/captura.png)
 
-- Funciona con la IA que prefieras, **de pago** (Claude con tu plan Pro, ChatGPT) o **gratis**
+- Funciona con la IA que prefieras, **de pago** (con tu plan de Claude o de ChatGPT) o **gratis**
   (Groq, Gemini u Ollama). Mira [Qué IA elegir](#qué-ia-elegir).
 - Con cualquiera de ellas puede:
   - **usar Chrome**: entrar en webs con tu sesión iniciada (Moodle, Gmail…), leer, hacer clics y rellenar cosas;
@@ -38,7 +38,8 @@ Jarvis no trae una IA dentro: usa la que elijas. Se puede cambiar cuando quieras
 | IA | Qué necesitas | Coste | Cómo va |
 |---|---|---|---|
 | **Claude** (recomendado) | Una cuenta de Claude **Pro o Max**. El instalador pone Claude Code, que Jarvis usa por detrás. | Incluido en tu plan, sin pagar más | La mejor en tareas largas (Moodle, rellenar cosas, usar programas). Usa tu Chrome con la extensión Claude in Chrome. |
-| **ChatGPT** | Una clave de la API de OpenAI ([crear clave](https://platform.openai.com/api-keys)). Ojo: no vale la suscripción ChatGPT Plus, es aparte. | Pago por uso (céntimos por tarea) | Muy buena. |
+| **ChatGPT con tu plan** | Una cuenta de ChatGPT **Plus, Pro, Business, Edu o Enterprise**. El instalador pone Codex (el programa de OpenAI), que Jarvis usa por detrás, y te pide iniciar sesión. Necesita Node.js (lo instala solo). | Incluido en tu plan, sin pagar más | Muy buena. Usa Chrome y el PC con las herramientas de Jarvis. Cada orden gasta del mismo límite que Codex en tu plan. |
+| **ChatGPT con clave de API** | Una clave de la API de OpenAI ([crear clave](https://platform.openai.com/api-keys)). Es aparte de la suscripción: se paga por uso. | Pago por uso (céntimos por tarea) | Muy buena. Para quien no tiene plan de ChatGPT. |
 
 ### IA gratis
 
@@ -55,6 +56,9 @@ estas empresas pueden usar lo que les envías para mejorar sus modelos.
 
 Cada tarea que hace cosas (entrar al Moodle, mover archivos…) gasta varias peticiones; charlar o preguntar
 algo gasta una. Para que el cupo dure, Jarvis solo le manda a la IA las herramientas que necesita en cada momento.
+
+Si tu centro o empresa te da Gemini solo con la cuenta del trabajo o la escuela (Google Workspace), no se puede
+conectar a Jarvis: ese Gemini solo funciona en su web. Usa Groq o Gemini con tu cuenta personal.
 
 Con las IA que no son Claude, el instalador pone también **Node.js**, que hace falta para que Jarvis use Chrome
 (con [Playwright MCP](https://github.com/microsoft/playwright-mcp), de Microsoft).
@@ -129,11 +133,12 @@ Botón de la rueda (arriba a la derecha):
 
 ![Ajustes de Jarvis](docs/ajustes.png)
 
-- **Qué inteligencia usa**: Claude, Groq, Gemini, Ollama o ChatGPT. Las claves se guardan solo en tu PC
+- **Qué inteligencia usa**: Claude, ChatGPT (con tu plan o con clave), Groq, Gemini u Ollama. Las claves se guardan solo en tu PC
   (en `claves.json`, que nunca se sube a GitHub).
-- **Modelo**: con Claude, Opus (por defecto), Sonnet, Haiku o Fable. Con las demás, pulsa *Buscar modelos*
+- **Modelo**: con Claude, Opus (por defecto), Sonnet, Haiku o Fable. Con ChatGPT con tu plan, *Automático*
+  usa el mejor modelo que incluya tu plan. Con las demás, pulsa *Buscar modelos*
   y Jarvis te enseña los que tienes disponibles; en *Automático* elige uno rápido.
-- **Cuánto piensa antes de contestar** (solo Claude): de *poco* a *máximo*. Por defecto, *alto*.
+- **Cuánto piensa antes de contestar** (Claude y ChatGPT con tu plan): de *poco* a *máximo*. Por defecto, *alto*.
   Más esfuerzo hace mejor las tareas difíciles, pero tarda más y gasta más límite de tu plan.
 - **Chat nuevo al cambiar de tema**: si empiezas con «Jarvis» y hablas de otra cosa, Jarvis empieza un chat
   nuevo para no mezclar temas. También empieza uno nuevo al salir de Jarvis (icono → Salir), al decir «adiós»,
@@ -188,6 +193,10 @@ Botón de la rueda (arriba a la derecha):
 - Abre **`probar_con_consola.bat`** (cierra antes el otro Jarvis): verás en una ventana todo lo que oye y hace.
 - **No hace nada en Chrome o se queda en ámbar mucho rato**: mira si la extensión te pide permiso en Chrome.
 - **Con una IA que no es Claude no usa Chrome**: vuelve a ejecutar `instalar.bat` para que instale Node.js.
+- **«No has iniciado sesión en ChatGPT»**: vuelve a abrir `instalar.bat`, elige ChatGPT con tu plan e inicia
+  sesión (o en una terminal: `codex login`).
+- **ChatGPT con tu plan no hace nada o tarda mucho la primera vez**: es normal la primera orden, porque
+  prepara el navegador. Si sigue, abre `probar_con_consola.bat` y mira el error de Codex.
 - **«Puede que hayas llegado al límite»**: has gastado el uso de tu plan por ahora. Se renueva en unas horas.
 - **«Has gastado el uso gratis»**: se ha acabado el cupo del día de Groq o Gemini. Cambia a otra IA gratis
   en Ajustes o espera al día siguiente.
@@ -211,7 +220,7 @@ Botón de la rueda (arriba a la derecha):
 | Archivo | Qué hace |
 |---|---|
 | `jarvis.py` | La app: ventana, icono junto al reloj, escucha y órdenes. |
-| `cerebros.py` | Conexión con Claude (vía Claude Code), Groq, Gemini, Ollama y ChatGPT. |
+| `cerebros.py` | Conexión con Claude (vía Claude Code), ChatGPT (vía Codex o con clave), Groq, Gemini y Ollama. |
 | `escritorio_mcp.py` | Herramientas para usar el PC: botones de la ventana, captura, zoom, ratón, teclado y archivos. |
 | `web_mcp.py` | Buscar en internet y leer páginas (para las IA que no son Claude). |
 | `herramientas.py` | Conecta las IA que no son Claude con las herramientas (PC, web y Chrome con Playwright MCP). |

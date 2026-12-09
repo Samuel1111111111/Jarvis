@@ -2,6 +2,7 @@
   "motor": "claude_code",
   "modelos": {
     "claude_code": "opus",
+    "codex": "",
     "groq": "",
     "gemini": "",
     "ollama": "",
