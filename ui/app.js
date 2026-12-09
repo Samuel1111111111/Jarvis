@@ -17,7 +17,8 @@ const ESTADOS = {
 const DESCRIPCION_MOTOR = {
   claude_code: "Usa tu suscripción de Claude. Puede usar tu Chrome y tu PC.",
   openai: "Necesita una clave de la API de OpenAI (de pago).",
-  gemini: "Necesita una clave de Google AI Studio (tiene uso gratuito).",
+  groq: "Gratis con una clave de Groq: la opción gratis con más uso al día.",
+  gemini: "Clave gratis de Google AI Studio, pero con pocas peticiones al día.",
   ollama: "Gratis y en tu PC. Necesita Ollama instalado.",
 };
 

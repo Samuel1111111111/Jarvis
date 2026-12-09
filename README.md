@@ -8,8 +8,8 @@ Le hablas y hace cosas en tu PC:
 
 ![Jarvis esperando una orden](docs/captura.png)
 
-- Funciona con la IA que prefieras: **Claude** (con tu plan Pro, sin pagar más), **ChatGPT**, **Gemini**
-  u **Ollama** (gratis, dentro de tu PC).
+- Funciona con la IA que prefieras, **de pago** (Claude con tu plan Pro, ChatGPT) o **gratis**
+  (Groq, Gemini u Ollama). Mira [Qué IA elegir](#qué-ia-elegir).
 - Con cualquiera de ellas puede:
   - **usar Chrome**: entrar en webs con tu sesión iniciada (Moodle, Gmail…), leer, hacer clics y rellenar cosas;
   - **usar todo tu PC**: mirar la pantalla y mover el ratón y el teclado en cualquier programa
@@ -25,19 +25,39 @@ Le hablas y hace cosas en tu PC:
 1. Instala **Python 3.12** desde https://www.python.org/downloads/ y marca **«Add python.exe to PATH»**.
 2. Descarga este proyecto (botón verde **Code → Download ZIP**) y descomprímelo en una carpeta fija,
    por ejemplo `C:\jarvis`. No la muevas después.
-3. Doble clic en **`instalar.bat`**. Te pregunta qué IA quieres usar y te guía:
-
-| IA | Qué necesitas | Coste |
-|---|---|---|
-| **Claude** (recomendado) | Una cuenta de Claude Pro o Max. El instalador pone Claude Code, que Jarvis usa por detrás. | Incluido en tu plan |
-| **ChatGPT** | Una clave de la API de OpenAI ([crear clave](https://platform.openai.com/api-keys)). | Pago por uso |
-| **Gemini** | Una clave de Google AI Studio ([crear clave](https://aistudio.google.com/apikey)). | Tiene uso gratis |
-| **Ollama** | [Ollama](https://ollama.com/download) instalado y un modelo que sepa usar herramientas (el instalador propone `qwen3:4b`). | Gratis, en tu PC |
-
-Con ChatGPT, Gemini u Ollama, el instalador pone también **Node.js**, que hace falta para que Jarvis use Chrome
-(con [Playwright MCP](https://github.com/microsoft/playwright-mcp), de Microsoft).
+3. Doble clic en **`instalar.bat`**. Te pregunta qué IA quieres usar y te guía.
 
 Al terminar, Jarvis se abre y queda un acceso directo en el escritorio.
+
+## Qué IA elegir
+
+Jarvis no trae una IA dentro: usa la que elijas. Se puede cambiar cuando quieras en Ajustes.
+
+### IA de pago
+
+| IA | Qué necesitas | Coste | Cómo va |
+|---|---|---|---|
+| **Claude** (recomendado) | Una cuenta de Claude **Pro o Max**. El instalador pone Claude Code, que Jarvis usa por detrás. | Incluido en tu plan, sin pagar más | La mejor en tareas largas (Moodle, rellenar cosas, usar programas). Usa tu Chrome con la extensión Claude in Chrome. |
+| **ChatGPT** | Una clave de la API de OpenAI ([crear clave](https://platform.openai.com/api-keys)). Ojo: no vale la suscripción ChatGPT Plus, es aparte. | Pago por uso (céntimos por tarea) | Muy buena. |
+
+### IA gratis
+
+| IA | Qué necesitas | Límite | Cómo va |
+|---|---|---|---|
+| **Groq** (la mejor gratis) | Una clave gratis ([crear clave](https://console.groq.com/keys)). No pide tarjeta. | Cupo diario gratis; es el más generoso de los servicios gratis | Rapidísima. Buena con el navegador, el PC y los archivos. El modelo que elige Jarvis no ve imágenes: se apaña leyendo la pantalla como texto. |
+| **Gemini** | Una clave gratis de Google AI Studio ([crear clave](https://aistudio.google.com/apikey)). | Pocas peticiones al día en el plan gratis | Buena y ve imágenes, pero el cupo se acaba pronto si le pides tareas largas. |
+| **Ollama** | [Ollama](https://ollama.com/download) instalado y un modelo que sepa usar herramientas (el instalador propone `qwen3:4b`). | **Sin límites**: funciona dentro de tu PC, sin internet | Privada del todo. Con un PC normal va más lenta y se lía más en tareas largas. |
+
+Los cupos gratis los decide cada empresa y cambian a menudo: mira el tuyo en su web
+([Groq](https://console.groq.com), [Gemini](https://aistudio.google.com)). Cuando se acaba,
+Jarvis te lo dice y puedes cambiar a otra IA gratis en Ajustes hasta el día siguiente. En los planes gratis,
+estas empresas pueden usar lo que les envías para mejorar sus modelos.
+
+Cada tarea que hace cosas (entrar al Moodle, mover archivos…) gasta varias peticiones; charlar o preguntar
+algo gasta una. Para que el cupo dure, Jarvis solo le manda a la IA las herramientas que necesita en cada momento.
+
+Con las IA que no son Claude, el instalador pone también **Node.js**, que hace falta para que Jarvis use Chrome
+(con [Playwright MCP](https://github.com/microsoft/playwright-mcp), de Microsoft).
 
 ## Usarlo
 
@@ -57,7 +77,7 @@ Botón de la rueda (arriba a la derecha):
 
 ![Ajustes de Jarvis](docs/ajustes.png)
 
-- **Qué inteligencia usa**: Claude, ChatGPT, Gemini u Ollama. Las claves se guardan solo en tu PC
+- **Qué inteligencia usa**: Claude, Groq, Gemini, Ollama o ChatGPT. Las claves se guardan solo en tu PC
   (en `claves.json`, que nunca se sube a GitHub).
 - **Modelo**: con Claude, Opus (por defecto), Sonnet, Haiku o Fable. Con las demás, pulsa *Buscar modelos*
   y Jarvis te enseña los que tienes disponibles; en *Automático* elige uno rápido.
@@ -80,13 +100,13 @@ Botón de la rueda (arriba a la derecha):
   sobrescribe nada, y para borrar los manda a la papelera y te pide permiso.
 - **Usar Chrome**:
   - Con **Claude** usa la extensión Claude in Chrome (con la misma cuenta).
-  - Con **ChatGPT, Gemini u Ollama** usa Playwright MCP. Sin hacer nada más, Jarvis abre **su propio Chrome**:
+  - Con **las demás IA** usa Playwright MCP. Sin hacer nada más, Jarvis abre **su propio Chrome**:
     inicia sesión allí una vez en tus webs (Moodle, Gmail…) y se queda guardado. Si prefieres que use
     **tu Chrome de siempre** con tus sesiones, instala la
     [extensión Playwright](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm),
     pulsa su icono, copia el token y pégalo en Ajustes. Jarvis lee las páginas como texto, así que funciona
     también con modelos que no ven imágenes.
-- **Buscar en internet** (ChatGPT, Gemini, Ollama): gratis con DuckDuckGo. Si tienes una clave de
+- **Buscar en internet** (las IA que no son Claude): gratis con DuckDuckGo. Si tienes una clave de
   [Brave Search](https://brave.com/search/api/), pégala en Ajustes para búsquedas más fiables.
 - Con Claude, cuando Jarvis usa Chrome lo pone delante para que lo veas trabajar, y siempre habla como Jarvis.
   Para que no salga el aviso amarillo de Chrome («… ha empezado a depurar este navegador»), deja que Chrome
@@ -115,8 +135,10 @@ Botón de la rueda (arriba a la derecha):
 
 - Abre **`probar_con_consola.bat`** (cierra antes el otro Jarvis): verás en una ventana todo lo que oye y hace.
 - **No hace nada en Chrome o se queda en ámbar mucho rato**: mira si la extensión te pide permiso en Chrome.
-- **Con ChatGPT, Gemini u Ollama no usa Chrome**: vuelve a ejecutar `instalar.bat` para que instale Node.js.
+- **Con una IA que no es Claude no usa Chrome**: vuelve a ejecutar `instalar.bat` para que instale Node.js.
 - **«Puede que hayas llegado al límite»**: has gastado el uso de tu plan por ahora. Se renueva en unas horas.
+- **«Has gastado el uso gratis»**: se ha acabado el cupo del día de Groq o Gemini. Cambia a otra IA gratis
+  en Ajustes o espera al día siguiente.
 - **Ollama no responde**: comprueba que Ollama está abierto y que has descargado un modelo (`ollama pull qwen3:4b`).
 - **Con Ollama solo contesta, no hace cosas**: ese modelo no sabe usar herramientas. Prueba con `qwen3`
   o `llama3.1`. Los modelos pequeños se lían con tareas largas: para eso, mejor Claude, ChatGPT o Gemini.
@@ -137,10 +159,10 @@ Botón de la rueda (arriba a la derecha):
 | Archivo | Qué hace |
 |---|---|
 | `jarvis.py` | La app: ventana, icono junto al reloj, escucha y órdenes. |
-| `cerebros.py` | Conexión con Claude (vía Claude Code), ChatGPT, Gemini y Ollama. |
+| `cerebros.py` | Conexión con Claude (vía Claude Code), Groq, Gemini, Ollama y ChatGPT. |
 | `escritorio_mcp.py` | Herramientas para usar el PC: botones de la ventana, captura, zoom, ratón, teclado y archivos. |
-| `web_mcp.py` | Buscar en internet y leer páginas (para ChatGPT, Gemini y Ollama). |
-| `herramientas.py` | Conecta ChatGPT, Gemini y Ollama con las herramientas (PC, web y Chrome con Playwright MCP). |
+| `web_mcp.py` | Buscar en internet y leer páginas (para las IA que no son Claude). |
+| `herramientas.py` | Conecta las IA que no son Claude con las herramientas (PC, web y Chrome con Playwright MCP). |
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, PowerShell. |
 | `voz.py` | Hablar (voz de Windows) y escuchar (micrófono). |
 | `ui/` | La interfaz (HTML, CSS y JavaScript, mostrada con pywebview). |

@@ -34,6 +34,42 @@ CAMBIAN_PAGINA = {
 }
 
 
+# Grupos de herramientas: a la IA solo se le mandan los que necesita (cada herramienta gasta tokens en cada petición)
+GRUPOS = {
+    "navegador": "hacer cosas dentro de webs con Chrome (Moodle, Gmail, formularios…)",
+    "pc": "ver la pantalla y usar ratón, teclado y ventanas en cualquier programa",
+    "archivos": "buscar, leer, crear, mover, copiar y borrar archivos y carpetas",
+    "internet": "buscar en internet y leer páginas públicas",
+}
+ARCHIVOS = {"carpetas_del_usuario", "crear_carpeta", "crear_archivo", "mover", "copiar", "abrir_archivo",
+            "a_la_papelera", "listar_carpeta", "buscar_archivos", "leer_archivo"}
+PALABRAS_GRUPO = {  # palabras (sin acentos) que hacen que un grupo se active solo
+    "navegador": ["chrome", "moodle", "gmail", "correo", "web", "pagina", "navegador", "youtube", "entra ", "entrar",
+                  "formulario", "tarea", "xarxes", "inicia sesion", "classroom", "campus", "instagram", "amazon"],
+    "pc": ["pantalla", "clic", "ventana", "raton", "teclado", "escribe", "configuracion", "ajuste", "word",
+           "excel", "powerpoint", "discord", "whatsapp", "programa", "aplicacion", "error", "cierra", "minimiza"],
+    "archivos": ["archivo", "carpeta", "pdf", "documento", "descarga", "escritorio", "fichero", "mueve", "renombra",
+                 "copia", "borra", "papelera", "apuntes", "lee ", "leeme", "foto"],
+    "internet": ["busca", "noticia", "tiempo hace", "que tiempo", "resultado", "precio", "hoy", "ultima", "actual",
+                 "quien gano", "partido"],
+}
+
+
+def grupos_por_palabras(texto: str) -> set[str]:
+    from ajustes import normalizar
+
+    t = normalizar(texto) + " "
+    return {g for g, palabras in PALABRAS_GRUPO.items() if any(p in t for p in palabras)}
+
+
+def grupo_de(servidor: str, herramienta: str) -> str:
+    if servidor == "navegador":
+        return "navegador"
+    if servidor == "web":
+        return "internet"
+    return "archivos" if herramienta in ARCHIVOS else "pc"
+
+
 def python_sin_ventana() -> str:
     """pythonw.exe en Windows, para que los servidores no abran ventanas negras."""
     ejecutable = Path(sys.executable)
@@ -90,6 +126,7 @@ class Herramientas:
         self.servidores, self.avisos = servidores(config, claves)
         self.esquemas: list[dict] = []  # en el formato de la API de OpenAI
         self._donde: dict[str, tuple[str, str]] = {}  # nombre para la IA -> (servidor, nombre real)
+        self.grupo: dict[str, str] = {}  # nombre para la IA -> grupo
         self._sesiones: dict = {}
         self._bucle = asyncio.new_event_loop()
         threading.Thread(target=self._bucle.run_forever, daemon=True).start()
@@ -130,6 +167,7 @@ class Herramientas:
                     continue
                 para_ia = h.name if h.name not in self._donde else f"{nombre}_{h.name}"
                 self._donde[para_ia] = (nombre, h.name)
+                self.grupo[para_ia] = grupo_de(nombre, h.name)
                 self.esquemas.append({"type": "function", "function": {
                     "name": para_ia[:64], "description": (h.description or "")[:1000],
                     "parameters": _limpiar_esquema(h.input_schema or {"type": "object", "properties": {}})}})
@@ -153,6 +191,22 @@ class Herramientas:
                 listo.set_exception(e if isinstance(e, Exception) else RuntimeError(repr(e)))
         finally:
             self._sesiones.pop(nombre, None)
+
+    def grupos(self) -> set[str]:
+        return set(self.grupo.values())
+
+    def esquemas_de(self, grupos: set[str], sin_imagenes: bool = False) -> list[dict]:
+        """Las herramientas de esos grupos, y usar_herramientas para pedir las demás."""
+        lista = [e for e in self.esquemas if self.grupo[e["function"]["name"]] in grupos
+                 and not (sin_imagenes and e["function"]["name"] in ("captura_pantalla", "zoom", "browser_take_screenshot"))]
+        resto = sorted(self.grupos() - grupos)
+        if resto:
+            lista.append({"type": "function", "function": {
+                "name": "usar_herramientas",
+                "description": "Activa más herramientas cuando las necesites: " + "; ".join(f"{g}: {GRUPOS[g]}" for g in resto),
+                "parameters": {"type": "object", "properties": {"grupos": {"type": "array", "items": {
+                    "type": "string", "enum": resto}}}, "required": ["grupos"]}}})
+        return lista
 
     # --- uso ---
     def llamar(self, nombre: str, argumentos: dict) -> tuple[str, list[tuple[str, str]]]:

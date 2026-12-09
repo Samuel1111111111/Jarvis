@@ -19,12 +19,15 @@ if ($LASTEXITCODE -ne 0) { Read-Host "Error instalando librerías. Pulsa Enter p
 # 2. Elegir la inteligencia
 Write-Host ""
 Write-Host "¿Qué inteligencia quieres que use Jarvis? (se puede cambiar luego en Ajustes)" -ForegroundColor Cyan
-Write-Host "  1) Claude con tu plan Pro o Max (recomendado)"
-Write-Host "  2) ChatGPT (necesita clave de la API de OpenAI, de pago)"
-Write-Host "  3) Gemini (necesita clave de Google AI Studio, tiene uso gratis)"
-Write-Host "  4) Ollama (gratis y en tu PC, sin internet; va mejor con un PC potente)"
-$opcion = Read-Host "Escribe 1, 2, 3 o 4"
-$motor = @{ "1" = "claude_code"; "2" = "openai"; "3" = "gemini"; "4" = "ollama" }[$opcion]
+Write-Host "  De pago:"
+Write-Host "    1) Claude con tu plan Pro o Max (recomendado)"
+Write-Host "    2) ChatGPT (clave de la API de OpenAI, pago por uso)"
+Write-Host "  Gratis:"
+Write-Host "    3) Groq (clave gratis; la opción gratis con más uso al día)"
+Write-Host "    4) Gemini (clave gratis de Google; pocas peticiones al día)"
+Write-Host "    5) Ollama (en tu PC, sin límites; va mejor con un PC potente)"
+$opcion = Read-Host "Escribe un número del 1 al 5"
+$motor = @{ "1" = "claude_code"; "2" = "openai"; "3" = "groq"; "4" = "gemini"; "5" = "ollama" }[$opcion]
 if (-not $motor) { $motor = "claude_code" }
 & .venv\Scripts\python.exe -c "import ajustes as a; c = a.cargar(); c['motor'] = '$motor'; a.guardar(c)"
 
@@ -56,6 +59,11 @@ if ($motor -eq "claude_code") {
 elseif ($motor -eq "openai") {
     Write-Host "Crea una clave en la página que se abre y pégala en Jarvis > Ajustes." -ForegroundColor Yellow
     Start-Process "https://platform.openai.com/api-keys"
+}
+elseif ($motor -eq "groq") {
+    Write-Host "Entra con tu cuenta (Google o correo), pulsa «Create API Key» y pega la clave en Jarvis > Ajustes." -ForegroundColor Yellow
+    Write-Host "No pide tarjeta." -ForegroundColor Yellow
+    Start-Process "https://console.groq.com/keys"
 }
 elseif ($motor -eq "gemini") {
     Write-Host "Crea una clave en la página que se abre y pégala en Jarvis > Ajustes." -ForegroundColor Yellow

@@ -19,15 +19,17 @@ from pathlib import Path
 import acciones
 from ajustes import BASE, normalizar
 
-MOTORES = {
+MOTORES = {  # en el orden en que salen en los ajustes: primero la recomendada, luego las gratis
     "claude_code": {"nombre": "Claude (plan Pro)", "necesita_clave": False},
-    "openai": {"nombre": "ChatGPT (OpenAI)", "necesita_clave": True, "url": None,
-               "web_clave": "https://platform.openai.com/api-keys"},
+    "groq": {"nombre": "Groq (gratis, muy rápido)", "necesita_clave": True,
+             "url": "https://api.groq.com/openai/v1", "web_clave": "https://console.groq.com/keys"},
     "gemini": {"nombre": "Gemini (Google)", "necesita_clave": True,
                "url": "https://generativelanguage.googleapis.com/v1beta/openai/",
                "web_clave": "https://aistudio.google.com/apikey"},
     "ollama": {"nombre": "Ollama (local, gratis)", "necesita_clave": False,
                "url": "http://localhost:11434/v1"},
+    "openai": {"nombre": "ChatGPT (OpenAI)", "necesita_clave": True, "url": None,
+               "web_clave": "https://platform.openai.com/api-keys"},
 }
 
 MODELOS_CLAUDE = ["opus", "sonnet", "haiku", "fable"]
@@ -182,6 +184,9 @@ Normas para "respuesta" (se lee en voz alta):
                "iniciar sesión, dile que lo haga una vez en esa ventana y quedará guardado)" if chrome_propio
                else "el Chrome real del usuario, con sus sesiones ya iniciadas (Moodle, Gmail...)")
         texto += TEXTO_NAVEGADOR_OTRAS.format(que_chrome=que, normas_web=NORMAS_WEB)
+    if not es_claude and (con_chrome or con_pc or con_busqueda_web):
+        texto += ("\n\nHERRAMIENTAS: si no tienes a mano las que necesitas (navegador, pc, archivos, internet), "
+                  "actívalas con usar_herramientas y sigue. Para charlar o explicar algo no hacen falta.")
     if con_pc:
         texto += TEXTO_CONTROL_PC.replace("{leer_archivos}", LEER_ARCHIVOS_CLAUDE if es_claude else LEER_ARCHIVOS_OTRAS)
     for aviso in avisos:
@@ -431,7 +436,9 @@ def _cliente(motor: str, clave: str | None):
         clave = "ollama"  # Ollama no usa clave, pero el cliente necesita una
     if not clave:
         raise ErrorCerebro(f"Falta la clave de {datos['nombre']}. Ponla en los ajustes.")
-    return OpenAI(api_key=clave, base_url=datos.get("url"), timeout=120, max_retries=1)
+    # Los planes gratis tienen límite por minuto: se reintenta esperando lo que diga el servicio
+    reintentos = 4 if motor in ("groq", "gemini") else 1
+    return OpenAI(api_key=clave, base_url=datos.get("url"), timeout=120, max_retries=reintentos)
 
 
 def _texto_error(e: Exception) -> str:
@@ -453,6 +460,9 @@ def _traducir_error(motor: str, e: Exception) -> ErrorCerebro:
     if isinstance(e, openai.NotFoundError):
         return ErrorCerebro(f"{nombre} no tiene ese modelo. Elige otro en los ajustes.")
     if isinstance(e, openai.RateLimitError):
+        if motor in ("groq", "gemini"):
+            return ErrorCerebro(f"Has gastado el uso gratis de {nombre.split(' (')[0]} por ahora; se renueva cada día. "
+                                "Mientras, puedes elegir otra IA gratis en los ajustes.")
         return ErrorCerebro(f"{nombre} dice que has llegado al límite de uso o que no te queda saldo.")
     if isinstance(e, openai.APIStatusError):
         return ErrorCerebro(f"{nombre} ha dado un error ({e.status_code}).")
@@ -483,6 +493,7 @@ class CerebroCompatible(Cerebro):
         self.cancelado = False
         self.trabajando = False
         self.herramientas = None
+        self.grupos_activos: set[str] = set()  # herramientas que ya usa en este chat
         try:
             from herramientas import Herramientas
 
@@ -501,6 +512,7 @@ class CerebroCompatible(Cerebro):
 
     def reiniciar(self) -> None:
         self.historial = []
+        self.grupos_activos = set()
 
     def clasificar_tema(self, pregunta: str) -> bool:
         r = self.cliente.chat.completions.create(model=self.modelo, messages=[{"role": "user", "content": pregunta}])
@@ -526,6 +538,9 @@ class CerebroCompatible(Cerebro):
             if self.herramientas:
                 self.herramientas.esperar_listas()
                 if self.herramientas.esquemas:
+                    from herramientas import grupos_por_palabras
+
+                    self.grupos_activos |= grupos_por_palabras(texto) & self.herramientas.grupos()
                     contenido = self._con_herramientas()
             if contenido is None:
                 contenido = self._sin_herramientas()
@@ -561,21 +576,30 @@ class CerebroCompatible(Cerebro):
         import openai
 
         trabajo = [self._sistema_con_herramientas()] + self.historial[-20:]
+        fallos_llamada = 0
         for _ in range(self.MAX_PASOS):
             if self.cancelado:
                 raise ErrorCerebro("Vale, paro.")
             try:
-                r = self.cliente.chat.completions.create(model=self.modelo, messages=self._compactar(trabajo),
-                                                         tools=self.herramientas.esquemas)
+                r = self.cliente.chat.completions.create(
+                    model=self.modelo, messages=self._compactar(trabajo),
+                    tools=self.herramientas.esquemas_de(self.grupos_activos, sin_imagenes=not self.ve_imagenes))
             except openai.BadRequestError as e:
                 error = _texto_error(e)
-                if "tool" in error or "function" in error:
+                if "tool_use_failed" in error or "failed to call a function" in error:
+                    fallos_llamada += 1  # el modelo ha escrito mal la llamada: se le deja intentarlo otra vez
+                    if fallos_llamada <= 2:
+                        continue
+                    raise
+                if (any(p in error for p in ("not support", "unsupported", "no support"))
+                        and ("tool" in error or "function" in error)):
                     print(f"(El modelo {self.modelo} no admite herramientas: se usa el modo simple)")
                     self.herramientas.cerrar()
                     self.herramientas = None
                     return None
-                if self.ve_imagenes and ("image" in error or "vision" in error or "multimodal" in error):
-                    self.ve_imagenes = False  # modelo sin vista: se le explica y se repite
+                if self.ve_imagenes and any(isinstance(m.get("content"), list) for m in trabajo):
+                    self.ve_imagenes = False  # seguramente no ve imágenes: se le explica con texto y se repite
+                    print(f"(El modelo {self.modelo} no acepta imágenes: se sigue solo con texto)")
                     continue
                 raise
             if self.cancelado:
@@ -593,7 +617,13 @@ class CerebroCompatible(Cerebro):
                 except json.JSONDecodeError:
                     argumentos = {}
                 print(f"  · {llamada.function.name} {json.dumps(argumentos, ensure_ascii=False)[:150]}")
-                resultado, fotos = self.herramientas.llamar(llamada.function.name, argumentos)
+                if llamada.function.name == "usar_herramientas":
+                    pedidos = set(argumentos.get("grupos") or []) & self.herramientas.grupos()
+                    self.grupos_activos |= pedidos
+                    resultado, fotos = f"Activadas: {', '.join(sorted(pedidos)) or 'ninguna'}. Ya puedes usarlas.", []
+                else:
+                    self.grupos_activos.add(self.herramientas.grupo.get(llamada.function.name, "pc"))
+                    resultado, fotos = self.herramientas.llamar(llamada.function.name, argumentos)
                 if fotos:
                     resultado = (resultado + "\n" if resultado else "") + "(Captura en el mensaje siguiente.)"
                 trabajo.append({"role": "tool", "tool_call_id": llamada.id, "content": resultado or "Hecho."})
@@ -633,7 +663,8 @@ def listar_modelos(motor: str, clave: str | None) -> list[str]:
     except Exception as e:
         raise _traducir_error(motor, e)
     descartar = ("embed", "audio", "realtime", "tts", "transcribe", "whisper", "image", "dall-e",
-                 "moderation", "search", "imagen", "veo", "live", "babbage", "davinci", "sora", "codex")
+                 "moderation", "search", "imagen", "veo", "live", "babbage", "davinci", "sora", "codex",
+                 "guard", "orpheus", "playai", "compound", "safeguard")
     utiles = [i for i in ids if not any(d in i.lower() for d in descartar)]
     if motor == "openai":
         utiles = [i for i in utiles if i.startswith(("gpt", "o", "chatgpt"))]
@@ -648,7 +679,9 @@ def modelo_recomendado(motor: str, modelos: list[str]) -> str:
         return ""
     if motor == "claude_code":
         return "sonnet"
-    preferidos = {"openai": ["mini"], "gemini": ["flash"], "ollama": []}[motor]
+    preferidos = {"openai": ["mini"], "gemini": ["flash"], "ollama": [],
+                  # en Groq, los que mejor usan herramientas (navegador, PC)
+                  "groq": ["gpt-oss-120b", "kimi-k2", "llama-4-maverick", "llama-3.3-70b", "qwen3"]}[motor]
     estables = [m for m in modelos if not any(x in m for x in ("preview", "exp", "lite"))] or modelos
     for palabra in preferidos:
         for m in estables:  # ya vienen ordenados de más nuevo a más viejo

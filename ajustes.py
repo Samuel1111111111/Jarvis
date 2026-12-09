@@ -11,7 +11,7 @@ ARCHIVO_CLAVES = BASE / "claves.json"
 
 POR_DEFECTO = {
     "motor": "claude_code",
-    "modelos": {"claude_code": "opus", "openai": "", "gemini": "", "ollama": ""},
+    "modelos": {"claude_code": "opus", "groq": "", "gemini": "", "ollama": "", "openai": ""},
     "esfuerzo": "high",
     "nuevo_chat_al_cambiar_tema": True,
     "usar_chrome": True,
@@ -27,7 +27,7 @@ POR_DEFECTO = {
 }
 
 # Variables de entorno que también valen como clave
-VARIABLES_CLAVE = {"openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY"}
+VARIABLES_CLAVE = {"openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY"}
 
 
 def normalizar(texto: str) -> str:
