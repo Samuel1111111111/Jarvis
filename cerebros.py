@@ -262,7 +262,10 @@ class CerebroClaudeCode(Cerebro):
         if not self.ejecutable and instalado.exists():
             self.ejecutable = str(instalado)
         if not self.ejecutable:
-            raise ErrorCerebro("No encuentro Claude Code. Ejecuta instalar.bat o elige otro motor en los ajustes.")
+            raise ErrorCerebro("No tienes Claude Code instalado. Abre instalar.bat y elige Claude, "
+                               "o elige otra IA en los ajustes.")
+        if not _sesion_iniciada(self.ejecutable):
+            raise ErrorCerebro(SIN_SESION)
         self.chrome = config.get("usar_chrome", True)
         self.modelo = config["modelos"].get("claude_code") or "opus"
         self.esfuerzo = config.get("esfuerzo", "high")
@@ -307,8 +310,8 @@ class CerebroClaudeCode(Cerebro):
             print(f"(Salida de claude: {(salida + errores).strip()[:500]})")
             raise ErrorCerebro("Claude Code ha dado un error. Mira el registro para más detalles.")
         if datos.get("is_error") or not datos.get("structured_output"):
-            print(f"(Error de claude: {datos.get('result') or datos.get('subtype')})")
-            raise ErrorCerebro("Claude no ha podido responder. Puede que hayas llegado al límite de uso de tu plan.")
+            print(f"(Error de claude: {datos.get('api_error_status')} {datos.get('result') or datos.get('subtype')})")
+            raise ErrorCerebro(_explicar_error_claude(datos))
         return datos
 
     def clasificar_tema(self, pregunta: str) -> bool:
@@ -351,6 +354,27 @@ class CerebroClaudeCode(Cerebro):
         return datos["structured_output"]
 
 
+SIN_SESION = ("No has iniciado sesión en Claude. Vuelve a abrir instalar.bat y elige Claude para iniciarla, "
+              "o elige otra IA en los ajustes.")
+
+
+def _explicar_error_claude(datos: dict) -> str:
+    """Convierte el error de Claude Code en algo que se entienda (y diga qué hacer)."""
+    codigo = datos.get("api_error_status")
+    texto = str(datos.get("result") or "").lower()
+    if codigo == 401 or "not logged in" in texto or "/login" in texto or "invalid api key" in texto:
+        return SIN_SESION
+    if codigo == 403 or any(p in texto for p in ("subscription", "pro or max", "upgrade", "not available")):
+        return ("Tu cuenta de Claude no incluye Claude Code: hace falta el plan Pro o Max. "
+                "Elige otra IA en los ajustes (Gemini tiene uso gratis).")
+    if codigo == 429 or "limit" in texto:
+        return ("Has llegado al límite de uso de tu plan de Claude por ahora. Se renueva en unas horas; "
+                "mientras, puedes cambiar a Sonnet o a otra IA en los ajustes.")
+    if codigo and codigo >= 500 or "overloaded" in texto:
+        return "Claude está saturado ahora mismo. Prueba otra vez en un momento."
+    return "Claude no ha podido responder. Mira jarvis.log para más detalles."
+
+
 def _matar_con_hijos(pid: int) -> None:
     """Cierra Claude Code y lo que haya abierto él (herramientas del PC, etc.)."""
     import psutil
@@ -362,6 +386,16 @@ def _matar_con_hijos(pid: int) -> None:
         padre.kill()
     except psutil.NoSuchProcess:
         pass
+
+
+def _sesion_iniciada(ejecutable: str) -> bool:
+    """Pregunta a Claude Code si hay sesión. Si no se puede saber, se da por buena (ya avisará al usarlo)."""
+    try:
+        r = subprocess.run([ejecutable, "auth", "status", "--json"], capture_output=True, text=True,
+                           timeout=20, creationflags=acciones.SIN_VENTANA)
+        return bool(json.loads(r.stdout).get("loggedIn", True))
+    except Exception:
+        return True
 
 
 def config_escritorio() -> dict:
