@@ -20,9 +20,11 @@ from pathlib import Path
 import acciones
 from ajustes import BASE, normalizar
 
-MOTORES = {  # en el orden en que salen en los ajustes: primero la recomendada, luego las gratis
+MOTORES = {  # en el orden en que salen en los ajustes: primero las de pago, luego las gratis
     "claude_code": {"nombre": "Claude (plan Pro)", "necesita_clave": False},
     "codex": {"nombre": "ChatGPT (plan Plus o Pro)", "necesita_clave": False},
+    "openai": {"nombre": "ChatGPT (clave de API)", "necesita_clave": True, "url": None,
+               "web_clave": "https://platform.openai.com/api-keys"},
     "groq": {"nombre": "Groq (gratis, muy rápido)", "necesita_clave": True,
              "url": "https://api.groq.com/openai/v1", "web_clave": "https://console.groq.com/keys"},
     "gemini": {"nombre": "Gemini (Google)", "necesita_clave": True,
@@ -30,8 +32,6 @@ MOTORES = {  # en el orden en que salen en los ajustes: primero la recomendada, 
                "web_clave": "https://aistudio.google.com/apikey"},
     "ollama": {"nombre": "Ollama (local, gratis)", "necesita_clave": False,
                "url": "http://localhost:11434/v1"},
-    "openai": {"nombre": "ChatGPT (clave de API)", "necesita_clave": True, "url": None,
-               "web_clave": "https://platform.openai.com/api-keys"},
 }
 
 CON_PLAN = ("claude_code", "codex")  # usan tu suscripción (sin clave de API) y tienen nivel de esfuerzo

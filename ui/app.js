@@ -226,7 +226,7 @@ function rellenarModelos(motor, lista, elegido) {
     sel.value = elegido || "opus";
     return;
   }
-  sel.appendChild(opcion("", "Automático (uno rápido)"));
+  sel.appendChild(opcion("", motor === "codex" ? "Automático (el de tu plan)" : "Automático (uno rápido)"));
   const todos = new Set(lista);
   if (elegido) todos.add(elegido);
   for (const m of todos) sel.appendChild(opcion(m, m));
