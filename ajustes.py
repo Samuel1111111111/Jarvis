@@ -43,6 +43,7 @@ POR_DEFECTO = {
     "control_pc": True,
     "palabras_clave": ["jarvis", "yarvis", "jarbis", "harvis", "chavis"],
     "idioma": "es-ES",  # o "es-ca": castellano y catalán a la vez (te contesta en el que le hables), "ca-ES", "en-US"
+    "efectos_3d": True,  # la bola en 3D y la ventana que se mueve mientras habla
     "tema": "azul",  # colores de la ventana: "azul" o "rojo" (rojo y dorado)
     "segundos_conversacion": 8,
     "minutos_memoria": 10,

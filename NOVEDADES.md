@@ -3,6 +3,18 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.6.0
+
+- **El núcleo, en 3D como en la peli**: ahora es una esfera de luz hecha de puntos, con anillos que giran a su
+  alrededor en distintas direcciones. Al abrir Jarvis, los puntos vuelan y se juntan para formarla.
+- **Se mueve al ritmo de su voz**: Jarvis mide lo fuerte que suena cada trozo de lo que dice, y la bola se
+  infla, late y se balancea a la vez que él. Al pensar, una franja de luz la recorre; al escucharte, ondea.
+- **La ventana también es 3D**: los paneles se inclinan como pantallas holográficas, todo sigue un poco al ratón
+  y se mece mientras habla. Las respuestas aparecen «descifrándose» y una línea de luz barre la pantalla.
+- **Tócala o gírala**: un toque en la bola y te escucha (o se calla, si estaba hablando); arrástrala para
+  darle vueltas.
+- Si el ordenador va justo, *Ajustes → Colores de la ventana → Efectos 3D* deja la ventana quieta.
+
 ## 1.5.0
 
 - **Córtale mientras habla**: «Jarvis, para», «calla», «basta» o «prou» y se calla al momento; «Jarvis, mejor

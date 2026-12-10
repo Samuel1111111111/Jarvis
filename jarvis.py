@@ -110,6 +110,7 @@ class App:
         acciones.confirmar = self.confirmar
         cerebros.al_usar_herramienta = self.al_usar_herramienta
         voz.avisar = lambda texto: self.mensaje("sistema", texto)
+        voz.al_sonar = lambda niveles, paso: self.emitir({"tipo": "voz", "niveles": niveles, "paso": paso})
         self.cerebro: cerebros.Cerebro | None = None
         self.error_cerebro: str | None = None
         self.crear_cerebro()
@@ -813,7 +814,8 @@ class Api:
     def estado_inicial(self):
         a = self._app
         return {"estado": a.estado, "pausado": a.pausado, "mensajes": a.mensajes, "motor": a.resumen_motor(),
-                "tema": a.config.get("tema", "azul"), "detector_local": a.config.get("detector_local", False),
+                "tema": a.config.get("tema", "azul"), "efectos_3d": a.config.get("efectos_3d", True),
+                "detector_local": a.config.get("detector_local", False),
                 "sistema": plataforma.SISTEMA,
                 "actualizacion": a.actualizacion and {"version": a.actualizacion["version"], "estado": "disponible"}}
 
@@ -885,6 +887,7 @@ class Api:
             "ahorro": extras.ahorro_de_hoy(c),
             "ultimo_gasto": cerebros.gasto_dicho(cerebros.ULTIMO_GASTO) if cerebros.ULTIMO_GASTO else "",
             "rutinas": c.get("rutinas", {}), "memoria": c.get("memoria", []), "tema": c.get("tema", "azul"),
+            "efectos_3d": c.get("efectos_3d", True),
             "voz_motor": c.get("voz_motor", "elevenlabs"), "voz_microsoft": c.get("voz_microsoft", voz.VOZ_POR_DEFECTO),
             "voz_grave": c.get("voz_grave", False), "voz_elevenlabs": c.get("voz_elevenlabs") or voz.VOZ_JARVIS,
             "voz_elevenlabs_nombre": c.get("voz_elevenlabs_nombre") or "Jarvis", "voces_microsoft": voz.VOCES_MICROSOFT,
@@ -999,6 +1002,7 @@ class Api:
         a.config["detector_local"] = bool(datos.get("detector_local", False))
         a.config["actualizar_solo"] = bool(datos.get("actualizar_solo", True))
         a.config["interrumpir_hablando"] = bool(datos.get("interrumpir_hablando", True))
+        a.config["efectos_3d"] = bool(datos.get("efectos_3d", True))
         if datos.get("sensibilidad_jarvis") in despertar.NIVELES:
             a.config["sensibilidad_jarvis"] = datos["sensibilidad_jarvis"]
             if a.oido is not None:

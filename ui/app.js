@@ -37,60 +37,82 @@ let estado = "iniciando";
 let ultimaRespuesta = "";
 
 /* ------------------------------------------------------------- el núcleo */
-function construirNucleo() {
-  const svg = "http://www.w3.org/2000/svg";
-  const marcas = $("marcas");
-  for (let i = 0; i < 120; i++) {
-    const larga = i % 10 === 0;
-    const a = (i / 120) * Math.PI * 2;
-    const r1 = larga ? 176 : 183, r2 = 191;
-    const l = document.createElementNS(svg, "line");
-    l.setAttribute("x1", 200 + r1 * Math.cos(a)); l.setAttribute("y1", 200 + r1 * Math.sin(a));
-    l.setAttribute("x2", 200 + r2 * Math.cos(a)); l.setAttribute("y2", 200 + r2 * Math.sin(a));
-    if (larga) l.classList.add("larga");
-    marcas.appendChild(l);
-  }
-  const ondas = $("ondas");
-  const lineas = [];
-  for (let i = 0; i < 64; i++) {
-    const l = document.createElementNS(svg, "line");
-    ondas.appendChild(l);
-    lineas.push({ l, a: (i / 64) * Math.PI * 2, v: 0 });
-  }
-  return lineas;
+let nucleo = null;
+let efectos3d = true;
+
+// Tocar la bola: si está hablando o trabajando, se calla; si no, te escucha
+async function tocarBola() {
+  if (!api) return;
+  if (estado === "hablando" || estado === "pensando") { api.parar(); return; }
+  if (estado === "escuchando" || estado === "dictando") return;
+  if (!(await api.escuchar())) anadirMensaje({ quien: "sistema", texto: "No hay micrófono. Escríbeme la orden.", hora: "" });
 }
 
-function animarOndas(lineas) {
-  const reducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let t = 0;
-  function paso() {
-    t += 0.016;
-    for (const [i, o] of lineas.entries()) {
-      let objetivo;
-      switch (estado) {
-        case "escuchando": objetivo = 5 + Math.abs(Math.sin(t * 6 + i * 0.9)) * 10 + Math.random() * 6; break;
-        case "hablando":   objetivo = 3 + Math.abs(Math.sin(t * 9 + i * 0.5)) * 14 * Math.random(); break;
-        case "pensando":   objetivo = 2 + Math.max(0, Math.sin(t * 5 - i * 0.35)) * 12; break;
-        case "pausado":    objetivo = 1; break;
-        default:           objetivo = 2 + Math.abs(Math.sin(t * 1.2 + i * 0.4)) * 3;
-      }
-      o.v += (objetivo - o.v) * 0.18;
-      const r1 = 86, r2 = 86 + o.v;
-      o.l.setAttribute("x1", 200 + r1 * Math.cos(o.a)); o.l.setAttribute("y1", 200 + r1 * Math.sin(o.a));
-      o.l.setAttribute("x2", 200 + r2 * Math.cos(o.a)); o.l.setAttribute("y2", 200 + r2 * Math.sin(o.a));
-    }
-    if (!reducido) requestAnimationFrame(paso);
+// La ventana entera en 3D: sigue un poco al ratón y se balancea mientras Jarvis habla
+const raton = { x: 0, y: 0 }, inclinacion = { x: 0, y: 0, z: 0 };
+let ultimaInclinacion = "";
+addEventListener("pointermove", (e) => {
+  raton.x = e.clientX / innerWidth - .5;
+  raton.y = e.clientY / innerHeight - .5;
+});
+document.documentElement.addEventListener("pointerleave", () => { raton.x = 0; raton.y = 0; });
+
+function moverApp({ t, nivel, estado: e }) {
+  const tablero = document.querySelector(".tablero");
+  if (!efectos3d || document.body.classList.contains("con-ajustes")) {
+    if (ultimaInclinacion) { tablero.style.transform = ""; ultimaInclinacion = ""; }
+    return;
   }
-  paso();
+  const habla = e === "hablando" ? .45 + nivel : 0;
+  const objetivo = {
+    y: raton.x * 2.4 + Math.sin(t * .8) * 1.4 * habla,
+    x: -raton.y * 1.6 + Math.sin(t * 1.25) * .6 * habla,
+    z: Math.sin(t * 1.7) * 14 * habla * nivel,
+  };
+  for (const k of ["x", "y", "z"]) inclinacion[k] += (objetivo[k] - inclinacion[k]) * .06;
+  const valor = `rotateX(${inclinacion.x.toFixed(2)}deg) rotateY(${inclinacion.y.toFixed(2)}deg) translateZ(${inclinacion.z.toFixed(1)}px)`;
+  if (valor !== ultimaInclinacion) { tablero.style.transform = valor; ultimaInclinacion = valor; }
+}
+
+function ponerEfectos3d(activos) {
+  efectos3d = activos !== false;
+  document.body.classList.toggle("sin-3d", !efectos3d);
+  if (nucleo) nucleo.movimiento = efectos3d;
+}
+
+// Las respuestas aparecen «descifrándose», como en las pantallas de la peli
+const SIGNOS = "<>/\\|=+*#%_01ABCDEFXZ";
+let descifrado = null;
+function descifrar(el, texto) {
+  clearInterval(descifrado);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || texto.length > 400) { el.textContent = texto; return; }
+  const inicio = performance.now(), duracion = Math.min(900, 250 + texto.length * 6);
+  descifrado = setInterval(() => {
+    const k = Math.min(1, (performance.now() - inicio) / duracion);
+    const listos = Math.floor(texto.length * k);
+    let ruido = "";
+    for (let i = listos; i < Math.min(texto.length, listos + 14); i++)
+      ruido += texto[i] === " " ? " " : SIGNOS[Math.floor(Math.random() * SIGNOS.length)];
+    el.textContent = texto.slice(0, listos) + ruido;
+    if (k >= 1) { clearInterval(descifrado); el.textContent = texto; }
+  }, 30);
+}
+
+function ponerFrase(texto) {
+  clearInterval(descifrado);
+  $("frase").textContent = texto;
 }
 
 /* ---------------------------------------------------------- estado y chat */
 function ponerEstado(nuevo) {
+  const antes = estado;
   estado = ESTADOS[nuevo] ? nuevo : "esperando";
   document.body.dataset.estado = estado;
   const info = ESTADOS[estado];
   $("estado-texto").textContent = info.pill;
-  $("frase").textContent = info.frase ?? ultimaRespuesta;
+  if (estado === "hablando" && antes !== "hablando") descifrar($("frase"), ultimaRespuesta);
+  else ponerFrase(info.frase ?? ultimaRespuesta);
+  nucleo?.ponerEstado(estado);
   $("btn-pausa").title = estado === "pausado" ? "Reanudar" : "Pausar (no escuchar)";
   $("btn-micro").classList.toggle("activo", estado === "escuchando");
   $("btn-parar").hidden = estado !== "pensando";
@@ -111,7 +133,7 @@ function anadirMensaje(m) {
   chat.scrollTop = chat.scrollHeight;
   if (m.quien === "jarvis") {
     ultimaRespuesta = m.texto;
-    if (estado === "hablando" || estado === "error") $("frase").textContent = m.texto;
+    if (estado === "hablando" || estado === "error") descifrar($("frase"), m.texto);
   }
 }
 
@@ -199,7 +221,8 @@ window.jarvis = {
     else if (e.tipo === "confirmar") { $("confirmar-pregunta").textContent = e.pregunta; $("confirmar").hidden = false; }
     else if (e.tipo === "confirmado") $("confirmar").hidden = true;
     else if (e.tipo === "nuevo_chat") separadorChat(e.motivo);
-    else if (e.tipo === "trabajando" && estado === "pensando") $("frase").textContent = e.texto;
+    else if (e.tipo === "trabajando" && estado === "pensando") ponerFrase(e.texto);
+    else if (e.tipo === "voz") nucleo?.voz(e.niveles, e.paso);
     else if (e.tipo === "aviso_tecla") $("ayuda-tecla").textContent = e.texto;
     else if (e.tipo === "actualizacion") mostrarActualizacion(e);
   },
@@ -219,6 +242,7 @@ async function equipo() {
     const d = await api.sistema();
     historialCpu.push(d.cpu); historialCpu.shift();
     $("cpu").textContent = `${Math.round(d.cpu)}%`;
+    if (nucleo) nucleo.datos = { cpu: d.cpu, ram: d.ram };
     $("cpu-linea").setAttribute("points",
       historialCpu.map((v, i) => `${(i / (historialCpu.length - 1)) * 120},${31 - (v / 100) * 30}`).join(" "));
     $("ram").textContent = `${Math.round(d.ram)}%`;
@@ -523,6 +547,7 @@ async function abrirAjustes() {
   $("idioma").value = datosAjustes.idioma;
   alCambiarIdioma();
   $("tema").value = datosAjustes.tema || "azul";
+  $("efectos-3d").checked = datosAjustes.efectos_3d !== false;
   $("voz-microsoft").replaceChildren();
   for (const [id, texto] of Object.entries(datosAjustes.voces_microsoft || {})) $("voz-microsoft").appendChild(opcion(id, texto));
   $("voz-motor").value = datosAjustes.voz_motor || "elevenlabs";
@@ -540,12 +565,14 @@ async function abrirAjustes() {
   pintarMemoria();
   $("aviso-ajustes").textContent = "";
   $("velo").hidden = false;
+  document.body.classList.add("con-ajustes");
   $("ajustes").classList.add("abierto");
   $("ajustes").setAttribute("aria-hidden", "false");
 }
 
 function cerrarAjustes() {
   $("velo").hidden = true;
+  document.body.classList.remove("con-ajustes");
   $("ajustes").classList.remove("abierto");
   $("ajustes").setAttribute("aria-hidden", "true");
 }
@@ -591,13 +618,15 @@ async function guardarAjustes() {
     oido_motor: $("oido-motor").value, modelo_whisper: $("modelo-whisper").value,
     ciudad: $("ciudad").value.trim(), resumen_al_encender: $("resumen-manana").checked,
     memoria_automatica: $("memoria-auto").checked, wikipedia: $("wikipedia").checked,
-    ia_local: $("ia-local").checked, modelo_local: $("modelo-local").value.trim(), rutinas, memoria, tema: $("tema").value, ...datosVoz(),
+    ia_local: $("ia-local").checked, modelo_local: $("modelo-local").value.trim(), rutinas, memoria, tema: $("tema").value,
+    efectos_3d: $("efectos-3d").checked, ...datosVoz(),
     clave_playwright: $("clave-playwright").value, clave_brave: $("clave-brave").value,
     clave_reserva_groq: $("clave-reserva-groq").value, clave_reserva_gemini: $("clave-reserva-gemini").value,
   });
   boton.disabled = false; boton.textContent = "Guardar";
   if (!r.ok) { $("aviso-ajustes").textContent = r.error; return; }
   document.body.dataset.tema = $("tema").value;
+  ponerEfectos3d($("efectos-3d").checked);
   ponerPalabra($("detector-local").checked);
   ponerEstado(estado);
   if (r.aviso) { $("aviso-ajustes").textContent = `Guardado, pero: ${r.aviso}`; return; }
@@ -609,6 +638,7 @@ async function iniciar() {
   api = window.pywebview.api;
   const inicial = await api.estado_inicial();
   document.body.dataset.tema = inicial.tema || "azul";
+  ponerEfectos3d(inicial.efectos_3d);
   document.body.dataset.sistema = inicial.sistema || "windows";
   ponerPalabra(inicial.detector_local);
   mostrarActualizacion(inicial.actualizacion);
@@ -626,9 +656,7 @@ function conectarBotones() {
   $("motor").onclick = abrirAjustes;
   $("btn-minimizar").onclick = () => api.minimizar();
   $("btn-cerrar").onclick = () => api.ocultar();
-  $("btn-micro").onclick = async () => {
-    if (!(await api.escuchar())) anadirMensaje({ quien: "sistema", texto: "No hay micrófono. Escríbeme la orden.", hora: "" });
-  };
+  $("btn-micro").onclick = tocarBola;
   $("entrada").onsubmit = (e) => {
     e.preventDefault();
     const texto = $("texto").value.trim();
@@ -667,7 +695,7 @@ function conectarBotones() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") cerrarAjustes(); });
 }
 
-animarOndas(construirNucleo());
+nucleo = new Nucleo3D($("nucleo"), { alPulsar: tocarBola, alPintar: moverApp });
 reloj(); setInterval(reloj, 1000);
 conectarBotones();
 if (window.pywebview?.api) iniciar(); else window.addEventListener("pywebviewready", iniciar);

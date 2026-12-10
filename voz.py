@@ -528,12 +528,43 @@ def _decir_local(texto: str, config: dict, claves: dict, espera: float) -> None:
 
 _bloqueo_audio = threading.Lock()
 
+# La ventana lo pone para que la bola se mueva al ritmo de la voz: al_sonar(niveles, paso)
+al_sonar = None
+PASO_ENVOLVENTE = 0.05  # un nivel cada 50 ms
+
+
+def envolvente(ruta: Path, paso: float = PASO_ENVOLVENTE) -> list[float] | None:
+    """Lo fuerte que suena la voz cada `paso` segundos (de 0 a 1), o None si no se puede leer el audio."""
+    try:
+        import miniaudio
+        d = miniaudio.decode_file(str(ruta), output_format=miniaudio.SampleFormat.SIGNED16, nchannels=1,
+                                  sample_rate=8000)
+    except Exception:
+        return None
+    muestras, trozo = d.samples, max(1, int(8000 * paso))
+    picos = [max(max(muestras[i:i + trozo]), -min(muestras[i:i + trozo]))
+             for i in range(0, len(muestras), trozo)]
+    if not picos:
+        return None
+    techo = sorted(picos)[int(len(picos) * 0.95)] or 1  # sin que un golpe suelto lo aplaste todo
+    return [round(min(1.0, p / techo), 2) for p in picos]
+
+
+def _avisar_sonido(ruta: Path) -> None:
+    if al_sonar is None:
+        return
+    try:
+        al_sonar(envolvente(ruta), PASO_ENVOLVENTE)
+    except Exception:
+        pass  # la animación nunca puede romper la voz
+
 
 def _reproducir(ruta: Path) -> None:
     """Reproduce el mp3 o wav y espera a que acabe (Windows: sin librerías, con el reproductor del sistema)."""
     if os.name != "nt":
         with _bloqueo_audio:  # una frase detrás de otra, nunca dos a la vez
             try:
+                _avisar_sonido(ruta)
                 plataforma.reproducir(ruta, parar=_callar.is_set)
             except Exception as e:
                 raise ErrorVoz(f"No he podido reproducir el audio: {e}")
@@ -554,6 +585,7 @@ def _reproducir(ruta: Path) -> None:
         tipo = "waveaudio" if ruta.suffix == ".wav" else "mpegvideo"
         orden(f'open "{ruta}" type {tipo} alias {alias}')
         try:
+            _avisar_sonido(ruta)
             orden(f"play {alias}")
             modo = ctypes.create_unicode_buffer(32)
             while not _callar.is_set():  # suena hasta que acaba o le interrumpen

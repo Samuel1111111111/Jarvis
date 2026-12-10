@@ -364,7 +364,14 @@ entiende un idioma a la vez). Luego háblale en el que quieras, incluso cambiand
 
 **Centro**
 
-6. **El núcleo**: cambia de color según lo que hace:
+6. **El núcleo**: una bola de luz en 3D con anillos que giran a su alrededor, como en la peli. Mientras
+   Jarvis habla, **se mueve al ritmo de su voz** (se infla, late y se balancea con cada sílaba) y la ventana
+   entera se mece con ella. Al pensar, una franja de luz la recorre; al escucharte, ondea y lanza una onda.
+   - **Tócala** para hablarle (como el micrófono). Si está hablando o trabajando, tocarla **le hace callar**.
+   - **Arrástrala** para girarla con el ratón: sigue dando vueltas un momento al soltarla.
+   - A su alrededor se ven el procesador, la memoria, la hora y el volumen de su voz.
+
+   Cambia de color según lo que hace:
 
    | Color | Significa |
    |---|---|
@@ -502,6 +509,10 @@ Botón de la rueda (arriba a la derecha):
 - **Colores de la ventana**: azul (el de siempre) o rojo y dorado.
 
   ![Colores: azul y rojo y dorado](docs/colores.png)
+- **Efectos 3D** (encendido): los paneles de los lados se inclinan como pantallas holográficas, la ventana
+  sigue un poco al ratón y se balancea mientras Jarvis habla, y las respuestas aparecen «descifrándose». Si el
+  ordenador va justo o te mareas, apágalo: la bola sigue en 3D, pero la ventana se queda quieta. (Si tu sistema
+  tiene activado *reducir movimiento*, Jarvis lo respeta.)
 - **Idioma**: español, catalán, los dos a la vez (te contesta en el que le hables) o inglés.
 - **Atajos**: tus webs con nombre. Por ejemplo, «moodle xarxes locals» con la dirección del curso.
   Jarvis las entiende aunque lo digas distinto («el Moodle de redes locales»).

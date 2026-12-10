@@ -70,29 +70,8 @@
   </aside>
 
   <section class="centro">
-    <div class="nucleo" aria-hidden="true">
-      <svg viewBox="0 0 400 400">
-        <defs>
-          <radialGradient id="g-orbe" cx="50%" cy="45%" r="55%">
-            <stop offset="0%" stop-color="#ffffff" stop-opacity=".95"/>
-            <stop offset="35%" stop-color="var(--acento)" stop-opacity=".85"/>
-            <stop offset="100%" stop-color="var(--acento)" stop-opacity="0"/>
-          </radialGradient>
-          <filter id="f-brillo" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="3.5" result="b"/>
-            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-          </filter>
-        </defs>
-        <g class="anillo a1" id="marcas"></g>
-        <circle class="anillo a2" cx="200" cy="200" r="168"/>
-        <circle class="anillo a3" cx="200" cy="200" r="150"/>
-        <circle class="anillo a4" cx="200" cy="200" r="132"/>
-        <circle class="anillo a5" cx="200" cy="200" r="104"/>
-        <g class="ondas" id="ondas" filter="url(#f-brillo)"></g>
-        <circle class="orbe-halo" cx="200" cy="200" r="78"/>
-        <circle class="orbe" cx="200" cy="200" r="62" fill="url(#g-orbe)"/>
-        <circle class="orbe-aro" cx="200" cy="200" r="62" filter="url(#f-brillo)"/>
-      </svg>
+    <div class="nucleo">
+      <canvas id="nucleo" title="Tócala para hablarle · Arrástrala para girarla" aria-label="Jarvis: tócala para hablarle"></canvas>
     </div>
     <p class="frase" id="frase">Arrancando…</p>
     <p class="oido" id="oido"></p>
@@ -387,6 +366,12 @@
         <option value="azul">Azul (el de siempre)</option>
         <option value="rojo">Rojo y dorado</option>
       </select>
+      <label class="interruptor">
+        <input type="checkbox" id="efectos-3d">
+        <span></span>
+        Efectos 3D: la ventana se inclina como un holograma y se mueve mientras Jarvis habla
+      </label>
+      <p class="ayuda">Si el ordenador va justo o te mareas, quítalo: la bola sigue girando, pero la ventana se queda quieta.</p>
     </fieldset>
 
     <fieldset>
@@ -433,6 +418,7 @@
   </footer>
 </aside>
 
+<script src="nucleo3d.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

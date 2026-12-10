@@ -134,6 +134,8 @@ function PasoLibrerias {
     & $py -m pip install --upgrade pip --quiet
     & $py -m pip install -r requirements.txt --quiet
     if ($LASTEXITCODE -ne 0) { throw "Error instalando librerías." }
+    # Para que la bola se mueva al ritmo de la voz; si no se instala, se mueve igual (sin el ritmo exacto)
+    & $py -m pip install "miniaudio>=1.59" --quiet
 }
 
 function PasoAjustes {
