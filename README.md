@@ -208,8 +208,10 @@ Botón de la rueda (arriba a la derecha):
   - **La voz de Jarvis** (por defecto): una voz propia y original, hecha para este proyecto con ElevenLabs:
     un mayordomo británico que habla español con un ligero acento inglés, grave y tranquilo. Para oírla
     necesitas una clave gratis de ElevenLabs: crea una cuenta en [elevenlabs.io](https://elevenlabs.io),
-    copia tu clave (perfil → *API Keys*), pégala y pulsa **Probar voz**. Si tu cuenta no tiene la voz de
-    Jarvis, usa la que más se le parece de las tuyas; con **Buscar voces** puedes elegir otra. El plan gratis
+    copia tu clave (perfil → *API Keys*), pégala y pulsa **Probar voz**. La primera vez, Jarvis **crea la voz en
+    tu cuenta** con su «receta» (misma descripción y misma semilla, así sale la misma voz): gasta un poco de tu
+    cupo y ocupa uno de tus huecos de voz. Si no puede crearla (por ejemplo, sin huecos libres), usa la que
+    más se le parece de las tuyas; con **Buscar voces** puedes elegir otra. El plan gratis
     trae unos 10.000 caracteres al mes; cuando se acaban, Jarvis te avisa y sigue con la voz de Microsoft.
     **Sin clave** habla directamente con la voz de Microsoft, sin avisos ni errores.
 

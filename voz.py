@@ -28,8 +28,22 @@ VOCES_MICROSOFT = {
 }
 VOZ_POR_DEFECTO = "es-ES-AlvaroNeural"
 # La voz de Jarvis en ElevenLabs: original, diseñada para el proyecto (mayordomo británico que habla español).
-# En una cuenta que no la tenga, se usa la que más se le parece de esa cuenta.
 VOZ_JARVIS = "C51tWZh76Y1ePMWRNhHm"
+# Su «receta»: con la misma descripción, frase y semilla, ElevenLabs genera la misma voz en cualquier cuenta.
+# Así, si tu cuenta no la tiene, Jarvis la crea en ella (una vez) con tu clave.
+RECETA_JARVIS = {
+    "voice_description": "A calm, refined middle-aged British man speaking Spanish with a light English accent. "
+                         "Deep, smooth and warm voice, crisp diction, polite and unflappable butler tone, "
+                         "with a hint of dry wit. Studio quality.",
+    "text": "Buenos días, señor. Todos los sistemas funcionan con normalidad y su agenda de hoy ya está preparada. "
+            "¿Desea que abra el correo o prefiere que le ponga algo de música?",
+    "model_id": "eleven_ttv_v3",
+    "seed": 20261210,
+    "guidance_scale": 5,
+    "loudness": 0.5,
+    "should_enhance": False,
+}
+MUESTRA_JARVIS = 0  # de las 3 muestras que salen con esa receta, la elegida
 MODELO_ELEVENLABS = "eleven_flash_v2_5"  # el más rápido y el que menos cupo gasta
 FRASE_PRUEBA = "Buenos días. Todos los sistemas funcionan con normalidad. ¿En qué puedo ayudarle?"
 
@@ -173,19 +187,53 @@ def _elevenlabs(texto: str, voz: str, clave: str, idioma: str, ruta: Path) -> No
     ruta.write_bytes(audio)
 
 
+def crear_voz_jarvis(clave: str) -> str:
+    """Crea la voz de Jarvis en tu cuenta de ElevenLabs con su receta y devuelve su id."""
+    print("(Creando la voz de Jarvis en tu cuenta de ElevenLabs…)")
+    diseno = json.loads(_peticion_elevenlabs("https://api.elevenlabs.io/v1/text-to-voice/design", clave, RECETA_JARVIS))
+    muestras = diseno.get("previews") or []
+    if len(muestras) <= MUESTRA_JARVIS:
+        raise ErrorVoz("ElevenLabs no ha devuelto las muestras de la voz de Jarvis.")
+    elegida = muestras[MUESTRA_JARVIS]["generated_voice_id"]
+    descartadas = [m["generated_voice_id"] for m in muestras if m["generated_voice_id"] != elegida]
+    voz = json.loads(_peticion_elevenlabs("https://api.elevenlabs.io/v1/text-to-voice", clave, {
+        "voice_name": "Jarvis",
+        "voice_description": "Voz de Jarvis: mayordomo británico que habla español con ligero acento inglés.",
+        "generated_voice_id": elegida,
+        "labels": {"accent": "british", "gender": "male", "age": "middle_aged"},
+        "played_not_selected_voice_ids": descartadas,
+    }))
+    return voz["voice_id"]
+
+
+def _sustituta(voz: str, clave: str) -> str:
+    """La voz a usar cuando tu cuenta no tiene esa: tu «Jarvis» si ya la tienes; si no, se crea; si no se
+    puede (sin huecos de voz, sin cupo…), la más parecida de tu cuenta."""
+    voces, recomendada = voces_elevenlabs(clave)
+    if voz == VOZ_JARVIS:
+        propia = next((v["id"] for v in voces if v["nombre"].strip().lower() == "jarvis"), "")
+        if propia:
+            return propia
+        try:
+            return crear_voz_jarvis(clave)
+        except (ErrorVoz, KeyError, ValueError) as e:
+            print(f"(No he podido crear la voz de Jarvis en tu cuenta: {e})")
+    return recomendada
+
+
 def _elevenlabs_o_parecida(texto: str, voz: str, clave: str, idioma: str, ruta: Path) -> None:
-    """Con la voz pedida; si tu cuenta no la tiene (p. ej. la de Jarvis en otra cuenta), con la más parecida."""
+    """Con la voz pedida; si tu cuenta no la tiene, con tu copia de la de Jarvis o con la más parecida."""
     try:
         _elevenlabs(texto, _parecidas.get(voz, voz), clave, idioma, ruta)
     except VozNoEncontrada:
         if voz in _parecidas:
             raise
-        _, recomendada = voces_elevenlabs(clave)
-        if not recomendada or recomendada == voz:
+        sustituta = _sustituta(voz, clave)
+        if not sustituta or sustituta == voz:
             raise
-        _parecidas[voz] = recomendada
-        print(f"(La voz {voz} no está en tu cuenta de ElevenLabs; uso {recomendada})")
-        _elevenlabs(texto, recomendada, clave, idioma, ruta)
+        _parecidas[voz] = sustituta  # una vez por sesión: no se vuelve a buscar ni a crear
+        print(f"(La voz {voz} no está en tu cuenta de ElevenLabs; uso {sustituta})")
+        _elevenlabs(texto, sustituta, clave, idioma, ruta)
 
 
 def voces_elevenlabs(clave: str) -> tuple[list[dict], str]:
