@@ -19,6 +19,7 @@ import time
 import urllib.parse
 
 import acciones
+import rapido
 import ajustes
 import cerebros
 import voz
@@ -145,13 +146,17 @@ class App:
         with self.ocupado:
             self.mensaje("tu", orden)
             self.poner_estado("pensando")
+            rutina = acciones.buscar_rutina(orden)
+            directa = None if rutina else rapido.orden_directa(orden)
+            if directa:  # la hora, el volumen, abrir algo…: al instante y sin gastar IA
+                self.hablar(directa)
+                return
             if self.cerebro is None:
                 self.crear_cerebro()  # quizá ya se ha arreglado (Ollama abierto, etc.)
             if self.cerebro is None:
                 self.poner_estado("error")
                 self.hablar(self.error_cerebro or "No tengo ninguna IA configurada.")
                 return
-            rutina = acciones.buscar_rutina(orden)
             if rutina is None and (nueva_interaccion and self.config.get("nuevo_chat_al_cambiar_tema", True)
                                    and self.cerebro.tiene_conversacion() and not self.cerebro.mismo_tema(orden)):
                 self.nuevo_chat("otro tema")

@@ -235,14 +235,12 @@ class Cerebro:
         raise NotImplementedError
 
     def mismo_tema(self, texto: str) -> bool:
-        """Pregunta rápida a la IA: ¿esto sigue con lo de antes o es otro tema?"""
+        """¿Esto sigue con lo de antes o es otro tema? Con reglas, sin gastar una llamada a la IA."""
         if not self.tiene_conversacion():
             return False
-        try:
-            return bool(self.clasificar_tema(pregunta_tema(self.ultimo_intercambio, texto)))
-        except Exception as e:
-            print(f"(No se pudo comprobar el tema: {e!r})")
-            return True  # ante la duda, se sigue en el mismo chat
+        import rapido
+
+        return rapido.sigue_el_tema(self.ultimo_intercambio, texto)
 
     def clasificar_tema(self, pregunta: str) -> bool:
         raise NotImplementedError
