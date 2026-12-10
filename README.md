@@ -30,6 +30,9 @@ Le hablas y hace cosas en tu PC:
 - **Recordatorios y temporizadores**: «Jarvis, avísame en 10 minutos de sacar la pizza».
 - **Resumen del día**: «Jarvis, buenos días» y te dice la hora, el tiempo y tus recordatorios de hoy.
 - Opcional: detecta **«Hey Jarvis»** dentro del PC, sin enviar nada a internet hasta oírlo.
+- **Tecla para hablarle** sin decir «Jarvis» (Ctrl + Alt + J), aunque la ventana esté escondida.
+- Cuando la IA tiene que trabajar (buscar, mirar la pantalla, usar el navegador) dice al momento **«Un momento,
+  señor»**, y en la ventana ves qué está haciendo: así no parece que se haya colgado.
 - Se queda en segundo plano junto al reloj y se abre solo al encender el PC.
 - Antes de algo que no se puede deshacer (entregar una tarea, enviar un correo, borrar, ejecutar comandos)
   te pregunta y espera tu «sí».
@@ -272,7 +275,8 @@ entiende un idioma a la vez). Luego háblale en el que quieras, incluso cambiand
    así no arrastra lo anterior y gasta menos.
 10. **Nuevo chat**: empieza una conversación de cero a mano.
 11. **Escribir**: escribe una orden y pulsa Intro o la flecha. El **micrófono** es opcional (Jarvis ya escucha
-    siempre): sirve para hablarle una vez sin decir «Jarvis».
+    siempre): sirve para hablarle una vez sin decir «Jarvis». Lo mismo hace la tecla **Ctrl + Alt + J**, desde
+    cualquier programa.
 
 ## Ajustes
 
@@ -291,6 +295,12 @@ Botón de la rueda (arriba a la derecha):
   nuevo para no mezclar temas. También empieza uno nuevo al salir de Jarvis (icono → Salir), al decir «adiós»,
   con el botón *Nuevo chat* o tras 10 minutos sin hablar. Esconder o minimizar la ventana no cierra el chat. Con Claude, cada chat se guarda con nombre y lo puedes retomar
   con `claude --resume`.
+- **Decir «Un momento» cuando se pone a trabajar** (encendido): en cuanto la IA empieza a buscar, mirar la
+  pantalla, leer archivos o usar el navegador, lo dice una vez (en catalán si le hablas en catalán) y debajo
+  del núcleo pone qué está haciendo («Buscando en internet…»). No gasta IA: son frases guardadas.
+- **Tecla para hablarle sin decir «Jarvis»**: Ctrl + Alt + J (por defecto), Ctrl + Alt + Espacio, F9 o
+  ninguna. Funciona aunque Jarvis esté escondido: pulsa, suena un pitido y dile la orden. Si otro programa ya
+  usa esa tecla, Jarvis te avisa para que elijas otra.
 - **Controlar todo el PC**: Jarvis hace capturas de pantalla, mueve el ratón, hace clics,
   escribe y pulsa teclas en cualquier programa. Para pararlo en cualquier momento: botón **Parar** (bajo el
   núcleo), icono junto al reloj → *Parar lo que está haciendo*, o lleva el ratón de golpe a la **esquina de
@@ -427,6 +437,9 @@ Botón de la rueda (arriba a la derecha):
 - Para el tiempo, se envía tu ciudad a Open-Meteo (nada más).
 - Con «¿quién es…?» / «¿qué es…?», lo que preguntas se busca en Wikipedia.
 - Nunca escribe contraseñas ni datos de pago.
+- La IA no puede abrir ni tocar archivos con claves o contraseñas, aunque estén en tu carpeta: el `claves.json`
+  de Jarvis, `.ssh`, `.env`, las sesiones de Claude y ChatGPT, las contraseñas guardadas del navegador, etc.
+  Así, si una web o un documento traen instrucciones escondidas para robarlas, no puede (ver `secretos.py`).
 
 ## Cómo está hecho
 
@@ -439,6 +452,8 @@ Botón de la rueda (arriba a la derecha):
 | `herramientas.py` | Conecta las IA que no son Claude con las herramientas (PC, web y Chrome con Playwright MCP). |
 | `rapido.py` | Lo que hace sin IA (la hora, el volumen, abrir cosas) y saber si cambias de tema. |
 | `ordenes.py` | Más órdenes sin IA: apagar, bloquear y capturas, notas, tu música y Wikipedia. |
+| `secretos.py` | Los archivos con claves o contraseñas que la IA nunca puede abrir. |
+| `teclas.py` | La tecla para hablarle sin decir «Jarvis» (RegisterHotKey de Windows). |
 | `idioma.py` | Saber si le hablas en castellano o en catalán (sin IA) y decir la hora y la fecha en los dos. |
 | `enrutador.py` | Cada orden a la IA más barata que pueda con ella, el modelo según la dificultad y las reservas. |
 | `extras.py` | Recordatorios, el tiempo, el resumen del día, la memoria automática y el contador de ahorro. |

@@ -225,6 +225,23 @@
         Empezar un chat nuevo cuando cambio de tema
       </label>
       <p class="ayuda">También empieza uno nuevo al salir de Jarvis, al decir «adiós» o tras 10 minutos sin hablar. Esconder o minimizar la ventana no lo cambia.</p>
+      <label class="interruptor">
+        <input type="checkbox" id="frase-espera">
+        <span></span>
+        Decir «Un momento» cuando se pone a trabajar
+      </label>
+      <p class="ayuda">Cuando la IA tiene que buscar, mirar la pantalla o usar el navegador, lo dice al momento (si no, tanto rato callado parece que se ha colgado). En la ventana ves qué está haciendo.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Tecla para hablarle sin decir «Jarvis»</legend>
+      <select id="tecla-hablar" aria-label="Tecla para hablarle">
+        <option value="ctrl+alt+j">Ctrl + Alt + J (recomendada)</option>
+        <option value="ctrl+alt+space">Ctrl + Alt + Espacio</option>
+        <option value="f9">F9</option>
+        <option value="">Ninguna</option>
+      </select>
+      <p class="ayuda" id="ayuda-tecla">Funciona aunque Jarvis esté escondido: pulsa, suena un pitido y dile la orden. Va bien en clase o con ruido.</p>
     </fieldset>
 
     <fieldset>

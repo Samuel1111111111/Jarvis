@@ -23,6 +23,7 @@ if os.name == "nt":
         ctypes.windll.user32.SetProcessDPIAware()
 
 import pyautogui
+import secretos
 from mcp.server.mcpserver import Image, MCPServer
 
 pyautogui.FAILSAFE = True  # ratón a la esquina de arriba a la izquierda = parar
@@ -296,6 +297,8 @@ def _ruta(ruta: str) -> str:
     permitidas = {CASA} | {os.path.realpath(c) for c in map(carpeta_conocida, CARPETAS_WINDOWS) if c}
     if not any(_dentro(real, p) for p in permitidas):
         raise ValueError(f"solo puedo tocar archivos dentro de {CASA}")
+    if secretos.es_secreto(real):
+        raise ValueError("ese archivo guarda claves o contraseñas: no puedo abrirlo ni tocarlo")
     return real
 
 

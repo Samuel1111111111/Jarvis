@@ -106,7 +106,15 @@ def hablar_en_catalan(texto: str, config: dict) -> bool:
     return lengua == "ca-ES" or (lengua == "es-ca" and idioma.es_catalan(texto))
 
 
+_turno = threading.RLock()  # una frase cada vez: «Un momento» y la respuesta no se pisan
+
+
 def decir(texto: str, config: dict | None = None, claves: dict | None = None, catalan: bool | None = None) -> None:
+    with _turno:
+        _decir(texto, config, claves, catalan)
+
+
+def _decir(texto: str, config: dict | None, claves: dict | None, catalan: bool | None) -> None:
     """Dice el texto con la voz elegida; si falla, con la siguiente (ElevenLabs -> Microsoft -> Windows).
     catalan: si la frase va en catalán (None: se mira la frase). En catalán habla la voz catalana de Microsoft,
     porque la voz de Jarvis del PC no sabe catalán."""

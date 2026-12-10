@@ -23,6 +23,7 @@ import enrutador
 import extras
 import idioma
 import rapido
+import teclas
 import ajustes
 import cerebros
 import voz
@@ -73,6 +74,7 @@ class App:
         self.claves = ajustes.cargar_claves()
         acciones.config = self.config
         acciones.confirmar = self.confirmar
+        cerebros.al_usar_herramienta = self.al_usar_herramienta
         voz.avisar = lambda texto: self.mensaje("sistema", texto)
         self.cerebro: cerebros.Cerebro | None = None
         self.error_cerebro: str | None = None
@@ -84,7 +86,11 @@ class App:
         self.oido: voz.Oido | None = None
         self.mensajes: list[dict] = []  # para la ventana, si se abre más tarde
         self.escucha_manual_hasta = 0.0
+        self.catalan = False  # la orden que se está atendiendo, ¿en catalán?
+        self.dicho_espera = False  # ¿ya ha dicho «Un momento» en esta orden?
+        self.n_orden = self.n_hablado = 0  # para no decir «Un momento» si ya ha contestado
         self.confirmacion = threading.Event()
+        self.tecla = teclas.TeclaGlobal(self.escuchar_ya, self._tecla_ocupada)
         self.respuesta_confirmacion = False
         self.ventana = None
         self.icono = None
@@ -136,6 +142,7 @@ class App:
 
     def hablar(self, texto: str, catalan: bool | None = None) -> None:
         """catalan: si la frase va en catalán (None: se mira la propia frase)."""
+        self.n_hablado = self.n_orden  # si aún no ha sonado «Un momento», ya no hace falta
         self.mensaje("jarvis", texto)
         if MODO_TEXTO:
             return
@@ -156,6 +163,8 @@ class App:
             self.poner_estado("pensando")
             rutina = acciones.buscar_rutina(orden)
             ca = idioma.en_catalan(self.config, orden)  # ¿en catalán? (si hablas los dos, según cómo le hables)
+            self.catalan, self.dicho_espera = ca, False
+            self.n_orden += 1
             if self.config.get("idioma") == "es-ca":
                 self.config["ultima_lengua"] = "ca" if ca else "es"  # para el resumen de la mañana
             directa = None if rutina else (rapido.orden_directa(orden, ca) or extras.orden_sin_ia(self.config, orden, ca))
@@ -187,6 +196,39 @@ class App:
                 print(f"(Error inesperado: {e!r})")
                 self.poner_estado("error")
                 self.hablar("Algo ha fallado. Mira el registro.")
+
+    def escuchar_ya(self) -> bool:
+        """El botón del micrófono o la tecla para hablar: escucha la orden sin esperar a «Jarvis»."""
+        if self.oido is None:
+            return False
+        if self.pausado:
+            self.alternar_pausa()
+        self.escucha_manual_hasta = time.time() + 8
+        pitido()
+        self.poner_estado("escuchando")
+        return True
+
+    def _tecla_ocupada(self, combinacion: str) -> None:
+        texto = (f"La tecla {teclas.NOMBRES.get(combinacion, combinacion)} ya la usa otro programa: "
+                 "elige otra en Ajustes.")
+        self.mensaje("sistema", texto)
+        self.emitir({"tipo": "aviso_tecla", "texto": texto})
+
+    def al_usar_herramienta(self, nombre: str) -> None:
+        """La IA se pone a trabajar (buscar, mirar la pantalla…): se ve qué hace y, la primera vez, dice
+        «Un momento» para que no parezca colgado. Lo dice por detrás: la IA sigue trabajando mientras."""
+        self.emitir({"tipo": "trabajando", "texto": idioma.que_hace(nombre, self.catalan)})
+        if self.dicho_espera or MODO_TEXTO or not self.config.get("frase_espera", True):
+            return
+        self.dicho_espera = True
+        threading.Thread(target=self._decir_espera, args=(idioma.frase_espera(self.catalan), self.catalan,
+                                                          self.n_orden), daemon=True).start()
+
+    def _decir_espera(self, frase: str, catalan: bool, orden: int) -> None:
+        voz.preparar_hilo()
+        with voz._turno:
+            if self.n_hablado != orden:  # si ya ha contestado, sobra
+                voz.decir(frase, self.config, self.claves, catalan)
 
     def _apuntado(self, datos: list[str]) -> None:
         """La memoria automática ha apuntado algo: se ve en la ventana (y se puede borrar en los ajustes)."""
@@ -404,6 +446,8 @@ class App:
         threading.Thread(target=self.bucle_voz, daemon=True).start()
         threading.Thread(target=self.rutina_al_encender, daemon=True).start()
         threading.Thread(target=self.bucle_recordatorios, daemon=True).start()
+        if not MODO_TEXTO:
+            self.tecla.cambiar(self.config.get("tecla_hablar", "ctrl+alt+j"))
         # La voz del PC tarda unos segundos en cargarse: se carga ya, por detrás
         threading.Thread(target=voz.preparar_voz_local, args=(self.config, self.claves), daemon=True).start()
         try:
@@ -435,15 +479,7 @@ class Api:
             threading.Thread(target=self._app.atender_desde_ventana, args=(texto,), daemon=True).start()
 
     def escuchar(self):
-        a = self._app
-        if a.oido is None:
-            return False
-        if a.pausado:
-            a.alternar_pausa()
-        a.escucha_manual_hasta = time.time() + 8
-        pitido()
-        a.poner_estado("escuchando")
-        return True
+        return self._app.escuchar_ya()
 
     def alternar_pausa(self):
         return self._app.alternar_pausa()
@@ -488,6 +524,7 @@ class Api:
             "esfuerzo": c.get("esfuerzo", "high"), "esfuerzos": cerebros.ESFUERZOS,
             "control_pc": c.get("control_pc", True),
             "nuevo_chat_al_cambiar_tema": c.get("nuevo_chat_al_cambiar_tema", True),
+            "frase_espera": c.get("frase_espera", True), "tecla_hablar": c.get("tecla_hablar", "ctrl+alt+j"),
             "detector_local": c.get("detector_local", False),
             "modelo_segun_dificultad": c.get("modelo_segun_dificultad", True), "ia_local": c.get("ia_local", False),
             "modelo_local": c.get("modelo_local", "qwen3:8b"), "ollama": self._estado_ollama(),
@@ -585,6 +622,10 @@ class Api:
         if datos.get("esfuerzo") in cerebros.ESFUERZOS:
             a.config["esfuerzo"] = datos["esfuerzo"]
         a.config["nuevo_chat_al_cambiar_tema"] = bool(datos.get("nuevo_chat_al_cambiar_tema", True))
+        a.config["frase_espera"] = bool(datos.get("frase_espera", True))
+        if datos.get("tecla_hablar") in teclas.TECLAS:
+            a.config["tecla_hablar"] = datos["tecla_hablar"]
+            a.tecla.cambiar(a.config["tecla_hablar"])
         a.config["detector_local"] = bool(datos.get("detector_local", False))
         a.config["modelo_segun_dificultad"] = bool(datos.get("modelo_segun_dificultad", True))
         a.config["ia_local"] = bool(datos.get("ia_local", False))

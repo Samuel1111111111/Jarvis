@@ -87,3 +87,45 @@ def fecha_dicha(dia_semana: int, dia: int, mes: int, anio: int, ca: bool) -> str
     if ca:
         return f"Avui és {DIAS['ca'][dia_semana]}, {dia} {de_mes(mes, True)} de {anio}."
     return f"Hoy es {DIAS['es'][dia_semana]}, {dia} {de_mes(mes, False)} de {anio}."
+
+
+# ---------- Mientras la IA trabaja ----------
+
+# Se dice una vez, en cuanto la IA empieza a usar una herramienta (si no, diez segundos callado parece un cuelgue).
+# Cortas y de mayordomo: ni «¡ahora mismo!» ni «déjame que…». Se guardan en audio: la segunda vez suenan al instante.
+FRASES_ESPERA = {"es": ["Un momento, señor.", "Comprobando.", "Enseguida, señor.", "Consultando.", "Lo miro, señor.",
+                        "Un instante."],
+                 "ca": ["Un moment, senyor.", "Comprovant.", "De seguida, senyor.", "Consultant.", "Ho miro, senyor.",
+                        "Un instant."]}
+_ultima_espera = {"es": "", "ca": ""}
+
+
+def frase_espera(ca: bool) -> str:
+    """Una frase de espera, distinta de la última (repetir la misma es lo que hace que suene a robot)."""
+    import random
+
+    lengua = "ca" if ca else "es"
+    frase = random.choice([f for f in FRASES_ESPERA[lengua] if f != _ultima_espera[lengua]])
+    _ultima_espera[lengua] = frase
+    return frase
+
+
+# Qué está haciendo, según la herramienta (se ve en la ventana mientras trabaja)
+_HERRAMIENTAS = [
+    (("websearch", "web_search", "buscar_web"), "Buscando en internet…", "Buscant a internet…"),
+    (("webfetch", "leer_web"), "Leyendo la página…", "Llegint la pàgina…"),
+    (("chrome", "navegador", "playwright", "browser"), "Usando el navegador…", "Fent servir el navegador…"),
+    (("captura", "ver_pantalla", "elementos", "zoom", "screenshot"), "Mirando la pantalla…", "Mirant la pantalla…"),
+    (("read", "glob", "grep", "leer_archivo", "buscar_archivos", "listar"), "Mirando tus archivos…",
+     "Mirant els teus fitxers…"),
+    (("clic", "escribir", "tecla", "raton", "arrastrar", "desplazar", "command_execution"), "Usando el PC…",
+     "Fent servir l'ordinador…"),
+]
+
+
+def que_hace(herramienta: str, ca: bool) -> str:
+    nombre = herramienta.lower()
+    for claves, castellano, catalan in _HERRAMIENTAS:
+        if any(c in nombre for c in claves):
+            return catalan if ca else castellano
+    return "Treballant…" if ca else "Trabajando…"

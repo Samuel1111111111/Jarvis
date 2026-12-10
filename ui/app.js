@@ -180,6 +180,8 @@ window.jarvis = {
     else if (e.tipo === "confirmar") { $("confirmar-pregunta").textContent = e.pregunta; $("confirmar").hidden = false; }
     else if (e.tipo === "confirmado") $("confirmar").hidden = true;
     else if (e.tipo === "nuevo_chat") separadorChat(e.motivo);
+    else if (e.tipo === "trabajando" && estado === "pensando") $("frase").textContent = e.texto;
+    else if (e.tipo === "aviso_tecla") $("ayuda-tecla").textContent = e.texto;
   },
 };
 
@@ -436,6 +438,8 @@ async function abrirAjustes() {
   $("esfuerzo").value = datosAjustes.esfuerzo;
   $("control-pc").checked = datosAjustes.control_pc;
   $("nuevo-chat-tema").checked = datosAjustes.nuevo_chat_al_cambiar_tema;
+  $("frase-espera").checked = datosAjustes.frase_espera !== false;
+  $("tecla-hablar").value = datosAjustes.tecla_hablar ?? "ctrl+alt+j";
   $("detector-local").checked = datosAjustes.detector_local;
   $("modelo-auto").checked = datosAjustes.modelo_segun_dificultad;
   $("reservas").checked = datosAjustes.reservas_automaticas;
@@ -513,6 +517,7 @@ async function guardarAjustes() {
     motor: motorElegido(), modelo: $("modelo").value, clave: $("clave").value,
     usar_chrome: $("usar-chrome").checked, idioma: $("idioma").value, atajos,
     esfuerzo: $("esfuerzo").value, control_pc: $("control-pc").checked, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
+    frase_espera: $("frase-espera").checked, tecla_hablar: $("tecla-hablar").value,
     detector_local: $("detector-local").checked, modelo_segun_dificultad: $("modelo-auto").checked,
     reservas_automaticas: $("reservas").checked,
     oido_motor: $("oido-motor").value, modelo_whisper: $("modelo-whisper").value,

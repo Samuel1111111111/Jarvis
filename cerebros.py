@@ -13,12 +13,15 @@ import json
 import re
 import os
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 import acciones
+import secretos
 from ajustes import BASE, normalizar
 
 MOTORES = {  # en el orden en que salen en los ajustes: primero las de pago, luego las gratis
@@ -70,6 +73,53 @@ ESQUEMA = {
     },
     "required": ["respuesta", "acciones"],
 }
+
+
+# Lo pone la app: se llama en cuanto la IA empieza a usar una herramienta (buscar, mirar la pantalla…), para
+# decir «Un momento» y enseñar qué está haciendo. Recibe el nombre de la herramienta.
+al_usar_herramienta = lambda nombre: None  # noqa: E731
+
+
+def _avisar_herramienta(nombre: str) -> None:
+    try:
+        al_usar_herramienta(nombre)
+    except Exception as e:
+        print(f"(Aviso de herramienta: {e!r})")
+
+
+def _comunicar(proceso: subprocess.Popen, entrada: str | None, tiempo: float, al_leer) -> tuple[str, str, bool]:
+    """Como communicate(), pero pasa cada línea de la salida a al_leer según llega (para saber qué hace la IA
+    mientras trabaja). Devuelve (salida, errores, si se ha pasado de tiempo y se ha parado)."""
+    errores: list[str] = []
+    lector = threading.Thread(target=lambda: errores.append(proceso.stderr.read()), daemon=True)
+    lector.start()
+    caducado = threading.Event()
+
+    def parar():
+        caducado.set()
+        _matar_con_hijos(proceso.pid)
+
+    reloj = threading.Timer(tiempo, parar)
+    reloj.start()
+    lineas = []
+    try:
+        if entrada is not None:
+            try:
+                proceso.stdin.write(entrada)
+                proceso.stdin.close()
+            except OSError:
+                pass  # se ha cerrado antes de leerlo: el error saldrá abajo
+        for linea in proceso.stdout:
+            lineas.append(linea)
+            try:
+                al_leer(linea)
+            except Exception as e:
+                print(f"(Leyendo la salida: {e!r})")
+        proceso.wait()
+    finally:
+        reloj.cancel()
+    lector.join(5)
+    return "".join(lineas), "".join(errores), caducado.is_set()
 
 
 class ErrorCerebro(Exception):
@@ -372,21 +422,33 @@ class CerebroClaudeCode(Cerebro):
         self.proceso = subprocess.Popen(orden, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.PIPE, text=True, encoding="utf-8",
                                         cwd=BASE, creationflags=acciones.SIN_VENTANA)
+        final: dict = {}
+
+        def al_leer(linea: str) -> None:
+            # Con «stream-json» llega un mensaje por línea; con «json», solo el resultado final
+            try:
+                evento = json.loads(linea)
+            except json.JSONDecodeError:
+                return
+            if evento.get("type") == "result":
+                final.update(evento)
+            elif evento.get("type") == "assistant":
+                for parte in (evento.get("message") or {}).get("content") or []:
+                    if parte.get("type") == "tool_use" and parte.get("name") != "StructuredOutput":
+                        _avisar_herramienta(parte.get("name", ""))
+
         try:
-            salida, errores = self.proceso.communicate(entrada, timeout=tiempo)
-        except subprocess.TimeoutExpired:
-            _matar_con_hijos(self.proceso.pid)
-            self.proceso.communicate()
-            raise ErrorCerebro("Claude ha tardado demasiado y lo he parado.")
+            salida, errores, caducado = _comunicar(self.proceso, entrada, tiempo, al_leer)
         finally:
             self.proceso = None
+        if caducado:
+            raise ErrorCerebro("Claude ha tardado demasiado y lo he parado.")
         if self.cancelado:
             self.cancelado = False
             raise ErrorCerebro("Vale, paro.")
-        try:
-            datos = json.loads(salida)
-        except json.JSONDecodeError:
-            print(f"(Salida de claude: {(salida + errores).strip()[:500]})")
+        datos = final
+        if not datos:
+            print(f"(Salida de claude: {(salida + errores).strip()[-500:]})")
             raise ErrorCerebro("Claude Code ha dado un error. Mira el registro para más detalles.")
         if datos.get("is_error") or not datos.get("structured_output"):
             print(f"(Error de claude: {datos.get('api_error_status')} {datos.get('result') or datos.get('subtype')})")
@@ -409,7 +471,7 @@ class CerebroClaudeCode(Cerebro):
             acciones.traer_chrome_delante()  # que se vea a Chrome trabajando
         orden = [
             self.ejecutable, "-p",
-            "--output-format", "json",
+            "--output-format", "stream-json", "--verbose",  # mensaje a mensaje: se sabe cuándo usa herramientas
             "--json-schema", json.dumps(ESQUEMA, ensure_ascii=False),
             "--system-prompt-file", str(self.archivo_sistema),
             "--model", self.modelo,
@@ -419,6 +481,8 @@ class CerebroClaudeCode(Cerebro):
         # (texto, PDF, imágenes) dentro de la carpeta del usuario: mucho más rápido que abrirlos en pantalla.
         integradas = "WebSearch,Read,Glob,Grep" if self.control_pc else "WebSearch"
         orden += ["--tools", integradas, "--allowedTools", integradas]
+        # Nunca los archivos con claves o contraseñas (claves.json de Jarvis, .ssh, .env…): ver secretos.py
+        orden += ["--disallowedTools", *secretos.reglas_claude()]
         if self.chrome:
             orden += ["--chrome", "--allowedTools", "mcp__claude-in-chrome"]
         if self.control_pc:
@@ -578,14 +642,22 @@ class CerebroCodex(Cerebro):
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                         encoding="utf-8", errors="replace", cwd=self.carpeta, env=entorno,
                                         creationflags=acciones.SIN_VENTANA)
+        def al_leer(linea: str) -> None:
+            try:
+                evento = json.loads(linea)
+            except json.JSONDecodeError:
+                return
+            item = evento.get("item") or {}
+            if evento.get("type") == "item.started" and item.get("type") in ("command_execution", "mcp_tool_call",
+                                                                              "web_search"):
+                _avisar_herramienta(item.get("tool") or item.get("type"))
+
         try:
-            salida, errores = self.proceso.communicate(timeout=tiempo)
-        except subprocess.TimeoutExpired:
-            _matar_con_hijos(self.proceso.pid)
-            self.proceso.communicate()
-            raise ErrorCerebro("ChatGPT ha tardado demasiado y lo he parado.")
+            salida, errores, caducado = _comunicar(self.proceso, None, tiempo, al_leer)
         finally:
             self.proceso = None
+        if caducado:
+            raise ErrorCerebro("ChatGPT ha tardado demasiado y lo he parado.")
         if self.cancelado:
             self.cancelado = False
             raise ErrorCerebro("Vale, paro.")
@@ -669,8 +741,14 @@ def _explicar_error_claude(datos: dict) -> str:
 
 def _matar_con_hijos(pid: int) -> None:
     """Cierra Claude Code y lo que haya abierto él (herramientas del PC, etc.)."""
-    import psutil
-
+    try:
+        import psutil
+    except ImportError:  # sin psutil, al menos el proceso principal
+        try:
+            os.kill(pid, 9 if os.name != "nt" else signal.SIGTERM)
+        except OSError:
+            pass
+        return
     try:
         padre = psutil.Process(pid)
         for hijo in padre.children(recursive=True):
@@ -908,6 +986,8 @@ class CerebroCompatible(Cerebro):
                 except json.JSONDecodeError:
                     argumentos = {}
                 print(f"  · {llamada.function.name} {json.dumps(argumentos, ensure_ascii=False)[:150]}")
+                if llamada.function.name != "usar_herramientas":
+                    _avisar_herramienta(llamada.function.name)
                 if llamada.function.name == "usar_herramientas":
                     pedidos = set(argumentos.get("grupos") or []) & self.herramientas.grupos()
                     self.grupos_activos |= pedidos

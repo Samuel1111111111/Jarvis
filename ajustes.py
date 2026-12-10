@@ -29,6 +29,8 @@ POR_DEFECTO = {
     "carpeta_musica": "",  # vacío: tu carpeta Música
     "voz_catalan": "ca-ES-EnricNeural",  # la voz de Microsoft con la que contesta en catalán
     "nuevo_chat_al_cambiar_tema": True,
+    "frase_espera": True,  # «Un momento» en cuanto la IA se pone a usar herramientas
+    "tecla_hablar": "ctrl+alt+j",  # tecla para hablarle sin decir «Jarvis» (vacío: ninguna)
     "detector_local": False,  # «Hey Jarvis» detectado en el PC, sin internet
     "oido_motor": "google",  # o «whisper»: tu voz pasa a texto en tu PC, gratis y sin límite (ver voz.Whisper)
     "modelo_whisper": "small",
