@@ -157,7 +157,8 @@ class CerebroHibrido(cerebros.Cerebro):
         self.esfuerzo_base = getattr(principal, "esfuerzo", "")
         self.recientes: list[tuple[str, str]] = []  # (pregunta, respuesta) de todas las IAs
         self.sin_contar_al_principal: list[tuple[str, str]] = []  # lo que contestó otra IA desde la última vez
-        self.ultima_ruta = ""  # «local», «sonnet · low», «reserva groq»… (para el contador de ahorro)
+        self.ultima_ruta = ""  # «local», «sonnet · low», «reserva groq»…
+        self.ultimo_tipo = "completo"  # para el contador de ahorro: local, ligero, completo o reserva
         # Reservas
         self.reservas = list(reservas or [])  # motores gratis que se pueden probar, por orden
         self.agotadas: dict[str, float] = {}  # motor -> cuándo se le acabó el uso
@@ -255,7 +256,7 @@ class CerebroHibrido(cerebros.Cerebro):
         r.ultimo_uso = time.time()
         r.ultimo_intercambio = (texto, str(salida.get("respuesta", "")))
         self.sin_contar_al_principal.append((texto, str(salida.get("respuesta", ""))))
-        self.ultima_ruta = f"reserva {self.motor_reserva}"
+        self.ultima_ruta, self.ultimo_tipo = f"reserva {self.motor_reserva}", "reserva"
         return salida
 
     def _preguntar_local(self, texto: str) -> dict | None:
@@ -277,7 +278,7 @@ class CerebroHibrido(cerebros.Cerebro):
         if not respuesta or respuesta == "No te he entendido.":
             return None
         self.sin_contar_al_principal.append((texto, respuesta))
-        self.ultima_ruta = "local"
+        self.ultima_ruta, self.ultimo_tipo = "local", "local"
         return salida
 
     def _preguntar_principal(self, texto: str, nivel: str) -> dict:
@@ -296,6 +297,8 @@ class CerebroHibrido(cerebros.Cerebro):
         p.ultimo_intercambio = (texto, str(salida.get("respuesta", "")))
         self.sin_contar_al_principal = []
         self.ultima_ruta = " · ".join(x for x in (getattr(p, "modelo", ""), getattr(p, "esfuerzo", "")) if x) or self.motor
+        usado = (getattr(p, "modelo", ""), getattr(p, "esfuerzo", ""))
+        self.ultimo_tipo = "completo" if usado == (self.modelo_base, self.esfuerzo_base) else "ligero"
         return salida
 
 

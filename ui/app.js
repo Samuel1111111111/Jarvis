@@ -315,6 +315,16 @@ function alCambiarIaLocal() {
     "el navegador o pensar mucho, tu IA principal. Con una tarjeta de 8 GB va bien qwen3:8b." + estadoOllama;
 }
 
+function ponerContadorAhorro(ahorro) {
+  const h = (ahorro || {}).hoy || {};
+  const total = Object.values(h).reduce((a, b) => a + b, 0);
+  if (!total) { $("contador-ahorro").textContent = "Hoy todavía no me has pedido nada."; return; }
+  const partes = [[h.sin_ia, "sin IA"], [h.local, "con la IA de tu PC"], [h.ligero, "con un modelo más ligero"],
+    [h.reserva, "con una IA de reserva"], [h.completo, "con tu IA al completo"]].filter(([n]) => n).map(([n, t]) => `${n} ${t}`);
+  const ahorradas = (h.sin_ia || 0) + (h.local || 0) + (h.ligero || 0) + (h.reserva || 0);
+  $("contador-ahorro").textContent = `Hoy: ${partes.join(" · ")}. Has ahorrado ${ahorradas} de ${total} (${Math.round(100 * ahorradas / total)} %).`;
+}
+
 function alCambiarOido() {
   const whisper = $("oido-motor").value === "whisper";
   $("modelo-whisper").hidden = !whisper;
@@ -421,6 +431,10 @@ async function abrirAjustes() {
   $("modelo-auto").checked = datosAjustes.modelo_segun_dificultad;
   $("reservas").checked = datosAjustes.reservas_automaticas;
   $("oido-motor").value = datosAjustes.oido_motor || "google";
+  $("ciudad").value = datosAjustes.ciudad || "";
+  $("resumen-manana").checked = datosAjustes.resumen_al_encender;
+  $("memoria-auto").checked = datosAjustes.memoria_automatica;
+  ponerContadorAhorro(datosAjustes.ahorro);
   $("modelo-whisper").value = datosAjustes.modelo_whisper || "small";
   alCambiarOido();
   $("ia-local").checked = datosAjustes.ia_local;
@@ -489,6 +503,8 @@ async function guardarAjustes() {
     detector_local: $("detector-local").checked, modelo_segun_dificultad: $("modelo-auto").checked,
     reservas_automaticas: $("reservas").checked,
     oido_motor: $("oido-motor").value, modelo_whisper: $("modelo-whisper").value,
+    ciudad: $("ciudad").value.trim(), resumen_al_encender: $("resumen-manana").checked,
+    memoria_automatica: $("memoria-auto").checked,
     ia_local: $("ia-local").checked, modelo_local: $("modelo-local").value.trim(), rutinas, memoria, tema: $("tema").value, ...datosVoz(),
     clave_playwright: $("clave-playwright").value, clave_brave: $("clave-brave").value,
   });

@@ -317,6 +317,7 @@ ACCIONES = {
     "ejecutar_powershell": lambda a: ejecutar_powershell(a["valor"], a.get("explicacion", "")),
     "recordar": lambda a: recordar(a["valor"]),
     "olvidar": lambda a: olvidar(a["valor"]),
+    "recordatorio": lambda a: __import__("extras").recordatorio_desde_ia(a["valor"]),
 }
 
 

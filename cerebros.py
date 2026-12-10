@@ -177,6 +177,8 @@ Tipos de acción y qué poner en "valor":
 - recordar: algo que el usuario quiere que recuerdes siempre («recuerda que…», «apúntate que…»). Escríbelo
   corto y claro, p. ej. «La clase de Xarxes Locals es los martes a las 15:00».
 - olvidar: lo que quiere que olvides (una parte de lo recordado), o «todo».
+- recordatorio: para avisarle en un momento concreto («recuérdame el viernes a las 10 que…»). Valor:
+  «AAAA-MM-DD HH:MM | qué hay que recordarle», con la fecha y hora del PC que tienes arriba como referencia.
 
 Atajos guardados por el usuario (nombre: dirección):
 {atajos}

@@ -20,6 +20,7 @@ import urllib.parse
 
 import acciones
 import enrutador
+import extras
 import rapido
 import ajustes
 import cerebros
@@ -148,8 +149,9 @@ class App:
             self.mensaje("tu", orden)
             self.poner_estado("pensando")
             rutina = acciones.buscar_rutina(orden)
-            directa = None if rutina else rapido.orden_directa(orden)
-            if directa:  # la hora, el volumen, abrir algo…: al instante y sin gastar IA
+            directa = None if rutina else (rapido.orden_directa(orden) or extras.orden_sin_ia(self.config, orden))
+            if directa:  # la hora, el volumen, abrir algo, recordatorios, el tiempo…: al instante y sin gastar IA
+                extras.contar(self.config, "sin_ia")
                 self.hablar(directa)
                 return
             if self.cerebro is None:
@@ -162,7 +164,13 @@ class App:
                                    and self.cerebro.tiene_conversacion() and not self.cerebro.mismo_tema(orden)):
                 self.nuevo_chat("otro tema")
             try:
-                self.hablar(self.hacer_rutina(rutina) if rutina else self.cerebro.pensar(orden))
+                if rutina:
+                    self.hablar(self.hacer_rutina(rutina))
+                else:
+                    respuesta = self.cerebro.pensar(orden)
+                    extras.contar(self.config, getattr(self.cerebro, "ultimo_tipo", "completo"))
+                    self.hablar(respuesta)
+                    extras.aprender_en_segundo_plano(self.config, orden, self._apuntado)
             except cerebros.ErrorCerebro as e:
                 self.poner_estado("error")
                 self.hablar(str(e))
@@ -170,6 +178,19 @@ class App:
                 print(f"(Error inesperado: {e!r})")
                 self.poner_estado("error")
                 self.hablar("Algo ha fallado. Mira el registro.")
+
+    def _apuntado(self, datos: list[str]) -> None:
+        """La memoria automática ha apuntado algo: se ve en la ventana (y se puede borrar en los ajustes)."""
+        self.mensaje("sistema", "He apuntado en la memoria: " + "; ".join(datos))
+
+    def bucle_recordatorios(self) -> None:
+        """Avisa de los recordatorios y temporizadores cuando toca (aunque Jarvis esté esperando)."""
+        while not self.saliendo:
+            for r, tarde in extras.recordatorios_vencidos(self.config):
+                with self.ocupado:  # si está contestando otra cosa, espera a que acabe
+                    self.hablar(extras.aviso_de(r, tarde))
+                    self.poner_estado("esperando")
+            time.sleep(2)
 
     def hacer_rutina(self, nombre: str) -> str:
         """Los pasos simples los hace Jarvis solo (rápido y sin gastar IA); el resto, la IA de una vez."""
@@ -191,7 +212,12 @@ class App:
         return f"Listo: {nombre}."
 
     def rutina_al_encender(self) -> None:
-        """Si hay una rutina llamada «al encender», se hace al arrancar Jarvis."""
+        """Por la mañana, el resumen del día; y si hay una rutina llamada «al encender», se hace al arrancar."""
+        if extras.toca_resumen_al_encender(self.config):
+            time.sleep(3)
+            with self.ocupado:
+                self.hablar(extras.resumen(self.config))
+                self.poner_estado("esperando")
         nombre = next((n for n in self.config.get("rutinas", {}) if normalizar(n) in ("al encender", "al iniciar")), None)
         if nombre and self.cerebro is not None:
             time.sleep(5)  # que le dé tiempo a Windows a terminar de arrancar
@@ -367,6 +393,7 @@ class App:
     def al_arrancar(self) -> None:
         threading.Thread(target=self.bucle_voz, daemon=True).start()
         threading.Thread(target=self.rutina_al_encender, daemon=True).start()
+        threading.Thread(target=self.bucle_recordatorios, daemon=True).start()
         # La voz del PC tarda unos segundos en cargarse: se carga ya, por detrás
         threading.Thread(target=voz.preparar_voz_local, args=(self.config, self.claves), daemon=True).start()
         try:
@@ -457,6 +484,8 @@ class Api:
             "reservas_automaticas": c.get("reservas_automaticas", True),
             "oido_motor": c.get("oido_motor", "google"), "modelo_whisper": c.get("modelo_whisper", "small"),
             "whisper_instalado": voz.whisper_instalado(),
+            "ciudad": c.get("ciudad", ""), "resumen_al_encender": c.get("resumen_al_encender", True),
+            "memoria_automatica": c.get("memoria_automatica", True), "ahorro": extras.ahorro_de_hoy(c),
             "rutinas": c.get("rutinas", {}), "memoria": c.get("memoria", []), "tema": c.get("tema", "azul"),
             "voz_motor": c.get("voz_motor", "elevenlabs"), "voz_microsoft": c.get("voz_microsoft", voz.VOZ_POR_DEFECTO),
             "voz_grave": c.get("voz_grave", False), "voz_elevenlabs": c.get("voz_elevenlabs") or voz.VOZ_JARVIS,
@@ -546,6 +575,11 @@ class Api:
         a.config["ia_local"] = bool(datos.get("ia_local", False))
         a.config["modelo_local"] = (datos.get("modelo_local") or "").strip() or "qwen3:8b"
         a.config["reservas_automaticas"] = bool(datos.get("reservas_automaticas", True))
+        ciudad = " ".join((datos.get("ciudad") or "").split())
+        if normalizar(ciudad) != normalizar(a.config.get("ciudad", "")):
+            a.config["ciudad"], a.config["ciudad_coordenadas"] = ciudad, {}
+        a.config["resumen_al_encender"] = bool(datos.get("resumen_al_encender", True))
+        a.config["memoria_automatica"] = bool(datos.get("memoria_automatica", True))
         a.config["oido_motor"] = "whisper" if datos.get("oido_motor") == "whisper" else "google"
         if datos.get("modelo_whisper") in voz.MODELOS_WHISPER:
             a.config["modelo_whisper"] = datos["modelo_whisper"]

@@ -356,6 +356,7 @@ legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--tenue); }
 .fila { display: flex; gap: 8px; }
 .ayuda { margin: 6px 0 0; font-size: 13px; color: var(--tenue); }
 .ayuda a { color: var(--cian); }
+.contador { margin: 10px 0 0; font-size: 13px; color: var(--cian); }
 
 .motores { display: grid; gap: 8px; }
 .motores label {
@@ -404,3 +405,4 @@ legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--tenue); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+#modelo-whisper { margin-top: 8px; }
