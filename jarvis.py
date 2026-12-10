@@ -65,6 +65,7 @@ class App:
         self.claves = ajustes.cargar_claves()
         acciones.config = self.config
         acciones.confirmar = self.confirmar
+        voz.avisar = lambda texto: self.mensaje("sistema", texto)
         self.cerebro: cerebros.Cerebro | None = None
         self.error_cerebro: str | None = None
         self.crear_cerebro()
@@ -130,7 +131,7 @@ class App:
         if MODO_TEXTO:
             return
         self.poner_estado("hablando")
-        voz.decir(texto, self.config.get("velocidad_voz", 185))
+        voz.decir(texto, self.config, self.claves)
 
     # ---------------------------------------------------------------- órdenes
     def nuevo_chat(self, motivo: str = "") -> None:
@@ -428,9 +429,53 @@ class Api:
             "nuevo_chat_al_cambiar_tema": c.get("nuevo_chat_al_cambiar_tema", True),
             "detector_local": c.get("detector_local", False),
             "rutinas": c.get("rutinas", {}), "memoria": c.get("memoria", []), "tema": c.get("tema", "azul"),
-            "tiene_clave": {m: bool(claves.get(m)) for m in [*cerebros.MOTORES, "playwright", "brave"]},
+            "voz_motor": c.get("voz_motor", "microsoft"), "voz_microsoft": c.get("voz_microsoft", voz.VOZ_POR_DEFECTO),
+            "voz_grave": c.get("voz_grave", False), "voz_elevenlabs": c.get("voz_elevenlabs", ""),
+            "voz_elevenlabs_nombre": c.get("voz_elevenlabs_nombre", ""), "voces_microsoft": voz.VOCES_MICROSOFT,
+            "tiene_clave": {m: bool(claves.get(m)) for m in [*cerebros.MOTORES, "playwright", "brave", "elevenlabs"]},
             "motores": cerebros.MOTORES,
         }
+
+    @staticmethod
+    def _ajustes_voz(datos: dict) -> dict:
+        motor = datos.get("voz_motor")
+        return {
+            "voz_motor": motor if motor in ("microsoft", "elevenlabs", "windows") else "microsoft",
+            "voz_microsoft": datos.get("voz_microsoft") if datos.get("voz_microsoft") in voz.VOCES_MICROSOFT
+            else voz.VOZ_POR_DEFECTO,
+            "voz_grave": bool(datos.get("voz_grave")),
+            "voz_elevenlabs": (datos.get("voz_elevenlabs") or "").strip(),
+            "voz_elevenlabs_nombre": (datos.get("voz_elevenlabs_nombre") or "").strip(),
+        }
+
+    def listar_voces(self, clave):
+        """Las voces de tu cuenta de ElevenLabs (con la clave que acabas de pegar o la guardada)."""
+        clave = (clave or "").strip() or self._app.claves.get("elevenlabs")
+        if not clave:
+            return {"ok": False, "error": "Pega primero tu clave de ElevenLabs."}
+        try:
+            voces, recomendada = voz.voces_elevenlabs(clave)
+            return {"ok": True, "voces": voces, "recomendada": recomendada}
+        except voz.ErrorVoz as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": f"No he podido consultar las voces: {e}"}
+
+    def probar_voz(self, datos):
+        """Dice una frase con la voz elegida en los ajustes (aunque aún no se haya guardado)."""
+        a = self._app
+        config = {**a.config, **self._ajustes_voz(datos or {})}
+        claves = dict(a.claves)
+        if (datos or {}).get("clave_elevenlabs", "").strip():
+            claves["elevenlabs"] = datos["clave_elevenlabs"].strip()
+        voz.preparar_hilo()
+        try:
+            voz.decir_con(config["voz_motor"], voz.FRASE_PRUEBA, config, claves)
+            return {"ok": True}
+        except voz.ErrorVoz as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": f"No he podido probar la voz: {e}"}
 
     def listar_modelos(self, motor, clave):
         clave = (clave or "").strip() or self._app.claves.get(motor)
@@ -447,7 +492,8 @@ class Api:
         motor = datos.get("motor", "claude_code")
         if motor not in cerebros.MOTORES:
             return {"ok": False, "error": "Motor desconocido."}
-        nuevas = {motor: datos.get("clave"), "playwright": datos.get("clave_playwright"), "brave": datos.get("clave_brave")}
+        nuevas = {motor: datos.get("clave"), "playwright": datos.get("clave_playwright"), "brave": datos.get("clave_brave"),
+                  "elevenlabs": datos.get("clave_elevenlabs")}
         nuevas = {k: v.strip() for k, v in nuevas.items() if (v or "").strip()}
         if nuevas:
             a.claves.update(nuevas)
@@ -463,6 +509,9 @@ class Api:
         a.config["detector_local"] = bool(datos.get("detector_local", False))
         if datos.get("tema") in ("azul", "rojo"):
             a.config["tema"] = datos["tema"]
+        a.config.update(self._ajustes_voz(datos))
+        voz._avisado.clear()  # con la voz nueva, que vuelva a avisar y a intentarlo
+        voz._descanso.clear()
         a.config["rutinas"] = {k.strip(): v.strip() for k, v in (datos.get("rutinas") or {}).items()
                                if k.strip() and v.strip()}
         if isinstance(datos.get("memoria"), list):

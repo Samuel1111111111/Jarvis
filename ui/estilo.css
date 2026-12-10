@@ -382,6 +382,12 @@ legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--tenue); }
 .lista-atajos { display: grid; gap: 8px; margin: 10px 0; }
 .lista-atajos .atajo { display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 6px; }
 
+.grupo-voz { display: grid; gap: 10px; margin-top: 10px; }
+.grupo-voz[hidden] { display: none; }
+.fila-boton { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.fila-boton select { flex: 1; min-width: 0; }
+.fila-boton .ayuda { margin: 0; }
+
 .lista-rutinas { display: grid; gap: 12px; margin: 10px 0; }
 .lista-rutinas .rutina { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
 .lista-rutinas .rutina textarea { grid-column: 1 / -1; }

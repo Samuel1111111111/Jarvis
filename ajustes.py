@@ -22,7 +22,12 @@ POR_DEFECTO = {
     "tema": "azul",  # colores de la ventana: "azul" o "rojo" (rojo y dorado)
     "segundos_conversacion": 8,
     "minutos_memoria": 10,
-    "velocidad_voz": 185,
+    "velocidad_voz": 185,  # solo para la voz de Windows
+    "voz_motor": "microsoft",  # "microsoft" (gratis), "elevenlabs" (con clave) o "windows" (sin internet)
+    "voz_microsoft": "es-ES-AlvaroNeural",
+    "voz_grave": False,
+    "voz_elevenlabs": "",  # id de la voz
+    "voz_elevenlabs_nombre": "",
     "ruta_navegador": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "atajos": {},
     "rutinas": {},  # nombre -> pasos (uno por línea)
@@ -31,7 +36,8 @@ POR_DEFECTO = {
 }
 
 # Variables de entorno que también valen como clave
-VARIABLES_CLAVE = {"openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY"}
+VARIABLES_CLAVE = {"openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY",
+                   "elevenlabs": "ELEVENLABS_API_KEY"}
 
 
 def normalizar(texto: str) -> str:

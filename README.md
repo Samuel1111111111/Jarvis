@@ -16,6 +16,8 @@ Le hablas y hace cosas en tu PC:
     (Word, el Explorador, Packet Tracer, la configuración de Windows…);
   - **manejar tus archivos**: buscar, leer (PDF, Word…), crear carpetas, mover y renombrar;
   - **buscar en internet** y leer páginas.
+- **Te contesta en voz alta con una voz natural**: gratis con las voces de Microsoft, o la más realista con
+  ElevenLabs.
 - **Rutinas**: varias cosas de una vez con una frase («Jarvis, modo clase»).
 - **Memoria**: «Jarvis, recuerda que la clase de Xarxes es los martes» y lo tendrá en cuenta siempre.
 - Opcional: detecta **«Hey Jarvis»** dentro del PC, sin enviar nada a internet hasta oírlo.
@@ -202,6 +204,18 @@ Botón de la rueda (arriba a la derecha):
   [openWakeWord](https://github.com/dscripka/openWakeWord) y su modelo «hey jarvis». Si no te entiende bien,
   apágalo y vuelve a «Jarvis» a secas.
 - **Rutinas** y **Lo que recuerda**: ver [Rutinas](#rutinas) y [Memoria](#memoria).
+- **Voz de Jarvis**: cómo te contesta en voz alta. Pulsa **Probar voz** para oírla antes de guardar.
+  - **Microsoft** (por defecto): gratis, sin clave y muy natural. Elige la voz (Álvaro, grave y serena, es la
+    recomendada; también hay de México, en catalán, o Andrew, que habla español con acento inglés) y si la
+    quieres **un poco más grave**.
+  - **ElevenLabs**: la más realista. Crea una cuenta gratis en [elevenlabs.io](https://elevenlabs.io), copia tu
+    clave (perfil → *API Keys*), pégala, pulsa **Buscar voces** y Jarvis te marca la que más se parece a un
+    mayordomo británico. El plan gratis trae un cupo pequeño de caracteres al mes; cuando se acaba, Jarvis te
+    avisa y sigue hablando con la voz de Microsoft.
+  - **Windows**: la voz de siempre, sin internet. También es la que usa si las otras fallan.
+
+  No imita la voz de ningún actor de verdad: clonar la voz de una persona sin su permiso no está permitido
+  (ElevenLabs tampoco lo deja). Lo que sí puedes hacer es elegir una voz con ese estilo: grave, tranquila y elegante.
 - **Colores de la ventana**: azul (el de siempre) o rojo y dorado.
 
   ![Colores: azul y rojo y dorado](docs/colores.png)
@@ -244,6 +258,8 @@ Botón de la rueda (arriba a la derecha):
 - **Hace clics donde no es**: si usas escalado de pantalla raro o varias pantallas, Jarvis solo ve la pantalla
   principal. Para pararlo, botón *Parar* o ratón a la esquina de arriba a la izquierda.
 - **No te entiende**: debajo del núcleo ves lo que ha oído. Habla más cerca del micro.
+- **Vuelve a hablar con la voz robótica**: la voz elegida no ha funcionado (sin internet, sin cupo de ElevenLabs
+  o clave mala). Jarvis te dice el motivo en el chat. En Ajustes, pulsa **Probar voz** para comprobarla.
 - **Con «Detectar Hey Jarvis en el PC» no reacciona**: di «Hey Jarvis» en inglés y seguido, o apaga la opción
   en Ajustes para volver a «Jarvis» a secas.
 - **Una rutina no se activa**: di su nombre tal cual («Jarvis, modo clase»). Si la frase es muy larga, lo toma
@@ -251,6 +267,8 @@ Botón de la rueda (arriba a la derecha):
 
 ## Privacidad
 
+- Para hablar con voz natural, el texto de cada respuesta se envía a Microsoft o a ElevenLabs (según la voz
+  que elijas) y vuelve como audio. Con la voz de Windows no sale de tu PC.
 - Solo reacciona cuando oye «Jarvis». Lo que dices se pasa a texto con el reconocimiento de voz de Google
   y se envía a la IA que hayas elegido (con Ollama, la IA no sale de tu PC).
 - En el modo normal, para saber si has dicho «Jarvis», las frases que oye se pasan a texto con Google.
@@ -270,7 +288,7 @@ Botón de la rueda (arriba a la derecha):
 | `web_mcp.py` | Buscar en internet y leer páginas (para las IA que no son Claude). |
 | `herramientas.py` | Conecta las IA que no son Claude con las herramientas (PC, web y Chrome con Playwright MCP). |
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, PowerShell. |
-| `voz.py` | Hablar (voz de Windows), escuchar (micrófono) y detectar «Hey Jarvis» en el PC (openWakeWord). |
+| `voz.py` | Hablar (voces de Microsoft con [edge-tts](https://github.com/rany2/edge-tts), ElevenLabs o Windows), escuchar (micrófono) y detectar «Hey Jarvis» en el PC (openWakeWord). |
 | `ui/` | La interfaz (HTML, CSS y JavaScript, mostrada con pywebview). |
 
 Para probarlo sin micrófono ni ventana: `.venv\Scripts\python jarvis.py --texto`

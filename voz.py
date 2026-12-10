@@ -1,9 +1,43 @@
-"""Hablar en voz alta (voz de Windows) y escuchar el micrófono (reconocimiento de voz de Google).
+"""Hablar en voz alta y escuchar el micrófono (reconocimiento de voz de Google).
 
+Voces: Microsoft (las voces neuronales de Edge, gratis), ElevenLabs (la más realista, con clave) o la de
+Windows (sin internet). Si una falla, se usa la siguiente para no quedarse mudo.
 Opcional: detectar «Hey Jarvis» dentro del PC (openWakeWord), sin enviar nada a internet hasta oírlo.
 """
 
+import hashlib
+import json
 import os
+import tempfile
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+# Voces de Microsoft que se ofrecen en los ajustes (nombre interno: lo que ve el usuario)
+VOCES_MICROSOFT = {
+    "es-ES-AlvaroNeural": "Álvaro: España, grave y serena (recomendada)",
+    "es-ES-ElviraNeural": "Elvira: España",
+    "es-MX-JorgeNeural": "Jorge: México",
+    "es-MX-DaliaNeural": "Dalia: México",
+    "ca-ES-EnricNeural": "Enric: català",
+    "ca-ES-JoanaNeural": "Joana: català",
+    "en-US-AndrewMultilingualNeural": "Andrew: habla español con acento inglés",
+    "en-GB-RyanNeural": "Ryan: inglés británico (para hablarle en inglés)",
+}
+VOZ_POR_DEFECTO = "es-ES-AlvaroNeural"
+MODELO_ELEVENLABS = "eleven_flash_v2_5"  # el más rápido y el que menos cupo gasta
+FRASE_PRUEBA = "Buenos días. Todos los sistemas funcionan con normalidad. ¿En qué puedo ayudarle?"
+
+CARPETA_AUDIO = Path(tempfile.gettempdir()) / "jarvis-voz"
+avisar = lambda texto: None  # noqa: E731  (lo pone la app: enseña un aviso en la ventana)
+_avisado: set[str] = set()
+_descanso: dict[str, float] = {}  # voz -> hasta cuándo no se vuelve a intentar (tras un fallo)
+
+
+class ErrorVoz(Exception):
+    """No se ha podido hablar con esa voz (sin internet, sin cupo, clave mala…)."""
 
 
 def preparar_hilo() -> None:
@@ -16,7 +50,169 @@ def preparar_hilo() -> None:
             pass
 
 
-def decir(texto: str, velocidad: int = 185) -> None:
+def decir(texto: str, config: dict | None = None, claves: dict | None = None) -> None:
+    """Dice el texto con la voz elegida; si falla, con la siguiente (ElevenLabs -> Microsoft -> Windows)."""
+    config, claves = config or {}, claves or {}
+    motor = config.get("voz_motor", "microsoft")
+    cadena = {"elevenlabs": ["elevenlabs", "microsoft", "windows"], "windows": ["windows"]}.get(
+        motor, ["microsoft", "windows"])
+    import time
+
+    for m in cadena:
+        if m != "windows" and time.time() < _descanso.get(m, 0):
+            continue  # falló hace poco: ni se intenta, para no hacer esperar en cada frase
+        try:
+            decir_con(m, texto, config, claves)
+            return
+        except ErrorVoz as e:
+            print(f"(Voz {m}: {e})")
+            _descanso[m] = time.time() + (3600 if "cupo" in str(e) else 120)
+            if m not in _avisado and m != "windows":
+                _avisado.add(m)  # se avisa una vez por sesión, no en cada frase
+                avisar(f"{e} Mientras, hablo con otra voz.")
+
+
+def decir_con(motor: str, texto: str, config: dict, claves: dict) -> None:
+    """Dice el texto con esa voz exactamente, o lanza ErrorVoz (para «Probar voz»)."""
+    if not texto.strip():
+        return
+    if motor == "windows":
+        _decir_windows(texto, config.get("velocidad_voz", 185))
+        return
+    if motor == "elevenlabs":
+        clave, voz = claves.get("elevenlabs"), config.get("voz_elevenlabs")
+        if not clave:
+            raise ErrorVoz("Falta la clave de ElevenLabs.")
+        if not voz:
+            raise ErrorVoz("No has elegido ninguna voz de ElevenLabs.")
+        datos = {"motor": motor, "voz": voz, "modelo": MODELO_ELEVENLABS, "idioma": config.get("idioma", "")}
+        generar = lambda ruta: _elevenlabs(texto, voz, clave, config.get("idioma", "es-ES"), ruta)  # noqa: E731
+    else:
+        voz = config.get("voz_microsoft") or VOZ_POR_DEFECTO
+        tono = "-8Hz" if config.get("voz_grave") else "+0Hz"
+        datos = {"motor": motor, "voz": voz, "tono": tono}
+        generar = lambda ruta: _microsoft(texto, voz, tono, ruta)  # noqa: E731
+    # Las frases cortas («¿Sí?», «Hasta luego.») se guardan: la segunda vez suenan al instante
+    clave_audio = hashlib.sha1(json.dumps([datos, texto], sort_keys=True).encode()).hexdigest()
+    CARPETA_AUDIO.mkdir(exist_ok=True)
+    ruta = CARPETA_AUDIO / f"{clave_audio}.mp3"
+    guardar = len(texto) <= 60
+    if not (guardar and ruta.exists() and ruta.stat().st_size > 0):
+        generar(ruta)
+    try:
+        _reproducir(ruta)
+    finally:
+        if not guardar:
+            ruta.unlink(missing_ok=True)
+
+
+def _microsoft(texto: str, voz: str, tono: str, ruta: Path) -> None:
+    import asyncio
+
+    try:
+        import edge_tts
+    except ImportError:
+        raise ErrorVoz("Falta instalar la voz de Microsoft (vuelve a ejecutar instalar.bat).")
+
+    async def generar():
+        await edge_tts.Communicate(texto, voz, pitch=tono, connect_timeout=8, receive_timeout=30).save(str(ruta))
+
+    try:
+        asyncio.run(generar())
+    except Exception as e:
+        ruta.unlink(missing_ok=True)
+        raise ErrorVoz(f"No he podido usar la voz de Microsoft ({type(e).__name__}); ¿hay internet?")
+    if not ruta.exists() or ruta.stat().st_size == 0:
+        ruta.unlink(missing_ok=True)
+        raise ErrorVoz("La voz de Microsoft no ha devuelto audio.")
+
+
+def _peticion_elevenlabs(url: str, clave: str, datos: dict | None = None) -> bytes:
+    cuerpo = json.dumps(datos).encode() if datos is not None else None
+    peticion = urllib.request.Request(url, data=cuerpo, headers={"xi-api-key": clave, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(peticion, timeout=30) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        detalle = e.read().decode("utf-8", "replace")
+        print(f"(ElevenLabs {e.code}: {detalle[:300]})")
+        if "quota" in detalle.lower() or "credits" in detalle.lower():
+            raise ErrorVoz("Se ha acabado el cupo de ElevenLabs de este mes.")
+        if e.code == 401:
+            raise ErrorVoz("La clave de ElevenLabs no vale.")
+        if e.code == 429:
+            raise ErrorVoz("ElevenLabs está saturado o has hecho demasiadas peticiones seguidas.")
+        if e.code == 404:
+            raise ErrorVoz("Esa voz de ElevenLabs ya no existe; elige otra en los ajustes.")
+        raise ErrorVoz(f"ElevenLabs ha dado un error ({e.code}).")
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise ErrorVoz(f"No he podido conectar con ElevenLabs ({e}).")
+
+
+def _elevenlabs(texto: str, voz: str, clave: str, idioma: str, ruta: Path) -> None:
+    datos = {"text": texto, "model_id": MODELO_ELEVENLABS}
+    codigo = idioma[:2].lower()
+    if codigo in ("es", "en"):
+        datos["language_code"] = codigo  # que una voz inglesa pronuncie bien el español
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{urllib.parse.quote(voz)}?output_format=mp3_44100_128"
+    audio = _peticion_elevenlabs(url, clave, datos)
+    if not audio:
+        raise ErrorVoz("ElevenLabs no ha devuelto audio.")
+    ruta.write_bytes(audio)
+
+
+def voces_elevenlabs(clave: str) -> tuple[list[dict], str]:
+    """Las voces de tu cuenta de ElevenLabs y la que más se parece a un mayordomo británico."""
+    datos = json.loads(_peticion_elevenlabs("https://api.elevenlabs.io/v1/voices", clave))
+    voces = []
+    for v in datos.get("voices", []):
+        etiquetas = v.get("labels") or {}
+        detalles = ", ".join(x for x in (etiquetas.get("accent"), etiquetas.get("gender"), etiquetas.get("age"),
+                                         etiquetas.get("description")) if x)
+        voces.append({"id": v["voice_id"], "nombre": v.get("name", "?"), "detalles": detalles,
+                      "_etiquetas": {k: str(x).lower() for k, x in etiquetas.items()}})
+
+    def puntos(v):
+        e = v["_etiquetas"]
+        texto = " ".join(e.values())
+        return (("british" in e.get("accent", "")) * 4 + (e.get("gender") == "male") * 3
+                + sum(p in texto for p in ("calm", "deep", "warm", "sophisticated", "authoritative", "middle")))
+
+    recomendada = max(voces, key=puntos)["id"] if voces else ""
+    for v in voces:
+        del v["_etiquetas"]
+    return voces, recomendada
+
+
+_bloqueo_audio = threading.Lock()
+
+
+def _reproducir(ruta: Path) -> None:
+    """Reproduce el mp3 y espera a que acabe (Windows: sin librerías, con el reproductor del sistema)."""
+    if os.name != "nt":
+        print(f"(Audio listo en {ruta}; solo se reproduce en Windows)")
+        return
+    import ctypes
+
+    mci = ctypes.windll.winmm.mciSendStringW
+    alias = f"jarvisvoz{threading.get_ident()}"
+
+    def orden(texto: str) -> None:
+        codigo = mci(texto, None, 0, 0)
+        if codigo:
+            error = ctypes.create_unicode_buffer(256)
+            ctypes.windll.winmm.mciGetErrorStringW(codigo, error, 256)
+            raise ErrorVoz(f"No he podido reproducir el audio: {error.value}")
+
+    with _bloqueo_audio:  # una frase detrás de otra, nunca dos a la vez
+        orden(f'open "{ruta}" type mpegvideo alias {alias}')
+        try:
+            orden(f"play {alias} wait")
+        finally:
+            mci(f"close {alias}", None, 0, 0)
+
+
+def _decir_windows(texto: str, velocidad: int = 185) -> None:
     try:
         import pyttsx3
 

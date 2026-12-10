@@ -303,6 +303,52 @@ function filaRutina(nombre = "", pasos = "") {
   return n;
 }
 
+function alCambiarVoz() {
+  const motor = $("voz-motor").value;
+  $("grupo-voz-microsoft").hidden = motor !== "microsoft";
+  $("grupo-voz-elevenlabs").hidden = motor !== "elevenlabs";
+  $("ayuda-voz").textContent = "";
+}
+
+function rellenarVocesElevenlabs(voces, elegida, nombreElegida) {
+  const sel = $("voz-elevenlabs");
+  sel.replaceChildren();
+  if (!voces.length && !elegida) sel.appendChild(opcion("", "Pulsa Buscar voces"));
+  if (elegida && !voces.some((v) => v.id === elegida)) sel.appendChild(opcion(elegida, nombreElegida || elegida));
+  for (const v of voces) sel.appendChild(opcion(v.id, v.detalles ? `${v.nombre}: ${v.detalles}` : v.nombre));
+  sel.value = elegida || "";
+}
+
+function datosVoz() {
+  const sel = $("voz-elevenlabs");
+  return {
+    voz_motor: $("voz-motor").value, voz_microsoft: $("voz-microsoft").value, voz_grave: $("voz-grave").checked,
+    voz_elevenlabs: sel.value, voz_elevenlabs_nombre: sel.value ? sel.selectedOptions[0].textContent.split(":")[0] : "",
+    clave_elevenlabs: $("clave-elevenlabs").value,
+  };
+}
+
+async function buscarVoces() {
+  const boton = $("buscar-voces");
+  boton.disabled = true; boton.textContent = "Buscando…";
+  const r = await api.listar_voces($("clave-elevenlabs").value);
+  boton.disabled = false; boton.textContent = "Buscar voces";
+  if (!r.ok) { $("ayuda-voz").textContent = r.error; return; }
+  rellenarVocesElevenlabs(r.voces, $("voz-elevenlabs").value || r.recomendada);
+  $("ayuda-voz").textContent = r.voces.length
+    ? "Te he marcado la que más se parece a un mayordomo británico. Pulsa Probar voz."
+    : "Tu cuenta no tiene voces. Añade alguna en la web de ElevenLabs.";
+}
+
+async function probarVoz() {
+  const boton = $("probar-voz");
+  boton.disabled = true; boton.textContent = "Hablando…";
+  $("ayuda-voz").textContent = "";
+  const r = await api.probar_voz(datosVoz());
+  boton.disabled = false; boton.textContent = "Probar voz";
+  if (!r.ok) $("ayuda-voz").textContent = r.error;
+}
+
 let memoria = [];
 function pintarMemoria() {
   const lista = $("lista-memoria");
@@ -347,6 +393,15 @@ async function abrirAjustes() {
   $("detector-local").checked = datosAjustes.detector_local;
   $("idioma").value = datosAjustes.idioma;
   $("tema").value = datosAjustes.tema || "azul";
+  $("voz-microsoft").replaceChildren();
+  for (const [id, texto] of Object.entries(datosAjustes.voces_microsoft || {})) $("voz-microsoft").appendChild(opcion(id, texto));
+  $("voz-motor").value = datosAjustes.voz_motor || "microsoft";
+  $("voz-microsoft").value = datosAjustes.voz_microsoft;
+  $("voz-grave").checked = datosAjustes.voz_grave;
+  $("clave-elevenlabs").value = "";
+  $("clave-elevenlabs").placeholder = datosAjustes.tiene_clave.elevenlabs ? "Ya hay una clave guardada" : "Pega aquí tu clave";
+  rellenarVocesElevenlabs([], datosAjustes.voz_elevenlabs, datosAjustes.voz_elevenlabs_nombre);
+  alCambiarVoz();
   $("lista-atajos").replaceChildren();
   for (const [n, u] of Object.entries(datosAjustes.atajos)) filaAtajo(n, u);
   $("lista-rutinas").replaceChildren();
@@ -396,7 +451,7 @@ async function guardarAjustes() {
     motor: motorElegido(), modelo: $("modelo").value, clave: $("clave").value,
     usar_chrome: $("usar-chrome").checked, idioma: $("idioma").value, atajos,
     esfuerzo: $("esfuerzo").value, control_pc: $("control-pc").checked, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
-    detector_local: $("detector-local").checked, rutinas, memoria, tema: $("tema").value,
+    detector_local: $("detector-local").checked, rutinas, memoria, tema: $("tema").value, ...datosVoz(),
     clave_playwright: $("clave-playwright").value, clave_brave: $("clave-brave").value,
   });
   boton.disabled = false; boton.textContent = "Guardar";
@@ -445,6 +500,10 @@ function conectarBotones() {
   $("buscar-modelos").onclick = buscarModelos;
   $("anadir-atajo").onclick = () => filaAtajo().focus();
   $("anadir-rutina").onclick = () => filaRutina().focus();
+  $("voz-motor").onchange = alCambiarVoz;
+  $("buscar-voces").onclick = buscarVoces;
+  $("probar-voz").onclick = probarVoz;
+  $("enlace-elevenlabs").onclick = (e) => { e.preventDefault(); api.abrir_web("https://elevenlabs.io/app/settings/api-keys"); };
   $("enlace-clave").onclick = (e) => { e.preventDefault(); if (e.target.dataset.url) api.abrir_web(e.target.dataset.url); };
   $("enlace-playwright").onclick = (e) => { e.preventDefault(); api.abrir_web("https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm"); };
   $("enlace-brave").onclick = (e) => { e.preventDefault(); api.abrir_web("https://brave.com/search/api/"); };

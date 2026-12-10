@@ -227,6 +227,35 @@
     </fieldset>
 
     <fieldset>
+      <legend>Voz de Jarvis</legend>
+      <select id="voz-motor" aria-label="Qué voz usa">
+        <option value="microsoft">Microsoft: gratis y muy natural (recomendada)</option>
+        <option value="elevenlabs">ElevenLabs: la más realista (necesita clave)</option>
+        <option value="windows">Windows: sin internet, más robótica</option>
+      </select>
+      <div id="grupo-voz-microsoft" class="grupo-voz">
+        <select id="voz-microsoft" aria-label="Voz de Microsoft"></select>
+        <label class="interruptor">
+          <input type="checkbox" id="voz-grave">
+          <span></span>
+          Un poco más grave
+        </label>
+      </div>
+      <div id="grupo-voz-elevenlabs" class="grupo-voz" hidden>
+        <input type="password" id="clave-elevenlabs" autocomplete="off" aria-label="Clave de ElevenLabs">
+        <p class="ayuda"><a href="#" id="enlace-elevenlabs">Conseguir una clave</a> (en tu perfil de ElevenLabs, «API Keys»). Se guarda solo en este PC. El plan gratis trae un cupo pequeño al mes; cuando se acaba, Jarvis sigue con la voz de Microsoft.</p>
+        <div class="fila-boton">
+          <select id="voz-elevenlabs" aria-label="Voz de ElevenLabs"></select>
+          <button class="boton" id="buscar-voces" type="button">Buscar voces</button>
+        </div>
+      </div>
+      <div class="fila-boton">
+        <button class="boton" id="probar-voz" type="button">Probar voz</button>
+        <p class="ayuda" id="ayuda-voz"></p>
+      </div>
+    </fieldset>
+
+    <fieldset>
       <legend>Colores de la ventana</legend>
       <select id="tema" aria-label="Colores de la ventana">
         <option value="azul">Azul (el de siempre)</option>
