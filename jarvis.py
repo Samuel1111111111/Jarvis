@@ -19,6 +19,7 @@ import time
 import urllib.parse
 
 import acciones
+import dictado
 import enrutador
 import extras
 import idioma
@@ -38,7 +39,8 @@ if sys.stdout is None or sys.stderr is None:
     sys.stdout = sys.stderr = open(BASE / "jarvis.log", "a", encoding="utf-8", buffering=1)
 
 COLORES_ICONO = {"esperando": (79, 216, 255), "escuchando": (61, 255, 176), "pensando": (255, 181, 71),
-                 "hablando": (79, 216, 255), "pausado": (110, 130, 150), "error": (255, 93, 108)}
+                 "hablando": (79, 216, 255), "pausado": (110, 130, 150), "error": (255, 93, 108),
+                 "dictando": (190, 140, 255)}
 
 
 def quitar_palabra_clave(texto: str, claves: list[str]) -> str | None:
@@ -91,6 +93,11 @@ class App:
         self.n_orden = self.n_hablado = 0  # para no decir «Un momento» si ya ha contestado
         self.confirmacion = threading.Event()
         self.tecla = teclas.TeclaGlobal(self.escuchar_ya, self._tecla_ocupada)
+        self.tecla_dictado = teclas.TeclaGlobal(self.alternar_dictado, self._tecla_ocupada)
+        self.dictando = False  # modo dictado: lo que dices se escribe donde está el cursor
+        self.dictado_catalan = False
+        self.ultimo_dictado = 0.0
+        self.escritor = dictado.Escritor()
         self.respuesta_confirmacion = False
         self.ventana = None
         self.icono = None
@@ -167,6 +174,16 @@ class App:
             self.n_orden += 1
             if self.config.get("idioma") == "es-ca":
                 self.config["ultima_lengua"] = "ca" if ca else "es"  # para el resumen de la mañana
+            pedido = None if rutina else dictado.entender(orden)
+            if pedido is not None:  # «dicta» o «dicta hola qué tal»: sin IA
+                extras.contar(self.config, "sin_ia")
+                if pedido["texto"]:
+                    self.escritor.reiniciar()
+                    escrito = self.escritor.escribir(dictado.limpiar(pedido["texto"], ca))
+                    self.mensaje("jarvis", ("He escrit: " if ca else "He escrito: ") + escrito.strip())
+                else:
+                    self.empezar_dictado(ca)
+                return
             directa = None if rutina else (rapido.orden_directa(orden, ca) or extras.orden_sin_ia(self.config, orden, ca))
             if directa:  # la hora, el volumen, abrir algo, recordatorios, el tiempo, notas…: al instante y sin IA
                 extras.contar(self.config, "sin_ia")
@@ -196,6 +213,71 @@ class App:
                 print(f"(Error inesperado: {e!r})")
                 self.poner_estado("error")
                 self.hablar("Algo ha fallado. Mira el registro.")
+
+    # ---------------------------------------------------------------- dictado
+    def empezar_dictado(self, ca: bool | None = None) -> None:
+        if self.oido is None:
+            self.hablar("No encuentro ningún micrófono para dictar.")
+            return
+        if ca is None:
+            ca = idioma.lengua_habitual(self.config) == "ca"
+        self.dictado_catalan = ca
+        self.escritor.reiniciar()
+        self.hablar("Dicto. Digues «fi del dictat» quan acabis." if ca else
+                    "Dicto. Di «fin del dictado» cuando acabes.", ca)
+        self.dictando, self.ultimo_dictado = True, time.time()
+        self.poner_estado("dictando")
+
+    def terminar_dictado(self, decirlo: bool = True) -> None:
+        if not self.dictando:
+            return
+        self.dictando = False
+        if decirlo:
+            pitido()
+            self.hablar("Fi del dictat." if self.dictado_catalan else "Fin del dictado.", self.dictado_catalan)
+        self.poner_estado("esperando")
+
+    def alternar_dictado(self) -> None:
+        """La tecla del dictado: empieza o acaba."""
+        if self.dictando:
+            self.terminar_dictado()
+        else:
+            pitido()
+
+            def empezar():
+                with self.ocupado:  # si está contestando, empieza cuando acabe
+                    self.empezar_dictado()
+            threading.Thread(target=empezar, daemon=True).start()
+
+    def dictar(self, texto: str | None) -> None:
+        """Lo que se oye mientras dicta: se escribe donde está el cursor (o es una orden del dictado)."""
+        if not texto:
+            if time.time() - self.ultimo_dictado > self.config.get("segundos_fin_dictado", 90):
+                self.terminar_dictado()  # mucho rato callado: se acaba solo
+            return
+        self.ultimo_dictado = time.time()
+        self.emitir({"tipo": "oido", "texto": texto})
+        orden = quitar_palabra_clave(texto, self.config["palabras_clave"])
+        if orden is not None:  # «Jarvis, …»: acaba el dictado y atiende la orden, como siempre
+            if not orden or dictado.es_fin(orden):
+                self.terminar_dictado()
+            else:
+                self.terminar_dictado(decirlo=False)
+                self.atender(orden, nueva_interaccion=True)
+                self.poner_estado("esperando")
+            return
+        if dictado.es_fin(texto):
+            self.terminar_dictado()
+        elif dictado.es_borrar(texto):
+            self.escritor.borrar_ultimo()
+        else:
+            ca = idioma.en_catalan(self.config, texto) if self.config.get("idioma") == "es-ca" else self.dictado_catalan
+            try:
+                self.escritor.escribir(dictado.limpiar(texto, ca, inicio=self.escritor.empieza_frase()))
+            except Exception as e:
+                print(f"(Dictado: {e!r})")
+                self.terminar_dictado(decirlo=False)
+                self.hablar("No he podido escribir. ¿Tienes el cursor en algún sitio donde se pueda escribir?")
 
     def escuchar_ya(self) -> bool:
         """El botón del micrófono o la tecla para hablar: escucha la orden sin esperar a «Jarvis»."""
@@ -335,14 +417,20 @@ class App:
             if self.pausado:
                 time.sleep(0.3)
                 continue
+            if self.dictando:  # dictando: todo lo que dices se escribe, sin decir «Jarvis»
+                self.dictar(self.oido.escuchar(espera=10, limite=30))
+                continue
             manual = time.time() < self.escucha_manual_hasta
             if self.oido.local and not manual:
                 # «Hey Jarvis» se detecta en el PC: no sale nada a internet hasta oírlo
                 texto = self.oido.esperar_jarvis(lambda: self.pausado or self.saliendo or not self.oido.local
-                                                 or time.time() < self.escucha_manual_hasta)
+                                                 or time.time() < self.escucha_manual_hasta or self.dictando)
             else:
                 texto = self.oido.escuchar(espera=8 if self.oido.local else None)
             if not texto or self.pausado:
+                continue
+            if self.dictando:  # ha empezado a dictar (con la tecla) mientras escuchaba
+                self.dictar(texto)
                 continue
             self.emitir({"tipo": "oido", "texto": texto})
             orden = quitar_palabra_clave(texto, self.config["palabras_clave"])
@@ -367,11 +455,14 @@ class App:
                     break
                 self.atender(orden, nueva_interaccion=nueva)
                 nueva = False
+                if self.dictando:  # «Jarvis, dicta»: sigue el bucle del dictado
+                    break
                 self.poner_estado("escuchando")
                 orden = self.oido.escuchar(espera=self.config.get("segundos_conversacion", 8))
                 if orden:
                     self.emitir({"tipo": "oido", "texto": orden})
-            self.poner_estado("esperando")
+            if not self.dictando:
+                self.poner_estado("esperando")
 
     # ------------------------------------------------------- ventana y bandeja
     def mostrar(self) -> None:
@@ -395,6 +486,7 @@ class App:
             self.ventana.destroy()
 
     def alternar_pausa(self) -> bool:
+        self.dictando = False  # en pausa no se dicta
         self.pausado = not self.pausado
         self.poner_estado("pausado" if self.pausado else "esperando")
         return self.pausado
@@ -448,6 +540,7 @@ class App:
         threading.Thread(target=self.bucle_recordatorios, daemon=True).start()
         if not MODO_TEXTO:
             self.tecla.cambiar(self.config.get("tecla_hablar", "ctrl+alt+j"))
+            self.tecla_dictado.cambiar(self.config.get("tecla_dictado", "ctrl+alt+d"))
         # La voz del PC tarda unos segundos en cargarse: se carga ya, por detrás
         threading.Thread(target=voz.preparar_voz_local, args=(self.config, self.claves), daemon=True).start()
         try:
@@ -525,6 +618,7 @@ class Api:
             "control_pc": c.get("control_pc", True),
             "nuevo_chat_al_cambiar_tema": c.get("nuevo_chat_al_cambiar_tema", True),
             "frase_espera": c.get("frase_espera", True), "tecla_hablar": c.get("tecla_hablar", "ctrl+alt+j"),
+            "tecla_dictado": c.get("tecla_dictado", "ctrl+alt+d"),
             "detector_local": c.get("detector_local", False),
             "modelo_segun_dificultad": c.get("modelo_segun_dificultad", True), "ia_local": c.get("ia_local", False),
             "modelo_local": c.get("modelo_local", "qwen3:8b"), "ollama": self._estado_ollama(),
@@ -626,6 +720,10 @@ class Api:
         if datos.get("tecla_hablar") in teclas.TECLAS:
             a.config["tecla_hablar"] = datos["tecla_hablar"]
             a.tecla.cambiar(a.config["tecla_hablar"])
+        if datos.get("tecla_dictado") in teclas.TECLAS and (not datos["tecla_dictado"]
+                                                           or datos["tecla_dictado"] != a.config.get("tecla_hablar")):
+            a.config["tecla_dictado"] = datos["tecla_dictado"]
+            a.tecla_dictado.cambiar(a.config["tecla_dictado"])
         a.config["detector_local"] = bool(datos.get("detector_local", False))
         a.config["modelo_segun_dificultad"] = bool(datos.get("modelo_segun_dificultad", True))
         a.config["ia_local"] = bool(datos.get("ia_local", False))

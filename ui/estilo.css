@@ -37,6 +37,7 @@ body[data-tema="rojo"] {
 body[data-estado="escuchando"] { --acento: var(--verde); }
 body[data-estado="pensando"]   { --acento: var(--ambar); }
 body[data-estado="pausado"]    { --acento: var(--gris); }
+body[data-estado="dictando"]   { --acento: #be8cff; }
 body[data-estado="error"]      { --acento: var(--rojo); }
 
 * { box-sizing: border-box; }

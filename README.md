@@ -25,12 +25,14 @@ te avisa, te pone música… Con tu plan de Claude o de ChatGPT, o **totalmente 
 > «Jarvis, mira qué tareas tengo pendientes en el Moodle»
 > «Jarvis, avísame en 10 minutos de sacar la pizza»
 > «Jarvis, posa música de Txarango»
+> «Jarvis, dicta» … y escribe lo que digas en Word, el correo o WhatsApp
 
 | | |
 |---|---|
 | **Hace, no solo habla** | Usa tu Chrome con tus sesiones (Moodle, Gmail…), cualquier programa (mira la pantalla, ratón y teclado) y tus archivos. |
 | **Gratis si quieres** | Groq, Gemini u Ollama, y te oye y habla en tu PC. Con Claude o ChatGPT usa tu plan, sin pagar más. |
 | **Gasta lo mínimo** | La hora, recordatorios, el tiempo, tu música, Wikipedia, apagar el PC… sin IA. Lo demás, con el modelo justo. |
+| **Dictado gratis** | «Jarvis, dicta» y lo que digas se escribe en cualquier programa, con puntos y comas. Sin IA. |
 | **Castellano y catalán** | A la vez: te contesta en el que le hables. |
 | **Se instala solo** | Un `.exe` con asistente que lo pone todo, Python incluido, sin permisos de administrador. |
 | **Con cuidado** | Pregunta antes de lo que no se puede deshacer y la IA no puede abrir tus claves ni contraseñas. |
@@ -60,6 +62,8 @@ te avisa, te pone música… Con tu plan de Claude o de ChatGPT, o **totalmente 
 - **Resumen del día**: «Jarvis, buenos días» y te dice la hora, el tiempo y tus recordatorios de hoy.
 - Opcional: detecta **«Hey Jarvis»** dentro del PC, sin enviar nada a internet hasta oírlo.
 - **Tecla para hablarle** sin decir «Jarvis» (Ctrl + Alt + J), aunque la ventana esté escondida.
+- **Dictado**: «Jarvis, dicta» y todo lo que digas se escribe donde tengas el cursor (Word, el correo, el Moodle,
+  WhatsApp…), en castellano o en catalán, sin gastar IA. También con la tecla Ctrl + Alt + D.
 - Cuando la IA tiene que trabajar (buscar, mirar la pantalla, usar el navegador) dice al momento **«Un momento,
   señor»**, y en la ventana ves qué está haciendo: así no parece que se haya colgado.
 - Se queda en segundo plano junto al reloj y se abre solo al encender el PC.
@@ -239,6 +243,33 @@ El tiempo viene de [Open-Meteo](https://open-meteo.com), gratis y sin clave.
   apagar, reiniciar, suspender o cerrar la sesión pregunta antes; al apagar espera 10 segundos, por si dices
   «**cancela el apagado**».
 
+### Dictado
+
+Para escribir hablando en cualquier programa, sin gastar IA y sin dejar de ser «modo Alexa»:
+
+1. Pon el cursor donde quieras escribir (un Word, un correo, el chat de WhatsApp, una tarea del Moodle…).
+2. Di **«Jarvis, dicta»** (o «Jarvis, modo dictado» / «Jarvis, dicta'm»). Contesta «Dicto».
+3. Habla normal: todo lo que digas se escribe, **sin repetir «Jarvis»**. Quita los «eh» y «mmm».
+4. Acaba con **«fin del dictado»** («fi del dictat»), o di **«Jarvis, …»** con otra orden: deja de dictar y
+   la hace. Si te quedas callado minuto y medio, también acaba solo.
+
+Mientras dictas:
+
+| Dices | Escribe |
+|---|---|
+| «punto» (al final de la frase) · «punto y seguido» | `.` |
+| «coma» · «punto y coma» · «dos puntos» | `,` `;` `:` |
+| «punto y aparte» · «nueva línea» · «nuevo párrafo» | `.` y salto de línea · salto de línea · línea en blanco |
+| «abre interrogación» … «cierra interrogación» | `¿…?` (igual con exclamación, paréntesis y comillas) |
+| «borra eso» («esborra això») | borra lo último que ha escrito |
+
+En catalán: «punt», «coma», «punt i a part», «obre interrogant»… Pone mayúscula al empezar cada frase.
+
+- **Una frase suelta**: «Jarvis, dicta llego en cinco minutos punto» escribe solo eso.
+- **Con tecla**: **Ctrl + Alt + D** empieza y acaba el dictado (se puede cambiar en Ajustes).
+- Escribe pegando (para que salgan bien las tildes y la ñ) y luego te deja el portapapeles como estaba.
+- Con **Whisper** (*Ajustes → Cómo te oye*) entiende mejor y nada sale de tu PC.
+
 ### Castellano y catalán
 
 En *Ajustes → Idioma* elige **«Español y català a la vez»** y en *Cómo te oye*, **Whisper** (Google solo
@@ -330,6 +361,8 @@ Botón de la rueda (arriba a la derecha):
 - **Tecla para hablarle sin decir «Jarvis»**: Ctrl + Alt + J (por defecto), Ctrl + Alt + Espacio, F9 o
   ninguna. Funciona aunque Jarvis esté escondido: pulsa, suena un pitido y dile la orden. Si otro programa ya
   usa esa tecla, Jarvis te avisa para que elijas otra.
+- **Dictado**: la tecla que empieza y acaba el dictado: Ctrl + Alt + D (por defecto), F8 o ninguna (solo con
+  la voz, «Jarvis, dicta»). Ver [Dictado](#dictado).
 - **Controlar todo el PC**: Jarvis hace capturas de pantalla, mueve el ratón, hace clics,
   escribe y pulsa teclas en cualquier programa. Para pararlo en cualquier momento: botón **Parar** (bajo el
   núcleo), icono junto al reloj → *Parar lo que está haciendo*, o lleva el ratón de golpe a la **esquina de
@@ -421,6 +454,7 @@ Botón de la rueda (arriba a la derecha):
 - «Jarvis, léete el PDF del tema 4 y hazme un resumen» *(control del PC)*
 - «Jarvis, activa el modo oscuro en la configuración de Windows» *(control del PC)*
 - «Jarvis, modo clase» *(rutina)*
+- «Jarvis, dicta» y luego «hola Marta coma mañana no puedo ir punto» *(dictado, en el programa donde tengas el cursor)*
 - «Jarvis, recuerda que el examen de Xarxes es el 15 de enero» y, días después, «Jarvis, ¿cuándo era el examen?»
 
 ## Si algo falla
@@ -482,7 +516,8 @@ Botón de la rueda (arriba a la derecha):
 | `rapido.py` | Lo que hace sin IA (la hora, el volumen, abrir cosas) y saber si cambias de tema. |
 | `ordenes.py` | Más órdenes sin IA: apagar, bloquear y capturas, notas, tu música y Wikipedia. |
 | `secretos.py` | Los archivos con claves o contraseñas que la IA nunca puede abrir. |
-| `teclas.py` | La tecla para hablarle sin decir «Jarvis» (RegisterHotKey de Windows). |
+| `teclas.py` | Las teclas para hablarle sin decir «Jarvis» y para dictar (RegisterHotKey de Windows). |
+| `dictado.py` | El dictado: entender «dicta», poner signos y quitar muletillas con reglas, y escribir donde está el cursor. |
 | `idioma.py` | Saber si le hablas en castellano o en catalán (sin IA) y decir la hora y la fecha en los dos. |
 | `enrutador.py` | Cada orden a la IA más barata que pueda con ella, el modelo según la dificultad y las reservas. |
 | `extras.py` | Recordatorios, el tiempo, el resumen del día, la memoria automática y el contador de ahorro. |
@@ -502,6 +537,9 @@ Para probarlo sin micrófono ni ventana: `.venv\Scripts\python jarvis.py --texto
   pruébalo con `.venv\Scripts\python jarvis.py --texto`.
 - **¿Te sirve?** Dale una ⭐ arriba a la derecha y compártelo: así lo encuentra más gente.
 
+  [![Compartir en X](https://img.shields.io/badge/Compartir_en_X-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/intent/tweet?text=Jarvis%3A%20el%20asistente%20de%20voz%20de%20Iron%20Man%20para%20Windows%2C%20en%20espa%C3%B1ol%20y%20en%20catal%C3%A0.%20Gratis%20y%20de%20c%C3%B3digo%20abierto&url=https%3A%2F%2Fgithub.com%2FSamuel1111111111%2FJarvis)
+  [![Compartir en WhatsApp](https://img.shields.io/badge/Compartir_en_WhatsApp-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)](https://wa.me/?text=Jarvis%2C%20el%20asistente%20de%20voz%20de%20Iron%20Man%20para%20Windows%20%28gratis%29%3A%20https%3A%2F%2Fgithub.com%2FSamuel1111111111%2FJarvis)
+
 ## In English
 
 **JARVIS is an Iron Man–style voice assistant for Windows 10 and 11.** The app and docs are in Spanish, and it
@@ -516,6 +554,8 @@ mouse and keyboard, manages your files, sets reminders, plays your music and mor
   your quota runs out, it switches to a free AI.
 - **Voice**: Whisper speech recognition on your PC, a custom British-butler voice (local or ElevenLabs) or free
   Microsoft voices. Optional on-device «Hey Jarvis» wake word and a global push-to-talk key.
+- **Dictation**: say «Jarvis, dicta» and everything you say is typed wherever your cursor is, with punctuation
+  and filler words removed, no AI needed (Spanish and Catalan).
 - **Careful**: it asks before anything irreversible, and the AI can't open files holding keys or passwords.
 - **Install**: download [Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Instalador.exe)
   and follow the wizard: it installs everything, Python included, without admin rights.
@@ -532,6 +572,8 @@ sessió iniciada (Moodle, Gmail…), fa servir programes, gestiona els fitxers, 
 - Moltes ordres **no gasten IA**: «quina hora és?», «avisa'm d'aquí a 10 minuts de treure la pizza», «quin temps
   farà demà?», «posa música de Txarango», «qui és Pau Casals?», «apunta: comprar llet», «bloqueja l'ordinador».
 - En català parla amb la veu catalana de Microsoft.
+- **Dictat**: «Jarvis, dicta'm» i tot el que diguis s'escriu on tinguis el cursor (Word, el correu, WhatsApp…),
+  amb «punt», «coma», «punt i a part»… Acaba amb «fi del dictat». Sense IA.
 - **Per instal·lar-lo**: baixa [Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Instalador.exe)
   i segueix l'assistent. Després, a *Ajustes → Idioma*, tria **«Español y català a la vez»** i, a *Cómo te oye*,
   **Whisper**.

@@ -3,6 +3,16 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, descarga
 [Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest).
 
+## 1.3.0
+
+- **Dictado**: di «Jarvis, dicta» y todo lo que digas se escribe donde tengas el cursor (Word, el correo,
+  el Moodle, WhatsApp…), sin repetir «Jarvis» y sin gastar IA. Sigue en modo Alexa: no hay que tocar nada.
+  - «Punto», «coma», «punto y aparte», «abre interrogación»… se convierten en signos, y quita los «eh» y «mmm».
+  - «Borra eso» quita lo último. «Fin del dictado», o «Jarvis» y otra orden, para acabar.
+  - En catalán también: «Jarvis, dicta'm», «punt i a part», «fi del dictat».
+  - «Jarvis, dicta llego en cinco minutos» escribe solo esa frase.
+  - Con tecla: Ctrl + Alt + D empieza y acaba (se puede cambiar en Ajustes).
+
 ## 1.2.0
 
 - **«Un momento, señor»**: cuando la IA se pone a trabajar (buscar en internet, mirar la pantalla, usar el

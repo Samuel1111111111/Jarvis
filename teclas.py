@@ -12,8 +12,9 @@ WM_HOTKEY, WM_QUIT = 0x0312, 0x0012
 
 # Ctrl+Espacio no: lo usan VS Code y el cambio de idioma del teclado
 TECLAS = {"ctrl+alt+j": (MOD_CONTROL | MOD_ALT, 0x4A), "ctrl+alt+space": (MOD_CONTROL | MOD_ALT, 0x20),
-          "f9": (0, 0x78), "": None}
-NOMBRES = {"ctrl+alt+j": "Ctrl + Alt + J", "ctrl+alt+space": "Ctrl + Alt + Espacio", "f9": "F9"}
+          "f9": (0, 0x78), "ctrl+alt+d": (MOD_CONTROL | MOD_ALT, 0x44), "f8": (0, 0x77), "": None}
+NOMBRES = {"ctrl+alt+j": "Ctrl + Alt + J", "ctrl+alt+space": "Ctrl + Alt + Espacio", "f9": "F9",
+           "ctrl+alt+d": "Ctrl + Alt + D", "f8": "F8"}
 
 
 class TeclaGlobal:

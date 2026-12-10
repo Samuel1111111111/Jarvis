@@ -31,6 +31,8 @@ POR_DEFECTO = {
     "nuevo_chat_al_cambiar_tema": True,
     "frase_espera": True,  # «Un momento» en cuanto la IA se pone a usar herramientas
     "tecla_hablar": "ctrl+alt+j",  # tecla para hablarle sin decir «Jarvis» (vacío: ninguna)
+    "tecla_dictado": "ctrl+alt+d",  # empieza y acaba el dictado (vacío: ninguna)
+    "segundos_fin_dictado": 90,  # tanto rato callado dictando: se acaba solo
     "detector_local": False,  # «Hey Jarvis» detectado en el PC, sin internet
     "oido_motor": "google",  # o «whisper»: tu voz pasa a texto en tu PC, gratis y sin límite (ver voz.Whisper)
     "modelo_whisper": "small",

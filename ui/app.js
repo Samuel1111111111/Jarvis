@@ -11,6 +11,7 @@ const ESTADOS = {
   pensando:   { pill: "Pensando",   frase: "Un momento…" },
   hablando:   { pill: "Hablando",   frase: null },
   pausado:    { pill: "En pausa",   frase: "En pausa. No escucho hasta que me reanudes." },
+  dictando:   { pill: "Dictando",   frase: "Escribo lo que digas donde tengas el cursor. Di «fin del dictado» para acabar." },
   error:      { pill: "Error",      frase: null },
 };
 
@@ -440,6 +441,7 @@ async function abrirAjustes() {
   $("nuevo-chat-tema").checked = datosAjustes.nuevo_chat_al_cambiar_tema;
   $("frase-espera").checked = datosAjustes.frase_espera !== false;
   $("tecla-hablar").value = datosAjustes.tecla_hablar ?? "ctrl+alt+j";
+  $("tecla-dictado").value = datosAjustes.tecla_dictado ?? "ctrl+alt+d";
   $("detector-local").checked = datosAjustes.detector_local;
   $("modelo-auto").checked = datosAjustes.modelo_segun_dificultad;
   $("reservas").checked = datosAjustes.reservas_automaticas;
@@ -518,6 +520,7 @@ async function guardarAjustes() {
     usar_chrome: $("usar-chrome").checked, idioma: $("idioma").value, atajos,
     esfuerzo: $("esfuerzo").value, control_pc: $("control-pc").checked, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
     frase_espera: $("frase-espera").checked, tecla_hablar: $("tecla-hablar").value,
+    tecla_dictado: $("tecla-dictado").value,
     detector_local: $("detector-local").checked, modelo_segun_dificultad: $("modelo-auto").checked,
     reservas_automaticas: $("reservas").checked,
     oido_motor: $("oido-motor").value, modelo_whisper: $("modelo-whisper").value,
