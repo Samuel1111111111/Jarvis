@@ -2,7 +2,7 @@
 
 # JARVIS
 
-### El asistente de voz de Iron Man, para Windows, Mac y Linux. En español y en català.
+### El asistente de voz de Iron Man, para Windows, Mac y Linux. En Español y en Català.
 
 Le hablas y hace cosas en tu PC: entra en webs con tu sesión iniciada, usa tus programas, maneja tus archivos,
 te avisa, te pone música… Con tu plan de Claude o de ChatGPT, o **totalmente gratis**.
