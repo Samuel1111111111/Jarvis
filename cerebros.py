@@ -316,13 +316,18 @@ def apuntar_uso(motor: str, modelo: str, esfuerzo: str, orden: str, datos: dict)
     return fila
 
 
-def gasto_dicho(fila: dict | None) -> str:
+def gasto_dicho(fila: dict | None, ca: bool = False) -> str:
     if not fila:
-        return "Todavía no he hecho ninguna tarea con Claude desde que me encendiste."
+        return ("Encara no he fet cap tasca amb Claude des que m'has encès." if ca else
+                "Todavía no he hecho ninguna tarea con Claude desde que me encendiste.")
     leidos, escritos = fila["tokens_leidos"], fila["tokens_escritos"]
     cache = round(100 * fila["de_cache"] / leidos) if leidos else 0
+    miles = lambda n: f"{n:,}".replace(",", ".")  # 107.420, como se escribe en español y en catalán
+    if ca:
+        pasos = f" en {fila['pasos']} passos" if fila["pasos"] else ""
+        return (f"L'última tasca{pasos} va gastar {miles(leidos)} tokens llegits (el {cache} % de memòria cau) i "
+                f"{miles(escritos)} d'escrits, amb {fila['modelo']}.")
     pasos = f" en {fila['pasos']} pasos" if fila["pasos"] else ""
-    miles = lambda n: f"{n:,}".replace(",", ".")  # 107.420, como se escribe en español
     return (f"La última tarea{pasos} gastó {miles(leidos)} tokens leídos (el {cache} % de caché) y "
             f"{miles(escritos)} escritos, con {fila['modelo']}.")
 

@@ -235,9 +235,14 @@ PASOS_MULTIMEDIA = {
     "baja el volumen": "bajar_volumen", "bajar volumen": "bajar_volumen",
     "pausa": "play_pausa", "pausa la musica": "play_pausa", "pon musica": "play_pausa", "play": "play_pausa",
     "siguiente cancion": "siguiente", "cancion anterior": "anterior",
+    # en catalán
+    "silencia l'ordinador": "silenciar", "treu el so": "silenciar", "puja el volum": "subir_volumen",
+    "abaixa el volum": "bajar_volumen", "pausa la musica": "play_pausa", "posa musica": "play_pausa",
+    "seguent canco": "siguiente", "canco anterior": "anterior",
 }
-_ABRIR = re.compile(r"^(?:abre|abrir|abreme|obre|open|entra (?:al|a la|a|en el|en la|en)|ve a)\s+"
-                    r"(?:el |la |los |las |mi |mis )?(.+)$")
+_ABRIR = re.compile(r"^(?:abre|abrir|abreme|obre|obrir|obre'm|open|entra (?:al|a la|a|en el|en la|en)|ve a|"
+                    r"ves a|vés a|entra a(?:l| la| l')?)\s*(?:el |la |los |las |mi |mis |l'|els |les |el meu |la meva )?"
+                    r"(?<=\s|')(.+)$")
 
 
 def accion_directa(paso: str) -> dict | None:

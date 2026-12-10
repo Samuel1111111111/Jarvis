@@ -32,6 +32,7 @@ VOCES_MICROSOFT = {
     "en-GB-RyanNeural": "Ryan: inglés británico (para hablarle en inglés)",
 }
 VOZ_POR_DEFECTO = "es-ES-AlvaroNeural"
+VOZ_CATALAN = "ca-ES-EnricNeural"  # la que habla cuando contesta en catalán
 # La voz de Jarvis en ElevenLabs: original, diseñada para el proyecto (mayordomo británico que habla español).
 VOZ_JARVIS = "C51tWZh76Y1ePMWRNhHm"
 # Su «receta»: con la misma descripción, frase y semilla, ElevenLabs genera la misma voz en cualquier cuenta.
@@ -57,7 +58,7 @@ PYTHON_LOCAL = BASE / ".voz_local" / ("Scripts/python.exe" if os.name == "nt" el
 MUESTRA_LOCAL = BASE / "muestra_voz_jarvis.mp3"
 FRASE_MUESTRA = ("Buenas tardes, señor. He revisado su correo y su agenda: tiene dos reuniones esta tarde y un "
                  "mensaje urgente de su profesor. Si lo desea, puedo leérselo ahora mismo o recordárselo más tarde.")
-IDIOMAS_LOCAL = ("es", "en")  # los de Jarvis que habla (el catalán no: se usa Microsoft)
+IDIOMAS_LOCAL = ("es", "en")  # los que habla la voz de Jarvis del PC (el catalán no: se usa Microsoft)
 FRASE_PRUEBA = "Buenos días. Todos los sistemas funcionan con normalidad. ¿En qué puedo ayudarle?"
 
 CARPETA_AUDIO = Path(tempfile.gettempdir()) / "jarvis-voz"
@@ -97,12 +98,31 @@ def preparar_hilo() -> None:
             pass
 
 
-def decir(texto: str, config: dict | None = None, claves: dict | None = None) -> None:
-    """Dice el texto con la voz elegida; si falla, con la siguiente (ElevenLabs -> Microsoft -> Windows)."""
+def hablar_en_catalan(texto: str, config: dict) -> bool:
+    """¿Esta frase va en catalán? Si Jarvis habla los dos idiomas, se mira la frase; si solo catalán, siempre."""
+    import idioma
+
+    lengua = config.get("idioma", "es-ES")
+    return lengua == "ca-ES" or (lengua == "es-ca" and idioma.es_catalan(texto))
+
+
+def decir(texto: str, config: dict | None = None, claves: dict | None = None, catalan: bool | None = None) -> None:
+    """Dice el texto con la voz elegida; si falla, con la siguiente (ElevenLabs -> Microsoft -> Windows).
+    catalan: si la frase va en catalán (None: se mira la frase). En catalán habla la voz catalana de Microsoft,
+    porque la voz de Jarvis del PC no sabe catalán."""
     config, claves = config or {}, claves or {}
     motor = config.get("voz_motor", "microsoft")
     cadena = {"local": ["local", "microsoft", "windows"], "elevenlabs": ["elevenlabs", "microsoft", "windows"],
               "windows": ["windows"]}.get(motor, ["microsoft", "windows"])
+    if catalan is None:
+        catalan = hablar_en_catalan(texto, config)
+    if catalan and motor != "windows":
+        voz_ca = config.get("voz_microsoft", "") if config.get("voz_microsoft", "").startswith("ca-") else \
+            config.get("voz_catalan") or VOZ_CATALAN
+        config = {**config, "voz_microsoft": voz_ca, "idioma": "ca-ES"}
+        cadena = ["microsoft", "windows"]
+    elif not catalan and config.get("idioma") == "es-ca" and config.get("voz_microsoft", "").startswith("ca-"):
+        config = {**config, "voz_microsoft": VOZ_POR_DEFECTO}  # en castellano, con voz castellana
     for m in cadena:
         if m != "windows" and time.time() < _descanso.get(m, 0):
             continue  # falló hace poco: ni se intenta, para no hacer esperar en cada frase
@@ -598,6 +618,7 @@ class Whisper:
         self.modelo = None
         self.dispositivo = ""
         self.error: str | None = None
+        self.ultimo_idioma = ""
         self.listo = threading.Event()
         threading.Thread(target=self._cargar, daemon=True).start()
 
@@ -645,9 +666,18 @@ class Whisper:
 
         datos = np.frombuffer(audio.get_raw_data(convert_rate=16000, convert_width=2), dtype=np.int16)
         muestras = datos.astype(np.float32) / 32768.0
-        segmentos, _ = self.modelo.transcribe(
-            muestras, language=(idioma or "es").split("-")[0], beam_size=1 if self.dispositivo == "cpu" else 5,
-            vad_filter=True, condition_on_previous_text=False, hotwords="Jarvis")
+        opciones = {"beam_size": 1 if self.dispositivo == "cpu" else 5, "vad_filter": True,
+                    "condition_on_previous_text": False, "hotwords": "Jarvis"}
+        if idioma == "es-ca":
+            # Castellano y catalán: Whisper mira en cuál hablas; si duda con otro idioma, el más probable de los dos
+            segmentos, info = self.modelo.transcribe(muestras, language=None, **opciones)
+            if info.language not in ("es", "ca"):
+                probables = dict(info.all_language_probs or [])
+                lengua = "ca" if probables.get("ca", 0) > probables.get("es", 0) else "es"
+                segmentos, info = self.modelo.transcribe(muestras, language=lengua, **opciones)
+            self.ultimo_idioma = info.language
+        else:
+            segmentos, _ = self.modelo.transcribe(muestras, language=(idioma or "es").split("-")[0], **opciones)
         partes = [s.text.strip() for s in segmentos
                   if s.no_speech_prob < 0.6 and s.avg_logprob > -1.0 and not self.INVENTADAS.search(s.text)]
         texto = " ".join(p for p in partes if p).strip()
@@ -722,7 +752,8 @@ class Oido:
             except Exception as e:
                 print(f"(Whisper: {e!r}; esta vez con Google)")
         try:
-            return self.rec.recognize_google(audio, language=self.idioma)
+            # Google solo entiende un idioma a la vez: con «castellano y catalán», castellano (mejor Whisper)
+            return self.rec.recognize_google(audio, language="es-ES" if self.idioma == "es-ca" else self.idioma)
         except self.sr.UnknownValueError:
             return None
         except self.sr.RequestError as e:

@@ -1,0 +1,89 @@
+"""Castellano o catalán: saber en cuál le hablas (sin IA) y decir la hora y la fecha en los dos."""
+
+import re
+
+from ajustes import normalizar
+
+# Palabras que solo son de una de las dos lenguas (sin acentos, como quedan tras normalizar)
+_CATALAN = set("""avui dema ahir quina quin quins quines aixo aquest aquesta aquests aquestes tambe perque molt mica
+gracies obre obrir puja abaixa posa engega atura seguent canco cancons ploura plou digues fes fer vull pots tinc
+tens estic soc ets som amb doncs ara aleshores llavors nosaltres meu meva meus meves teu teva seu seva els dels als
+uns unes on quan quant quants quantes qui res tot tots totes cap gaire adeu endavant vinga esborra cancel·la treu
+llegeix notes bon bona bloqueja temps fara sisplau fet nit vespre mati tarda setmana dilluns dimarts dimecres
+dijous divendres dissabte diumenge gener febrer marc maig juny juliol setembre novembre desembre hores minuts
+segons mitja quart menys i les et em ens us mare pare germa germana fill filla llet aigua trucar
+negre blanc vermell groc gos ordinador canco""".split())
+_CASTELLANO = set("""hoy manana ayer cual cuales esto eso este estos estas tambien porque muy poco gracias abre
+abreme sube baja pon ponme enciende siguiente cancion canciones llovera llueve recuerdame avisame dime explicame haz
+hacer quiero puedes tengo tienes estoy soy eres somos con entonces nosotros mio mia mis tus sus los unos donde
+cuando cuanto cuantos quien nada todo todos ninguno mas adios vale adelante borra cancela quita lee leeme notas
+tiempo hace hara noche tarde semana lunes martes miercoles jueves viernes sabado domingo enero febrero marzo mayo
+junio julio septiembre noviembre diciembre horas minutos segundos media cuarto menos el la es esta que para y las les leche agua
+llamar negro blanco rojo amarillo perro madre padre hermano hermana hijo hija ordenador""".split())
+# «la», «el», «es» están en las dos: pesan poco, pero desempatan hacia el castellano (lo más habitual)
+_PESO_DEBIL = {"la", "el", "es", "esta", "que", "para", "les"}
+
+
+def es_catalan(texto: str) -> bool:
+    """¿Está en catalán? Por letras (ç, l·l, à, è, ò / ñ, á) y por palabras propias de cada lengua."""
+    if not texto:
+        return False
+    bajo = texto.lower()
+    puntos = 3 * len(re.findall(r"[çàèò]|l·l", bajo)) - 3 * len(re.findall(r"[ñáì]|¿|¡", bajo))
+    puntos += 2 * len(re.findall(r"\b[ldmtsn]'\w", bajo))  # l'ordinador, d'aquí, m'agrada
+    puntos += 2 * len(re.findall(r"\w'(?:m|n|l|ls|hi|ns)\b|\w-(?:me|te|ho|hi|ne|lo|la|los|les|nos|vos)\b", bajo))
+    for palabra in re.findall(r"[a-z·]+", normalizar(bajo)):
+        peso = 0.3 if palabra in _PESO_DEBIL else 1
+        if palabra in _CATALAN:
+            puntos += peso
+        if palabra in _CASTELLANO:
+            puntos -= peso
+    return puntos > 0
+
+
+def en_catalan(config: dict, texto: str) -> bool:
+    """¿Contestar en catalán? Según el idioma de los ajustes y, si hablas los dos, según cómo te ha hablado."""
+    idioma = config.get("idioma", "es-ES")
+    if idioma == "ca-ES":
+        return True
+    return idioma == "es-ca" and es_catalan(texto)
+
+
+def lengua_habitual(config: dict) -> str:
+    """«ca» o «es»: la de los ajustes o, si hablas los dos, la última en la que le has hablado."""
+    lengua = config.get("idioma", "es-ES")
+    if lengua == "es-ca":
+        return config.get("ultima_lengua", "es")
+    return "ca" if lengua == "ca-ES" else "es"
+
+
+# ---------- La hora y la fecha ----------
+
+DIAS = {"es": ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"],
+        "ca": ["dilluns", "dimarts", "dimecres", "dijous", "divendres", "dissabte", "diumenge"]}
+MESES = {"es": ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+                "noviembre", "diciembre"],
+         "ca": ["gener", "febrer", "març", "abril", "maig", "juny", "juliol", "agost", "setembre", "octubre",
+                "novembre", "desembre"]}
+
+
+def de_mes(mes: int, ca: bool) -> str:
+    """«de diciembre» / «de desembre», «d'abril», «d'agost», «d'octubre»."""
+    nombre = MESES["ca" if ca else "es"][mes - 1]
+    return f"d'{nombre}" if ca and nombre[0] in "aeiou" else f"de {nombre}"
+
+
+def hora_dicha(hora: int, minuto: int, ca: bool) -> str:
+    """«Son las 3 y 10.» / «Són les 3 i 10.»"""
+    h = hora % 12 or 12
+    if ca:
+        resto = f" i {minuto}" if minuto else " en punt"
+        return f"És la una{resto}." if h == 1 else f"Són les {h}{resto}."
+    resto = f" y {minuto}" if minuto else " en punto"
+    return f"Es la una{resto}." if h == 1 else f"Son las {h}{resto}."
+
+
+def fecha_dicha(dia_semana: int, dia: int, mes: int, anio: int, ca: bool) -> str:
+    if ca:
+        return f"Avui és {DIAS['ca'][dia_semana]}, {dia} {de_mes(mes, True)} de {anio}."
+    return f"Hoy es {DIAS['es'][dia_semana]}, {dia} {de_mes(mes, False)} de {anio}."

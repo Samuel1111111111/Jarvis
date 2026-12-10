@@ -337,6 +337,13 @@ function alCambiarOido() {
       : "Whisper no está instalado: ejecuta instalar.bat y elige «todo gratis» o di que sí a «oírte en tu PC». Mientras, usa Google.";
 }
 
+function alCambiarIdioma() {
+  const ambos = $("idioma").value === "es-ca";
+  $("ayuda-idioma").textContent = !ambos ? "" : $("oido-motor").value === "whisper"
+    ? "Háblale en castellano o en catalán: te contesta en el mismo. En catalán habla con la voz catalana de Microsoft."
+    : "Para que te entienda en los dos, elige abajo «Whisper» en «Cómo te oye»: Google solo entiende un idioma a la vez (castellano).";
+}
+
 function alCambiarVoz() {
   const motor = $("voz-motor").value;
   $("grupo-voz-microsoft").hidden = motor !== "microsoft";
@@ -436,6 +443,7 @@ async function abrirAjustes() {
   $("ciudad").value = datosAjustes.ciudad || "";
   $("resumen-manana").checked = datosAjustes.resumen_al_encender;
   $("memoria-auto").checked = datosAjustes.memoria_automatica;
+  $("wikipedia").checked = datosAjustes.wikipedia !== false;
   ponerContadorAhorro(datosAjustes.ahorro);
   $("ultimo-gasto").textContent = datosAjustes.ultimo_gasto
     ? datosAjustes.ultimo_gasto + " Cada tarea queda apuntada en uso_ia.csv (se abre con Excel)." : "";
@@ -445,6 +453,7 @@ async function abrirAjustes() {
   $("modelo-local").value = datosAjustes.modelo_local || "qwen3:8b";
   alCambiarIaLocal();
   $("idioma").value = datosAjustes.idioma;
+  alCambiarIdioma();
   $("tema").value = datosAjustes.tema || "azul";
   $("voz-microsoft").replaceChildren();
   for (const [id, texto] of Object.entries(datosAjustes.voces_microsoft || {})) $("voz-microsoft").appendChild(opcion(id, texto));
@@ -508,7 +517,7 @@ async function guardarAjustes() {
     reservas_automaticas: $("reservas").checked,
     oido_motor: $("oido-motor").value, modelo_whisper: $("modelo-whisper").value,
     ciudad: $("ciudad").value.trim(), resumen_al_encender: $("resumen-manana").checked,
-    memoria_automatica: $("memoria-auto").checked,
+    memoria_automatica: $("memoria-auto").checked, wikipedia: $("wikipedia").checked,
     ia_local: $("ia-local").checked, modelo_local: $("modelo-local").value.trim(), rutinas, memoria, tema: $("tema").value, ...datosVoz(),
     clave_playwright: $("clave-playwright").value, clave_brave: $("clave-brave").value,
     clave_reserva_groq: $("clave-reserva-groq").value, clave_reserva_gemini: $("clave-reserva-gemini").value,
@@ -561,7 +570,8 @@ function conectarBotones() {
   $("anadir-rutina").onclick = () => filaRutina().focus();
   $("voz-motor").onchange = alCambiarVoz;
   $("ia-local").onchange = alCambiarIaLocal;
-  $("oido-motor").onchange = alCambiarOido;
+  $("oido-motor").onchange = () => { alCambiarOido(); alCambiarIdioma(); };
+  $("idioma").onchange = alCambiarIdioma;
   $("modelo-local").oninput = alCambiarIaLocal;
   $("buscar-voces").onclick = buscarVoces;
   $("probar-voz").onclick = probarVoz;

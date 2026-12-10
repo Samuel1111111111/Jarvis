@@ -17,12 +17,17 @@ POR_DEFECTO = {
     "modelo_segun_dificultad": True,
     "ia_local": False,  # lo fácil lo contesta una IA en tu PC (Ollama), gratis
     "modelo_local": "qwen3:8b",
-    "reservas_automaticas": True,
+    "reservas_automaticas": True,  # si se acaba el uso de tu IA, sigue con otra gratis (Groq, Gemini, Ollama)
     # Extras (ver extras.py)
     "ciudad": "",  # para el tiempo y el resumen de la mañana
     "resumen_al_encender": True,  # el primer arranque de la mañana, el resumen del día
     "memoria_automatica": True,  # la IA de tu PC apunta lo que cuentas de ti (solo con «Lo fácil, con una IA en tu PC»)
-    "recordatorios": [],  # si se acaba el uso de tu IA, sigue con otra gratis (Groq, Gemini, Ollama)
+    "recordatorios": [],
+    # Más órdenes sin IA (ver ordenes.py)
+    "wikipedia": True,  # «¿quién es…?» / «¿qué es…?» lo contesta Wikipedia (si está claro), sin gastar IA
+    "archivo_notas": "",  # vacío: «Notas de Jarvis.txt» en el escritorio
+    "carpeta_musica": "",  # vacío: tu carpeta Música
+    "voz_catalan": "ca-ES-EnricNeural",  # la voz de Microsoft con la que contesta en catalán
     "nuevo_chat_al_cambiar_tema": True,
     "detector_local": False,  # «Hey Jarvis» detectado en el PC, sin internet
     "oido_motor": "google",  # o «whisper»: tu voz pasa a texto en tu PC, gratis y sin límite (ver voz.Whisper)
@@ -30,7 +35,7 @@ POR_DEFECTO = {
     "usar_chrome": True,
     "control_pc": True,
     "palabras_clave": ["jarvis", "yarvis", "jarbis", "harvis", "chavis"],
-    "idioma": "es-ES",
+    "idioma": "es-ES",  # o "es-ca": castellano y catalán a la vez (te contesta en el que le hables), "ca-ES", "en-US"
     "tema": "azul",  # colores de la ventana: "azul" o "rojo" (rojo y dorado)
     "segundos_conversacion": 8,
     "minutos_memoria": 10,

@@ -21,6 +21,7 @@ import urllib.parse
 import acciones
 import enrutador
 import extras
+import idioma
 import rapido
 import ajustes
 import cerebros
@@ -28,6 +29,7 @@ import voz
 from ajustes import BASE, normalizar
 
 PUERTO = 47653  # para saber si ya hay un Jarvis abierto
+IDIOMAS = ("es-ES", "es-ca", "ca-ES", "en-US")  # es-ca: castellano y catalán a la vez
 MODO_TEXTO = "--texto" in sys.argv
 
 # Sin consola (pythonw.exe) no hay dónde escribir: todo va a jarvis.log
@@ -53,7 +55,10 @@ def es_despedida(texto: str) -> bool:
 
 
 def es_si(texto: str) -> bool:
-    return normalizar(texto or "").startswith(("si", "vale", "claro", "adelante", "confirmo", "ok", "yes"))
+    """¿Ha dicho que sí? (en castellano o en catalán)"""
+    return normalizar(texto or "").startswith(("si", "vale", "claro", "adelante", "confirmo", "ok", "yes", "hazlo",
+                                                "dale", "venga", "d'acord", "dacord", "endavant", "vinga", "fes-ho",
+                                                "fes ho", "es clar", "i tant"))
 
 
 def pitido() -> None:
@@ -129,12 +134,13 @@ class App:
         self.mensajes = (self.mensajes + [m])[-60:]
         self.emitir({"tipo": "mensaje", **m})
 
-    def hablar(self, texto: str) -> None:
+    def hablar(self, texto: str, catalan: bool | None = None) -> None:
+        """catalan: si la frase va en catalán (None: se mira la propia frase)."""
         self.mensaje("jarvis", texto)
         if MODO_TEXTO:
             return
         self.poner_estado("hablando")
-        voz.decir(texto, self.config, self.claves)
+        voz.decir(texto, self.config, self.claves, catalan)
 
     # ---------------------------------------------------------------- órdenes
     def nuevo_chat(self, motivo: str = "") -> None:
@@ -149,10 +155,13 @@ class App:
             self.mensaje("tu", orden)
             self.poner_estado("pensando")
             rutina = acciones.buscar_rutina(orden)
-            directa = None if rutina else (rapido.orden_directa(orden) or extras.orden_sin_ia(self.config, orden))
-            if directa:  # la hora, el volumen, abrir algo, recordatorios, el tiempo…: al instante y sin gastar IA
+            ca = idioma.en_catalan(self.config, orden)  # ¿en catalán? (si hablas los dos, según cómo le hables)
+            if self.config.get("idioma") == "es-ca":
+                self.config["ultima_lengua"] = "ca" if ca else "es"  # para el resumen de la mañana
+            directa = None if rutina else (rapido.orden_directa(orden, ca) or extras.orden_sin_ia(self.config, orden, ca))
+            if directa:  # la hora, el volumen, abrir algo, recordatorios, el tiempo, notas…: al instante y sin IA
                 extras.contar(self.config, "sin_ia")
-                self.hablar(directa)
+                self.hablar(directa, ca)
                 return
             if self.cerebro is None:
                 self.crear_cerebro()  # quizá ya se ha arreglado (Ollama abierto, etc.)
@@ -216,7 +225,8 @@ class App:
         if extras.toca_resumen_al_encender(self.config):
             time.sleep(3)
             with self.ocupado:
-                self.hablar(extras.resumen(self.config))
+                ca = idioma.lengua_habitual(self.config) == "ca"
+                self.hablar(extras.resumen(self.config, ca=ca), ca)
                 self.poner_estado("esperando")
         nombre = next((n for n in self.config.get("rutinas", {}) if normalizar(n) in ("al encender", "al iniciar")), None)
         if nombre and self.cerebro is not None:
@@ -485,7 +495,8 @@ class Api:
             "oido_motor": c.get("oido_motor", "google"), "modelo_whisper": c.get("modelo_whisper", "small"),
             "whisper_instalado": voz.whisper_instalado(),
             "ciudad": c.get("ciudad", ""), "resumen_al_encender": c.get("resumen_al_encender", True),
-            "memoria_automatica": c.get("memoria_automatica", True), "ahorro": extras.ahorro_de_hoy(c),
+            "memoria_automatica": c.get("memoria_automatica", True), "wikipedia": c.get("wikipedia", True),
+            "ahorro": extras.ahorro_de_hoy(c),
             "ultimo_gasto": cerebros.gasto_dicho(cerebros.ULTIMO_GASTO) if cerebros.ULTIMO_GASTO else "",
             "rutinas": c.get("rutinas", {}), "memoria": c.get("memoria", []), "tema": c.get("tema", "azul"),
             "voz_motor": c.get("voz_motor", "elevenlabs"), "voz_microsoft": c.get("voz_microsoft", voz.VOZ_POR_DEFECTO),
@@ -570,7 +581,7 @@ class Api:
         a.config["modelos"][motor] = (datos.get("modelo") or "").strip()
         a.config["usar_chrome"] = bool(datos.get("usar_chrome", True))
         a.config["control_pc"] = bool(datos.get("control_pc", True))
-        a.config["idioma"] = datos.get("idioma") or "es-ES"
+        a.config["idioma"] = datos.get("idioma") if datos.get("idioma") in IDIOMAS else "es-ES"
         if datos.get("esfuerzo") in cerebros.ESFUERZOS:
             a.config["esfuerzo"] = datos["esfuerzo"]
         a.config["nuevo_chat_al_cambiar_tema"] = bool(datos.get("nuevo_chat_al_cambiar_tema", True))
@@ -584,6 +595,7 @@ class Api:
             a.config["ciudad"], a.config["ciudad_coordenadas"] = ciudad, {}
         a.config["resumen_al_encender"] = bool(datos.get("resumen_al_encender", True))
         a.config["memoria_automatica"] = bool(datos.get("memoria_automatica", True))
+        a.config["wikipedia"] = bool(datos.get("wikipedia", True))
         a.config["oido_motor"] = "whisper" if datos.get("oido_motor") == "whisper" else "google"
         if datos.get("modelo_whisper") in voz.MODELOS_WHISPER:
             a.config["modelo_whisper"] = datos["modelo_whisper"]

@@ -19,7 +19,9 @@ Le hablas y hace cosas en tu PC:
 - **Te contesta en voz alta con su propia voz**: un mayordomo británico que habla español. Puede generarla
   en tu PC, sin límite y sin internet (mejor con tarjeta NVIDIA), o con ElevenLabs (clave gratis, con cupo).
   Sin nada de eso, habla gratis con las voces de Microsoft.
-- **Gasta lo justo**: lo sencillo (la hora, el volumen, abrir algo, recordatorios, el tiempo) lo hace sin IA;
+- **Te entiende en castellano y en catalán a la vez** y te contesta en el que le hables. Mira [Castellano y catalán](#castellano-y-catalán).
+- **Gasta lo justo**: lo sencillo (la hora, el volumen, abrir algo, recordatorios, el tiempo, notas, tu música,
+  «¿quién es…?» con Wikipedia, apagar o bloquear el PC) lo hace sin IA;
   lo fácil puede contestarlo una IA gratis en tu PC; y con tu plan de Claude o ChatGPT elige un modelo más
   ligero cuando basta. Si se acaba el uso de tu IA, sigue con otra gratis. Mira [Gastar menos](#gastar-menos-y-el-modo-gratis).
 - **Todo gratis si quieres**: IA en tu PC, Groq o Gemini de reserva, te oye con Whisper y habla con su voz, todo en tu PC.
@@ -190,6 +192,36 @@ Pon tu ciudad en *Ajustes → Tu día*. Luego, sin gastar IA:
 
 El tiempo viene de [Open-Meteo](https://open-meteo.com), gratis y sin clave.
 
+### Más cosas que hace sin gastar IA
+
+- **Wikipedia**: «Jarvis, **¿quién es Marie Curie?**» · «**¿qué es la fotosíntesis?**». Te lee el principio del
+  artículo. Solo con preguntas cortas de enciclopedia; si no encuentra algo claro (o la pregunta es «¿qué es
+  mejor…?», «¿quién es mi…?»), contesta la IA. Se puede apagar en *Ajustes → Tu día*.
+- **Notas**: «Jarvis, **apunta: comprar pan**» · «**léeme las notas**» · «abre las notas» · «borra las notas»
+  (pregunta antes). Se guardan en `Notas de Jarvis.txt`, en el escritorio, con la fecha.
+- **Tu música**: «Jarvis, **pon música de Queen**» · «pon la canción de Bohemian Rhapsody» · «pon mi música».
+  Busca en tu carpeta *Música* (por artista, disco o título) y lo abre con tu reproductor. Si no lo tienes, lo
+  busca en YouTube.
+- **El ordenador**: «**bloquea el ordenador**» · «**haz una captura**» (se guarda en *Imágenes\Jarvis*) ·
+  «**apaga el ordenador**» · «reinicia el ordenador» · «suspende el ordenador» · «cierra la sesión». Para
+  apagar, reiniciar, suspender o cerrar la sesión pregunta antes; al apagar espera 10 segundos, por si dices
+  «**cancela el apagado**».
+
+### Castellano y catalán
+
+En *Ajustes → Idioma* elige **«Español y català a la vez»** y en *Cómo te oye*, **Whisper** (Google solo
+entiende un idioma a la vez). Luego háblale en el que quieras, incluso cambiando de una frase a otra:
+
+- Whisper mira en cada frase si hablas en castellano o en catalán.
+- Jarvis te contesta en el mismo idioma. Las órdenes sin IA también van en los dos: «quina hora és?»,
+  «puja el volum», «obre el YouTube», «avisa'm d'aquí a 10 minuts de treure la pizza», «recorda'm a les 6 de
+  la tarda que truqui a la mare», «quins recordatoris tinc?», «quin temps farà demà?», «bon dia», «apunta:
+  comprar llet», «llegeix-me les notes», «posa música de Txarango», «qui és Pau Casals?» (en la Wikipedia en
+  catalán), «bloqueja l'ordinador», «apaga l'ordinador».
+- En catalán habla con la voz catalana de Microsoft (Enric), porque la voz de Jarvis no sabe catalán. Si en
+  *Voz de Jarvis* eliges Joana, usa Joana.
+- Para decirle que sí vale «sí», «d'acord», «endavant» o «vinga».
+
 ## La pantalla principal
 
 ![Partes de la pantalla principal, numeradas](docs/pantalla.png)
@@ -331,7 +363,7 @@ Botón de la rueda (arriba a la derecha):
 - **Colores de la ventana**: azul (el de siempre) o rojo y dorado.
 
   ![Colores: azul y rojo y dorado](docs/colores.png)
-- **Idioma**: español, catalán o inglés.
+- **Idioma**: español, catalán, los dos a la vez (te contesta en el que le hables) o inglés.
 - **Atajos**: tus webs con nombre. Por ejemplo, «moodle xarxes locals» con la dirección del curso.
   Jarvis las entiende aunque lo digas distinto («el Moodle de redes locales»).
 
@@ -393,6 +425,7 @@ Botón de la rueda (arriba a la derecha):
 - Con *Controlar todo el PC* encendido, las capturas de pantalla que hace se envían a la IA elegida
   (con Ollama no salen de tu PC).
 - Para el tiempo, se envía tu ciudad a Open-Meteo (nada más).
+- Con «¿quién es…?» / «¿qué es…?», lo que preguntas se busca en Wikipedia.
 - Nunca escribe contraseñas ni datos de pago.
 
 ## Cómo está hecho
@@ -405,6 +438,8 @@ Botón de la rueda (arriba a la derecha):
 | `web_mcp.py` | Buscar en internet y leer páginas (para las IA que no son Claude). |
 | `herramientas.py` | Conecta las IA que no son Claude con las herramientas (PC, web y Chrome con Playwright MCP). |
 | `rapido.py` | Lo que hace sin IA (la hora, el volumen, abrir cosas) y saber si cambias de tema. |
+| `ordenes.py` | Más órdenes sin IA: apagar, bloquear y capturas, notas, tu música y Wikipedia. |
+| `idioma.py` | Saber si le hablas en castellano o en catalán (sin IA) y decir la hora y la fecha en los dos. |
 | `enrutador.py` | Cada orden a la IA más barata que pueda con ella, el modelo según la dificultad y las reservas. |
 | `extras.py` | Recordatorios, el tiempo, el resumen del día, la memoria automática y el contador de ahorro. |
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, PowerShell. |

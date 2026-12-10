@@ -210,6 +210,12 @@
         Apuntar solo lo que cuento de mí (con la IA de mi PC)
       </label>
       <p class="ayuda">Si dices «me llamo…», «estudio…» o «me encanta…», la IA de tu PC lo apunta en la memoria, gratis. Necesita «Lo fácil, con una IA en tu PC». Lo apuntado se ve y se borra en «Memoria».</p>
+      <label class="interruptor">
+        <input type="checkbox" id="wikipedia">
+        <span></span>
+        «¿Quién es…?» y «¿qué es…?», con Wikipedia
+      </label>
+      <p class="ayuda">Lo contesta Wikipedia sin gastar IA; si no encuentra algo claro, contesta la IA. Tampoco gastan IA: «apunta: comprar pan» y «léeme las notas» (un archivo en el escritorio), «pon música de Queen» (de tu carpeta Música), «haz una captura», «bloquea el ordenador» y «apaga el ordenador» (pregunta antes).</p>
     </fieldset>
 
     <fieldset>
@@ -267,9 +273,11 @@
       <legend>Idioma en el que le hablas</legend>
       <select id="idioma">
         <option value="es-ES">Español</option>
+        <option value="es-ca">Español y català a la vez</option>
         <option value="ca-ES">Català</option>
         <option value="en-US">English</option>
       </select>
+      <p class="ayuda" id="ayuda-idioma"></p>
     </fieldset>
 
     <fieldset>
