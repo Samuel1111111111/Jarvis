@@ -19,6 +19,7 @@ import urllib.request
 from pathlib import Path
 
 import cerebros
+import plataforma
 from ajustes import normalizar
 
 # ---------- ¿Lo difícil que es? ----------
@@ -114,9 +115,7 @@ def nombre_corto(motor: str) -> str:
 
 
 def ollama_instalado() -> bool:
-    if shutil.which("ollama"):
-        return True
-    return (Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe").exists()
+    return plataforma.ollama_instalado()
 
 
 def reservas_posibles(config: dict, claves: dict) -> list[str]:

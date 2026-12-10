@@ -10,6 +10,7 @@ import webbrowser
 from pathlib import Path
 
 import ajustes
+import plataforma
 from ajustes import normalizar
 
 # Los rellena la app al arrancar
@@ -17,13 +18,14 @@ config: dict = {}
 confirmar = lambda pregunta: False  # noqa: E731  (pregunta "¿Lo hago?" y devuelve True/False)
 
 # Que los programas que lanza Jarvis no abran ventanas negras
-SIN_VENTANA = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+SIN_VENTANA = plataforma.SIN_VENTANA
 
 
 def _abrir_url(url: str) -> None:
     ruta = config.get("ruta_navegador", "").strip()
     if ruta and Path(ruta).exists():
-        subprocess.Popen([ruta, *(OPCIONES_CHROME if es_ruta_chrome(ruta) else []), url])
+        subprocess.Popen([ruta, *(OPCIONES_CHROME if es_ruta_chrome(ruta) else []), url],
+                         start_new_session=not plataforma.ES_WINDOWS)
     else:
         webbrowser.open(url)
 
@@ -64,23 +66,7 @@ def abrir_atajo(nombre: str) -> str:
     return f"Abierto: {nombre_real}"
 
 
-def _accesos_menu_inicio() -> dict[str, Path]:
-    carpetas = [
-        Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / r"Microsoft\Windows\Start Menu\Programs",
-        Path(os.environ.get("APPDATA", "")) / r"Microsoft\Windows\Start Menu\Programs",
-        Path.home() / "Desktop",
-    ]
-    encontrados = {}
-    for carpeta in carpetas:
-        if carpeta.exists():
-            for lnk in carpeta.rglob("*.lnk"):
-                encontrados.setdefault(normalizar(lnk.stem), lnk)
-    return encontrados
-
-
 def abrir_aplicacion(nombre: str) -> str:
-    if os.name != "nt":
-        return "Error: abrir aplicaciones solo funciona en Windows."
     clave = normalizar(nombre)
     if clave in ("chrome", "google chrome", "el chrome", "navegador"):
         if chrome_abierto():
@@ -90,50 +76,36 @@ def abrir_aplicacion(nombre: str) -> str:
         return "Abriendo Chrome."
     apps = {normalizar(k): v for k, v in config.get("aplicaciones", {}).items()}
     if clave in apps:
-        os.startfile(apps[clave])  # nombres fijos de config.json
+        plataforma.abrir(apps[clave])  # nombres fijos de config.json
         return f"Abriendo {nombre}."
-    accesos = _accesos_menu_inicio()
-    if clave in accesos:
-        candidato = clave
-    else:
-        contienen = sorted((k for k in accesos if clave in k), key=len)
-        parecidos = difflib.get_close_matches(clave, accesos.keys(), n=1, cutoff=0.6)
-        candidato = contienen[0] if contienen else (parecidos[0] if parecidos else None)
-    if candidato is None:
+    acceso = plataforma.buscar_aplicacion(nombre)
+    if acceso is None:
         return f"Error: no encuentro ninguna aplicación llamada {nombre}."
-    os.startfile(str(accesos[candidato]))
-    return f"Abriendo {accesos[candidato].stem}."
+    if not plataforma.abrir_aplicacion(acceso):
+        return f"Error: no he podido abrir {plataforma.nombre_app(acceso)}."
+    return f"Abriendo {plataforma.nombre_app(acceso)}."
 
 
-TECLAS_MULTIMEDIA = {
-    "subir_volumen": ("volumeup", 5),
-    "bajar_volumen": ("volumedown", 5),
-    "silenciar": ("volumemute", 1),
-    "play_pausa": ("playpause", 1),
-    "siguiente": ("nexttrack", 1),
-    "anterior": ("prevtrack", 1),
-}
+ACCIONES_MULTIMEDIA = ("subir_volumen", "bajar_volumen", "silenciar", "play_pausa", "siguiente", "anterior")
 
 
 def control_multimedia(accion: str) -> str:
-    if accion not in TECLAS_MULTIMEDIA:
+    if accion not in ACCIONES_MULTIMEDIA:
         return f"Error: no sé hacer {accion}."
-    import pyautogui
-
-    tecla, veces = TECLAS_MULTIMEDIA[accion]
-    pyautogui.press(tecla, presses=veces)
+    if not plataforma.multimedia(accion):
+        if accion in ("play_pausa", "siguiente", "anterior"):
+            return "Error: no encuentro ningún reproductor de música abierto."
+        return "Error: no he podido cambiar el volumen."
     return "Hecho."
 
 
-def ejecutar_powershell(comando: str, explicacion: str) -> str:
-    if os.name != "nt":
-        return "Error: solo disponible en Windows."
+def ejecutar_comando(comando: str, explicacion: str) -> str:
+    """Un comando de PowerShell (Windows), zsh (Mac) o bash (Linux), con permiso del usuario."""
     print(f"Comando propuesto: {comando}")
     if not confirmar(f"Quiero {explicacion or 'ejecutar un comando'}. ¿Lo hago?"):
         return "Vale, no lo hago."
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-Command", comando],
-                           capture_output=True, text=True, timeout=60, creationflags=SIN_VENTANA)
+        r = plataforma.ejecutar_comando(comando, tiempo=60)
         if r.returncode != 0:
             return f"Error: el comando ha fallado. {(r.stderr or r.stdout).strip()[:200]}"
         return "Hecho."
@@ -142,19 +114,11 @@ def ejecutar_powershell(comando: str, explicacion: str) -> str:
 
 
 def chrome_abierto() -> bool:
-    if os.name != "nt":
-        return True
-    r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq chrome.exe", "/NH"],
-                       capture_output=True, text=True, creationflags=SIN_VENTANA)
-    return "chrome.exe" in r.stdout.lower()
+    return plataforma.chrome_abierto()
 
 
 def _ruta_chrome() -> str | None:
-    candidatas = [config.get("ruta_navegador", "").strip(),
-                  r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-                  r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-                  os.path.join(os.environ.get("LOCALAPPDATA", ""), r"Google\Chrome\Application\chrome.exe")]
-    return next((r for r in candidatas if r and Path(r).exists()), None)
+    return plataforma.ruta_chrome(config)
 
 
 # Chrome abierto por Jarvis: sin el aviso amarillo «… ha empezado a depurar este navegador»
@@ -162,15 +126,19 @@ OPCIONES_CHROME = ["--silent-debugger-extension-api"]
 
 
 def es_ruta_chrome(ruta: str) -> bool:
-    return Path(ruta).name.lower() == "chrome.exe"
+    return plataforma.es_chrome(ruta)
 
 
 def abrir_chrome(*urls: str) -> None:
     ruta = _ruta_chrome()
     if ruta:
-        subprocess.Popen([ruta, *OPCIONES_CHROME, *urls])
+        subprocess.Popen([ruta, *OPCIONES_CHROME, *urls], start_new_session=not plataforma.ES_WINDOWS)
+    elif plataforma.ES_MAC:
+        subprocess.Popen(["open", "-a", "Google Chrome", *urls])
+    elif plataforma.ES_WINDOWS:
+        os.startfile("chrome")  # noqa: S606
     else:
-        os.startfile("chrome")
+        webbrowser.open(urls[0] if urls else "about:blank")
 
 
 def asegurar_chrome() -> None:
@@ -183,48 +151,7 @@ def asegurar_chrome() -> None:
 
 def traer_chrome_delante() -> None:
     """Pone la ventana de Chrome delante (y la restaura si estaba minimizada), para ver cómo trabaja."""
-    if os.name != "nt":
-        return
-    import ctypes
-    from ctypes import wintypes
-
-    import psutil
-
-    u = ctypes.WinDLL("user32", use_last_error=True)
-    u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-    u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-    u.IsWindowVisible.argtypes = [wintypes.HWND]
-    u.IsIconic.argtypes = [wintypes.HWND]
-    u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-    u.SetForegroundWindow.argtypes = [wintypes.HWND]
-    u.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_void_p]
-    encontrada = []
-
-    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-    def revisar(hwnd, _):
-        nombre = ctypes.create_unicode_buffer(64)
-        u.GetClassNameW(hwnd, nombre, 64)
-        if nombre.value == "Chrome_WidgetWin_1" and u.IsWindowVisible(hwnd):
-            pid = wintypes.DWORD()
-            u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            try:
-                if psutil.Process(pid.value).name().lower() == "chrome.exe":
-                    encontrada.append(hwnd)
-                    return False  # la primera es la de más arriba
-            except Exception:
-                pass
-        return True
-
-    u.EnumWindows(revisar, 0)
-    if not encontrada:
-        return
-    hwnd = encontrada[0]
-    if u.IsIconic(hwnd):
-        u.ShowWindow(hwnd, 9)  # SW_RESTORE
-    # Windows solo deja cambiar la ventana activa tras una pulsación: se simula la tecla Alt
-    u.keybd_event(0x12, 0, 0, None)
-    u.SetForegroundWindow(hwnd)
-    u.keybd_event(0x12, 0, 0x0002, None)
+    plataforma.traer_chrome_delante()
 
 
 # Acciones que la IA puede pedir: tipo -> función(acción)
@@ -261,7 +188,7 @@ def accion_directa(paso: str) -> dict | None:
     if que in atajos or difflib.get_close_matches(que, atajos, n=1, cutoff=0.85):
         return {"tipo": "abrir_atajo", "valor": que}
     apps = {normalizar(k) for k in config.get("aplicaciones", {})}
-    if que in apps or que in ("chrome", "google chrome", "navegador") or (os.name == "nt" and que in _accesos_menu_inicio()):
+    if que in apps or que in ("chrome", "google chrome", "navegador") or normalizar(que) in plataforma.aplicaciones():
         return {"tipo": "abrir_aplicacion", "valor": que}
     return None
 
@@ -319,7 +246,8 @@ ACCIONES = {
     "buscar_en_google": lambda a: buscar_en_google(a["valor"]),
     "abrir_aplicacion": lambda a: abrir_aplicacion(a["valor"]),
     "control_multimedia": lambda a: control_multimedia(a["valor"]),
-    "ejecutar_powershell": lambda a: ejecutar_powershell(a["valor"], a.get("explicacion", "")),
+    "ejecutar_comando": lambda a: ejecutar_comando(a["valor"], a.get("explicacion", "")),
+    "ejecutar_powershell": lambda a: ejecutar_comando(a["valor"], a.get("explicacion", "")),  # nombre de antes
     "recordar": lambda a: recordar(a["valor"]),
     "olvidar": lambda a: olvidar(a["valor"]),
     "recordatorio": lambda a: __import__("extras").recordatorio_desde_ia(a["valor"]),

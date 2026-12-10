@@ -6,14 +6,16 @@ archivos quedan fuera de las herramientas de Jarvis (escritorio_mcp.py) y de las
 
 import os
 import re
-from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
+from plataforma import DATOS, ES_WINDOWS
+
+CLAVES = DATOS / "claves.json"
 
 # Carpetas de tu usuario con claves de programas (SSH, Claude, ChatGPT, nubes, GitHub…)
 CARPETAS = [".ssh", ".claude", ".codex", ".aws", ".azure", ".gnupg", ".docker", ".kube", ".config/gh",
             ".config/gcloud", "AppData/Roaming/Microsoft/Credentials", "AppData/Local/Microsoft/Credentials",
-            "AppData/Roaming/Microsoft/Protect"]
+            "AppData/Roaming/Microsoft/Protect",
+            "Library/Keychains", ".local/share/keyrings", ".password-store"]  # Mac y Linux
 # Archivos sueltos con claves o contraseñas
 ARCHIVOS = [".git-credentials", ".netrc", "_netrc", ".npmrc", ".pypirc"]
 # Nombres que delatan claves o contraseñas, estén donde estén
@@ -34,7 +36,7 @@ def _dentro(ruta: str, carpeta: str) -> bool:
 def es_secreto(ruta: str) -> bool:
     """¿Es un archivo (o carpeta) con claves que la IA no debe ver?"""
     real = os.path.realpath(ruta)
-    if os.path.normcase(real) == os.path.normcase(str(BASE / "claves.json")):
+    if os.path.normcase(real) == os.path.normcase(os.path.realpath(CLAVES)):
         return True
     if _NOMBRES.match(os.path.basename(real)):
         return True
@@ -44,8 +46,11 @@ def es_secreto(ruta: str) -> bool:
 
 def reglas_claude() -> list[str]:
     """Las mismas prohibiciones, como reglas de permisos de Claude Code (--disallowedTools).
-    Las de Read valen también para Grep y Glob. Claude Code se lanza desde la carpeta de Jarvis: «./claves.json»."""
+    Las de Read valen también para Grep y Glob. Claude Code se lanza desde la carpeta de datos de Jarvis:
+    «./claves.json»; en Mac y Linux también con su ruta completa («//» delante es una ruta absoluta)."""
     reglas = ["Read(./claves.json)"]
+    if not ES_WINDOWS:
+        reglas.append(f"Read(/{str(CLAVES).replace(' ', '*')})")  # sin espacios: «Application*Support»
     reglas += [f"Read(~/{c}/**)" for c in CARPETAS]
     reglas += [f"Read(~/{a})" for a in ARCHIVOS]
     reglas += [f"Read(~/**/{n})" for n in (".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "*.kdbx", "*.ppk",

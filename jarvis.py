@@ -1,11 +1,12 @@
 """
-JARVIS - asistente de voz para Windows.
+JARVIS - asistente de voz para Windows, macOS y Linux.
 
 Di "Jarvis, abre Chrome y entra al Moodle de Xarxes Locals" y lo hace.
 Funciona con Claude (plan Pro), ChatGPT, Gemini u Ollama (gratis, en tu PC).
 
 Uso:
     pythonw jarvis.py            -> abre la ventana (y el icono junto al reloj)
+    jarvis.py --servidor web_mcp -> (lo usa Jarvis) arranca las herramientas de la IA en la app empaquetada
     pythonw jarvis.py --oculto   -> arranca escondido en el icono (así se abre al encender el PC)
     python  jarvis.py --texto    -> sin ventana ni micrófono, escribiendo en la consola (para probar)
 """
@@ -18,25 +19,41 @@ import threading
 import time
 import urllib.parse
 
+if __name__ == "__main__" and sys.argv[1:2] == ["--servidor"]:
+    # La app empaquetada (Mac, Linux) no tiene python aparte: las herramientas de la IA (escritorio_mcp, web_mcp)
+    # se arrancan con la propia app. Va antes de todo lo demás: solo carga lo que usa esa herramienta.
+    import runpy
+
+    if sys.platform == "darwin":  # que no salga otro icono en el Dock
+        try:
+            from AppKit import NSApplication
+            NSApplication.sharedApplication().setActivationPolicy_(2)
+        except Exception:
+            pass
+    if sys.argv[2:3] in (["escritorio_mcp"], ["web_mcp"]):
+        runpy.run_module(sys.argv[2], run_name="__main__")
+    sys.exit(0)
+
 import acciones
 import dictado
 import enrutador
 import extras
 import idioma
+import plataforma
 import rapido
 import teclas
 import ajustes
 import cerebros
 import voz
-from ajustes import BASE, normalizar
+from ajustes import BASE, DATOS, normalizar
 
 PUERTO = 47653  # para saber si ya hay un Jarvis abierto
 IDIOMAS = ("es-ES", "es-ca", "ca-ES", "en-US")  # es-ca: castellano y catalán a la vez
 MODO_TEXTO = "--texto" in sys.argv
 
-# Sin consola (pythonw.exe) no hay dónde escribir: todo va a jarvis.log
-if sys.stdout is None or sys.stderr is None:
-    sys.stdout = sys.stderr = open(BASE / "jarvis.log", "a", encoding="utf-8", buffering=1)
+# Sin consola (pythonw.exe, o la app de Mac y Linux) no hay dónde escribir: todo va a jarvis.log
+if sys.stdout is None or sys.stderr is None or (plataforma.CONGELADO and not sys.stdout.isatty()):
+    sys.stdout = sys.stderr = open(DATOS / "jarvis.log", "a", encoding="utf-8", buffering=1)
 
 COLORES_ICONO = {"esperando": (79, 216, 255), "escuchando": (61, 255, 176), "pensando": (255, 181, 71),
                  "hablando": (79, 216, 255), "pausado": (110, 130, 150), "error": (255, 93, 108),
@@ -65,9 +82,7 @@ def es_si(texto: str) -> bool:
 
 
 def pitido() -> None:
-    if os.name == "nt":
-        import winsound
-        threading.Thread(target=winsound.Beep, args=(880, 120), daemon=True).start()
+    plataforma.pitido()
 
 
 class App:
@@ -290,9 +305,15 @@ class App:
         self.poner_estado("escuchando")
         return True
 
-    def _tecla_ocupada(self, combinacion: str) -> None:
-        texto = (f"La tecla {teclas.NOMBRES.get(combinacion, combinacion)} ya la usa otro programa: "
-                 "elige otra en Ajustes.")
+    def _tecla_ocupada(self, combinacion: str, motivo: str = "ocupada") -> None:
+        nombre = teclas.NOMBRES.get(combinacion, combinacion)
+        texto = {
+            "ocupada": f"La tecla {nombre} ya la usa otro programa: elige otra en Ajustes.",
+            "wayland": f"La tecla {nombre} no funciona con Wayland. Para usarla, al iniciar sesión elige "
+                       "«Ubuntu en Xorg» (la rueda de abajo a la derecha). Decir «Jarvis» funciona igual.",
+            "permiso": f"Para usar la tecla {nombre}, dale permiso a Jarvis en Ajustes del Sistema → Privacidad y "
+                       "seguridad → Monitorización de entrada, y vuelve a abrirlo.",
+        }.get(motivo, f"No he podido activar la tecla {nombre}. Decir «Jarvis» funciona igual.")
         self.mensaje("sistema", texto)
         self.emitir({"tipo": "aviso_tecla", "texto": texto})
 
@@ -471,7 +492,11 @@ class App:
             self.ventana.restore()
 
     def ocultar(self) -> None:
-        if self.ventana is not None:
+        if self.ventana is None:
+            return
+        if self.icono is None:
+            self.ventana.minimize()  # sin icono junto al reloj (Mac, o Linux sin bandeja): al Dock / la barra
+        else:
             self.ventana.hide()  # esconder o minimizar no cierra el chat
 
     def salir(self) -> None:
@@ -492,7 +517,13 @@ class App:
         return self.pausado
 
     def iniciar_bandeja(self) -> None:
+        if plataforma.ES_MAC:
+            return  # en Mac, Jarvis vive en el Dock: la X lo minimiza y Cmd + Q lo cierra
         import pystray
+
+        if pystray.Icon.__module__.endswith("_xorg") and not plataforma.hay_bandeja_x11():
+            # Sin bandeja (GNOME sin la extensión de iconos, por ejemplo): la X minimizará en vez de esconder
+            raise RuntimeError("el escritorio no tiene bandeja de iconos")
 
         menu = pystray.Menu(
             pystray.MenuItem("Mostrar Jarvis", lambda: self.mostrar(), default=True),
@@ -547,6 +578,19 @@ class App:
             self.iniciar_bandeja()
         except Exception as e:
             print(f"(Sin icono en la bandeja: {e!r})")
+        if plataforma.arranque_automatico() is False and "abrir_al_encender" not in self.config:
+            # La primera vez que se abre la app de Mac o Linux: que se abra sola al encender, como en Windows
+            self.config["abrir_al_encender"] = plataforma.poner_arranque_automatico(True)
+            ajustes.guardar(self.config)
+        elif plataforma.arranque_automatico():
+            plataforma.poner_arranque_automatico(True)  # por si Jarvis se ha movido o actualizado: que apunte aquí
+        if plataforma.wayland() and not self.config.get("avisado_wayland"):
+            self.config["avisado_wayland"] = True  # se avisa una vez
+            ajustes.guardar(self.config)
+            self.mensaje("sistema", "Estás en Wayland: Jarvis te oye y te contesta, pero dictar, usar el ratón y "
+                                    "el teclado por ti y las teclas rápidas no funcionan en todas las ventanas. Para "
+                                    "que funcione todo, al iniciar sesión elige «Ubuntu en Xorg» (la rueda de abajo "
+                                    "a la derecha).")
 
     def al_cerrar(self) -> bool:
         if self.saliendo or self.icono is None:
@@ -565,7 +609,8 @@ class Api:
     def estado_inicial(self):
         a = self._app
         return {"estado": a.estado, "pausado": a.pausado, "mensajes": a.mensajes, "motor": a.resumen_motor(),
-                "tema": a.config.get("tema", "azul"), "detector_local": a.config.get("detector_local", False)}
+                "tema": a.config.get("tema", "azul"), "detector_local": a.config.get("detector_local", False),
+                "sistema": plataforma.SISTEMA}
 
     def enviar(self, texto):
         if texto and texto.strip():
@@ -636,7 +681,21 @@ class Api:
             "voz_local_instalada": voz.voz_local_instalada(),
             "tiene_clave": {m: bool(claves.get(m)) for m in [*cerebros.MOTORES, "playwright", "brave", "elevenlabs"]},
             "motores": cerebros.MOTORES,
+            "sistema": plataforma.SISTEMA, "abrir_al_encender": plataforma.arranque_automatico(),
+            "programas": {"claude": bool(plataforma.buscar_claude()), "codex": bool(cerebros._buscar_codex()),
+                          "ollama": plataforma.ollama_instalado()},
         }
+
+    def instalar_programa(self, nombre):
+        """Mac y Linux: abre una terminal con el instalador oficial de Claude Code, Codex u Ollama."""
+        if nombre not in plataforma.INSTALAR:
+            return {"ok": False, "error": "no sé instalar eso"}
+        if nombre == "codex" and not plataforma.buscar_programa("npm"):
+            self.abrir_web("https://nodejs.org/es/download")
+            return {"ok": False, "error": "antes instala Node.js (te abro su web)"}
+        if not plataforma.instalar(nombre):
+            return {"ok": False, "error": "no encuentro ninguna terminal para instalarlo"}
+        return {"ok": True}
 
     @staticmethod
     def _estado_ollama() -> dict:
@@ -720,6 +779,9 @@ class Api:
         if datos.get("tecla_hablar") in teclas.TECLAS:
             a.config["tecla_hablar"] = datos["tecla_hablar"]
             a.tecla.cambiar(a.config["tecla_hablar"])
+        if plataforma.arranque_automatico() is not None and "abrir_al_encender" in datos:
+            a.config["abrir_al_encender"] = bool(datos["abrir_al_encender"])
+            plataforma.poner_arranque_automatico(a.config["abrir_al_encender"])
         if datos.get("tecla_dictado") in teclas.TECLAS and (not datos["tecla_dictado"]
                                                            or datos["tecla_dictado"] != a.config.get("tecla_hablar")):
             a.config["tecla_dictado"] = datos["tecla_dictado"]
@@ -843,10 +905,14 @@ def main() -> None:
     app.ventana = webview.create_window(
         "Jarvis", url=str(BASE / "ui" / "index.html"), js_api=Api(app),
         width=1180, height=740, min_size=(980, 640), frameless=True, easy_drag=False,
-        background_color="#030a12", hidden="--oculto" in sys.argv,
+        background_color="#030a12",
+        # Al encender el PC arranca escondido junto al reloj; en Mac y Linux, minimizado (puede no haber bandeja)
+        hidden="--oculto" in sys.argv and plataforma.ES_WINDOWS,
+        minimized="--oculto" in sys.argv and not plataforma.ES_WINDOWS,
     )
     app.ventana.events.closing += app.al_cerrar
-    webview.start(app.al_arrancar, debug="--debug" in sys.argv)
+    # En Linux la app lleva Qt (no GTK): así no intenta antes GTK y no ensucia el registro
+    webview.start(app.al_arrancar, debug="--debug" in sys.argv, gui="qt" if plataforma.ES_LINUX and plataforma.CONGELADO else None)
     app.saliendo = True
     voz.servidor_local.parar()
     if app.icono is not None:

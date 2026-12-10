@@ -22,7 +22,8 @@ from pathlib import Path
 
 import acciones
 import secretos
-from ajustes import BASE, normalizar
+import plataforma
+from ajustes import DATOS, normalizar
 
 MOTORES = {  # en el orden en que salen en los ajustes: primero las de pago, luego las gratis
     "claude_code": {"nombre": "Claude (plan Pro)", "necesita_clave": False},
@@ -63,7 +64,7 @@ ESQUEMA = {
             "items": {
                 "type": "object",
                 "properties": {
-                    "tipo": {"type": "string", "enum": list(acciones.ACCIONES)},
+                    "tipo": {"type": "string", "enum": [t for t in acciones.ACCIONES if t != "ejecutar_powershell"]},
                     "valor": {"type": "string"},
                     "explicacion": {"type": "string"},
                 },
@@ -139,21 +140,20 @@ TEXTO_CONTROL_PC = """
 CONTROL DE TODO EL PC:
 Tienes herramientas para ver la pantalla y usar el ratón y el teclado como el usuario: elementos,
 captura_pantalla, zoom, clic, mover_raton, escribir, tecla, desplazar, arrastrar, ventanas, activar_ventana,
-esperar, y ejecutar_powershell (Jarvis le pide permiso al usuario antes de ejecutar).
-Úsalas para hacer cosas DENTRO de programas: escribir en Word, cambiar un ajuste de Windows, mandar un mensaje
-en Discord o WhatsApp, rellenar algo, etc.
+esperar, y ejecutar_comando (Jarvis le pide permiso al usuario antes de ejecutar).
+Úsalas para hacer cosas DENTRO de programas: escribir en Word, cambiar un ajuste de {sistema}, mandar un mensaje
+en Discord o WhatsApp, rellenar algo, etc.{aviso_sistema}
 
-ARCHIVOS: para archivos y carpetas NO uses el ratón ni PowerShell, usa directamente:
+ARCHIVOS: para archivos y carpetas NO uses el ratón ni la terminal, usa directamente:
 {leer_archivos}
 - crear_carpeta, crear_archivo, mover (también renombrar), copiar y a_la_papelera (pide permiso al usuario).
   Aceptan rutas como «escritorio/Prácticas» o «descargas/apuntes.pdf».
-- abrir_archivo para abrirlo en su programa (PDF, Word, una carpeta en el Explorador…).
+- abrir_archivo para abrirlo en su programa (PDF, Word, una carpeta en el {explorador}…).
 
 Sé rápido y gasta poco. Cada llamada a una herramienta tarda; cada captura cuesta mucho más que un texto:
 - Lo simple (abrir un programa, una web o un atajo) va en las acciones del JSON, sin herramientas.
 - Para páginas web, las herramientas del navegador si las tienes.
-- Prefiere el teclado: atajos (ctrl+s, ctrl+l, win+i para la configuración, alt+tab), y para abrir algo:
-  tecla «win», escribir(nombre, enter=true).
+- Prefiere el teclado: {atajos_teclado}
 - Para encontrar dónde hacer clic, primero elementos (con buscar="texto del botón" si sabes cuál buscas).
   Usa captura_pantalla solo si elementos no sirve o necesitas VER algo.
 - clic, tecla, desplazar, mover_raton y esperar ya te devuelven una captura de cómo ha quedado: no pidas
@@ -167,7 +167,22 @@ Sé rápido y gasta poco. Cada llamada a una herramienta tarda; cada captura cue
 
 LEER_ARCHIVOS_CLAUDE = """- Read (lee texto, PDF e imágenes), Glob (busca archivos por nombre, p. ej. «**/*tema 4*.pdf»), Grep (busca texto
   dentro de archivos). La carpeta del usuario es la de carpetas_del_usuario; el escritorio, documentos y
-  descargas pueden estar dentro de OneDrive, así que mira sus rutas reales antes de buscar."""
+  descargas pueden estar en otra ruta (OneDrive, o con su nombre en castellano en Linux), así que mira sus
+  rutas reales antes de buscar."""
+
+# Lo que cambia en el texto de control del PC según el sistema
+SEGUN_SISTEMA = {
+    "windows": {"sistema": "Windows", "explorador": "Explorador", "aviso_sistema": "",
+                "atajos_teclado": "atajos (ctrl+s, ctrl+l, win+i para la configuración, alt+tab), y para abrir "
+                                  "algo:\n  tecla «win», escribir(nombre, enter=true)."},
+    "mac": {"sistema": "macOS", "explorador": "Finder",
+            "aviso_sistema": "\nEs un Mac: los atajos van con «command» (command+c, command+v, command+s, command+q).",
+            "atajos_teclado": "atajos (command+s, command+l, command+tab), y para abrir algo: command+space\n"
+                              "  (Spotlight), escribir(nombre, enter=true)."},
+    "linux": {"sistema": "Linux", "explorador": "gestor de archivos", "aviso_sistema": "",
+              "atajos_teclado": "atajos (ctrl+s, ctrl+l, alt+tab), y para abrir algo: tecla «win» (el menú de\n"
+                                "  aplicaciones), escribir(nombre, enter=true)."},
+}
 
 LEER_ARCHIVOS_OTRAS = """- listar_carpeta («descargas»), buscar_archivos (por nombre, p. ej. «tema 4») y leer_archivo (texto, PDF,
   Word e imágenes)."""
@@ -200,13 +215,18 @@ NORMAS_WEB = """
 - Cuando acabes, resume en "respuesta" lo importante en una o dos frases (p. ej. "Tienes dos tareas para el viernes")."""
 
 
+EJEMPLOS_APPS = {"windows": "bloc de notas, calculadora, Spotify, Word, Discord...",
+                 "mac": "Notas, Calculadora, Spotify, Word, Discord, Ajustes del Sistema...",
+                 "linux": "Editor de texto, Calculadora, Spotify, LibreOffice Writer, Discord, Configuración..."}
+
+
 def instrucciones(config: dict, con_chrome: bool, con_busqueda_web: bool, con_pc: bool = False,
                   es_claude: bool = True, chrome_propio: bool = False, avisos: list[str] = (),
                   por_grupos: bool | None = None) -> str:
     """El texto de sistema. Claude usa sus herramientas (Claude in Chrome, Read…); las demás IAs, las de Jarvis."""
     atajos = "\n".join(f"- {k}: {v}" for k, v in config.get("atajos", {}).items()) or "(ninguno)"
     memoria = "\n".join(f"- {m}" for m in config.get("memoria", [])) or "(nada todavía)"
-    texto = f"""Eres JARVIS, el asistente de voz del ordenador Windows del usuario.
+    texto = f"""Eres JARVIS, el asistente de voz del ordenador {plataforma.NOMBRE} del usuario.
 Hablas siempre como Jarvis: no menciones Claude, Claude Code, Anthropic, extensiones ni herramientas
 (di «lo abro», no «uso la extensión para abrirlo»). Solo si el usuario pregunta expresamente qué IA hay
 detrás, dile la verdad.
@@ -220,9 +240,9 @@ Tipos de acción y qué poner en "valor":
 - abrir_atajo: nombre de un atajo guardado. Úsalo ANTES que abrir_web si lo que pide se parece a un atajo.
 - abrir_web: URL completa (https://...).
 - buscar_en_google: el texto a buscar.
-- abrir_aplicacion: nombre del programa de Windows (bloc de notas, calculadora, Spotify, Word, Discord...).
+- abrir_aplicacion: nombre del programa ({EJEMPLOS_APPS[plataforma.SISTEMA]}).
 - control_multimedia: uno de subir_volumen, bajar_volumen, silenciar, play_pausa, siguiente, anterior.
-- ejecutar_powershell: un comando de PowerShell, solo si nada más sirve (apagar, crear carpetas...).
+- ejecutar_comando: un comando de {plataforma.TERMINAL}, solo si nada más sirve (apagar, crear carpetas...).
   Pon en "explicacion" qué hace empezando por un verbo ("apagar el ordenador"); el usuario lo confirmará de viva voz.
 - recordar: algo que el usuario quiere que recuerdes siempre («recuerda que…», «apúntate que…»). Escríbelo
   corto y claro, p. ej. «La clase de Xarxes Locals es los martes a las 15:00».
@@ -262,7 +282,10 @@ Normas para "respuesta" (se lee en voz alta):
         texto += ("\n\nHERRAMIENTAS: si no tienes a mano las que necesitas (navegador, pc, archivos, internet), "
                   "actívalas con usar_herramientas y sigue. Para charlar o explicar algo no hacen falta.")
     if con_pc:
-        texto += TEXTO_CONTROL_PC.replace("{leer_archivos}", LEER_ARCHIVOS_CLAUDE if es_claude else LEER_ARCHIVOS_OTRAS)
+        control = TEXTO_CONTROL_PC.replace("{leer_archivos}", LEER_ARCHIVOS_CLAUDE if es_claude else LEER_ARCHIVOS_OTRAS)
+        for clave, valor in SEGUN_SISTEMA[plataforma.SISTEMA].items():
+            control = control.replace("{" + clave + "}", valor)
+        texto += control
     for aviso in avisos:
         texto += "\n- " + aviso
     return texto
@@ -331,7 +354,7 @@ class Cerebro:
 
 # ---------- Cuánto gasta cada orden (para comparar) ----------
 
-ARCHIVO_USO = BASE / "uso_ia.csv"
+ARCHIVO_USO = DATOS / "uso_ia.csv"
 ULTIMO_GASTO: dict | None = None
 _COLUMNAS_USO = ["fecha", "motor", "modelo", "esfuerzo", "pasos", "segundos", "tokens_leidos", "de_cache",
                  "tokens_escritos", "coste_api_usd", "orden"]
@@ -387,13 +410,9 @@ class CerebroClaudeCode(Cerebro):
 
     def __init__(self, config: dict):
         super().__init__(config)
-        self.ejecutable = shutil.which("claude")
-        instalado = Path.home() / ".local" / "bin" / "claude.exe"
-        if not self.ejecutable and instalado.exists():
-            self.ejecutable = str(instalado)
+        self.ejecutable = plataforma.buscar_claude()
         if not self.ejecutable:
-            raise ErrorCerebro("No tienes Claude Code instalado. Abre instalar.bat y elige Claude, "
-                               "o elige otra IA en los ajustes.")
+            raise ErrorCerebro("No tienes Claude Code instalado. " + COMO_INSTALAR["claude"])
         if not _sesion_iniciada(self.ejecutable):
             raise ErrorCerebro(SIN_SESION)
         self.chrome = config.get("usar_chrome", True)
@@ -402,7 +421,7 @@ class CerebroClaudeCode(Cerebro):
         if self.esfuerzo not in ESFUERZOS:
             self.esfuerzo = "high"
         self.control_pc = config.get("control_pc", True)
-        self.archivo_sistema = BASE / ".jarvis_sistema.txt"
+        self.archivo_sistema = DATOS / ".jarvis_sistema.txt"
         self.sesion: str | None = None
         self.proceso: subprocess.Popen | None = None
         self.cancelado = False
@@ -421,7 +440,7 @@ class CerebroClaudeCode(Cerebro):
         self.cancelado = False
         self.proceso = subprocess.Popen(orden, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                                        cwd=BASE, creationflags=acciones.SIN_VENTANA)
+                                        cwd=DATOS, creationflags=acciones.SIN_VENTANA)
         final: dict = {}
 
         def al_leer(linea: str) -> None:
@@ -547,8 +566,18 @@ def _buscar_codex() -> list[str] | None:
     return [ruta] if ruta else None
 
 
-SIN_SESION_CODEX = ("No has iniciado sesión en ChatGPT. Vuelve a abrir instalar.bat y elige ChatGPT con tu plan "
-                    "para iniciarla, o elige otra IA en los ajustes.")
+# Cómo arreglarlo, según el sistema (en Windows lo hace el instalador; en Mac y Linux, un botón de los ajustes)
+COMO_INSTALAR = {
+    "claude": ("Abre instalar.bat y elige Claude, o elige otra IA en los ajustes." if plataforma.ES_WINDOWS else
+               "Ve a Ajustes → «Programas que usa Jarvis» → Instalar Claude Code, o elige otra IA."),
+    "codex": ("Abre instalar.bat y elige ChatGPT con tu plan, o elige otra IA en los ajustes." if plataforma.ES_WINDOWS
+              else "Ve a Ajustes → «Programas que usa Jarvis» → Instalar Codex (necesita Node.js), o elige otra IA."),
+}
+
+SIN_SESION_CODEX = ("No has iniciado sesión en ChatGPT. " + (
+    "Vuelve a abrir instalar.bat y elige ChatGPT con tu plan para iniciarla, o elige otra IA en los ajustes."
+    if plataforma.ES_WINDOWS else "Ve a Ajustes → «Programas que usa Jarvis» → Instalar Codex: al acabar te "
+    "pide iniciar sesión."))
 
 # El esfuerzo de Jarvis -> el de Codex (model_reasoning_effort)
 ESFUERZO_CODEX = {"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "xhigh"}
@@ -566,7 +595,7 @@ class CerebroCodex(Cerebro):
         self.orden_base = _buscar_codex()
         if not self.orden_base:
             raise ErrorCerebro("No tienes Codex instalado (lo que usa Jarvis para hablar con ChatGPT). "
-                               "Abre instalar.bat y elige ChatGPT con tu plan, o elige otra IA en los ajustes.")
+                               + COMO_INSTALAR["codex"])
         if not self._sesion_iniciada():
             raise ErrorCerebro(SIN_SESION_CODEX)
         self.claves = claves or {}
@@ -575,7 +604,7 @@ class CerebroCodex(Cerebro):
         from herramientas import servidores
 
         self.servidores, self.avisos = servidores(config, self.claves)
-        carpeta = BASE / ".codex_jarvis"
+        carpeta = DATOS / ".codex_jarvis"
         carpeta.mkdir(exist_ok=True)
         self.archivo_esquema = carpeta / "esquema.json"
         self.archivo_esquema.write_text(json.dumps(_estricto(ESQUEMA), ensure_ascii=False), encoding="utf-8")
@@ -718,7 +747,9 @@ def _explicar_error_codex(texto: str) -> str:
     return "ChatGPT no ha podido responder. Mira jarvis.log para más detalles."
 
 
-SIN_SESION = ("No has iniciado sesión en Claude. Vuelve a abrir instalar.bat y elige Claude para iniciarla, "
+SIN_SESION = ("No has iniciado sesión en Claude. " + (
+    "Vuelve a abrir instalar.bat y elige Claude para iniciarla, " if plataforma.ES_WINDOWS else
+    "Ve a Ajustes → «Programas que usa Jarvis» → Instalar Claude Code: al acabar te pide iniciar sesión. Si no, ") +
               "o elige otra IA en los ajustes.")
 
 
@@ -770,11 +801,8 @@ def _sesion_iniciada(ejecutable: str) -> bool:
 
 def config_escritorio() -> dict:
     """Las herramientas de ratón, teclado y pantalla (escritorio_mcp.py), con el Python de Jarvis sin ventana."""
-    python = Path(sys.executable)
-    sin_consola = python.with_name("pythonw.exe")
-    if sin_consola.exists():
-        python = sin_consola
-    return {"mcpServers": {"escritorio": {"command": str(python), "args": [str(BASE / "escritorio_mcp.py")]}}}
+    orden = plataforma.orden_python("escritorio_mcp")
+    return {"mcpServers": {"escritorio": {"command": orden[0], "args": orden[1:]}}}
 
 
 def _leer_json(texto: str) -> dict:

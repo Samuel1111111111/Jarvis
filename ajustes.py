@@ -3,11 +3,11 @@
 import json
 import os
 import unicodedata
-from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
-ARCHIVO_CONFIG = BASE / "config.json"
-ARCHIVO_CLAVES = BASE / "claves.json"
+from plataforma import BASE, DATOS  # BASE: los archivos de Jarvis; DATOS: lo que guarda (en Windows, lo mismo)
+
+ARCHIVO_CONFIG = DATOS / "config.json"
+ARCHIVO_CLAVES = DATOS / "claves.json"
 
 POR_DEFECTO = {
     "motor": "claude_code",
@@ -43,7 +43,7 @@ POR_DEFECTO = {
     "tema": "azul",  # colores de la ventana: "azul" o "rojo" (rojo y dorado)
     "segundos_conversacion": 8,
     "minutos_memoria": 10,
-    "velocidad_voz": 185,  # solo para la voz de Windows
+    "velocidad_voz": 185,  # solo para la voz del sistema (sin internet)
     # "local" (la voz de Jarvis en tu PC, ilimitada; la pone el instalador), "elevenlabs" (la voz de Jarvis con tu
     # clave; sin clave habla con Microsoft), "microsoft" (gratis) o "windows" (sin internet)
     "voz_motor": "elevenlabs",
@@ -51,7 +51,7 @@ POR_DEFECTO = {
     "voz_grave": False,
     "voz_elevenlabs": "C51tWZh76Y1ePMWRNhHm",  # id de la voz: la de Jarvis (voz.VOZ_JARVIS)
     "voz_elevenlabs_nombre": "Jarvis",
-    "ruta_navegador": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "ruta_navegador": "",  # vacío: Chrome donde lo instala Google (ver plataforma.rutas_chrome)
     "atajos": {},
     "rutinas": {},  # nombre -> pasos (uno por línea)
     "memoria": [],  # lo que le has pedido que recuerde
@@ -70,7 +70,12 @@ def normalizar(texto: str) -> str:
 
 
 def cargar() -> dict:
-    datos = json.loads(ARCHIVO_CONFIG.read_text(encoding="utf-8")) if ARCHIVO_CONFIG.exists() else {}
+    if ARCHIVO_CONFIG.exists():
+        datos = json.loads(ARCHIVO_CONFIG.read_text(encoding="utf-8"))
+    elif (BASE / "config.json").exists():  # la app recién instalada: los ajustes de partida que trae
+        datos = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
+    else:
+        datos = {}
     config = {**POR_DEFECTO, **datos}
     config["modelos"] = {**POR_DEFECTO["modelos"], **datos.get("modelos", {})}
     if "modelo" in datos and "modelos" not in datos:  # config.json de la versión anterior

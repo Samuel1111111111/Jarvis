@@ -10,6 +10,8 @@
 import re
 import time
 
+import plataforma
+
 from rapido import _limpiar
 
 # ---------- Qué ha pedido ----------
@@ -116,7 +118,6 @@ class Escritor:
         self.ultimo = self.anterior = ""
 
     def _pegar(self, texto: str) -> None:
-        import pyautogui
         import pyperclip
 
         try:
@@ -124,7 +125,7 @@ class Escritor:
         except Exception:
             antes = None
         pyperclip.copy(texto)
-        pyautogui.hotkey("ctrl", "v")
+        plataforma.pegar()  # Ctrl + V (Cmd + V en Mac)
         time.sleep(0.25)  # que lo pegue antes de devolver el portapapeles
         if antes is not None:
             try:

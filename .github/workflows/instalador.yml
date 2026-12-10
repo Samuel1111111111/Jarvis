@@ -1,7 +1,10 @@
-# Compila Jarvis-Instalador.exe (Inno Setup) en Windows.
-# - En cada cambio en main: queda como «artifact» en la pestaña Actions (para probarlo).
-# - Si VERSION tiene un número que aún no está en Releases (o al subir una etiqueta v…), se publica allí, donde
-#   lo descarga todo el mundo. Para sacar una versión nueva: cambia el número de VERSION.
+# Monta las apps de Jarvis, una para cada sistema:
+#   Windows -> Jarvis-Instalador.exe (Inno Setup)
+#   Mac     -> Jarvis-Mac.dmg (chip M) y Jarvis-Mac-Intel.dmg
+#   Linux   -> Jarvis-Ubuntu.deb (Ubuntu, Debian, Mint...) y Jarvis-Fedora.rpm
+# - En cada cambio en main: quedan como «artifacts» en la pestaña Actions (para probarlas).
+# - Si VERSION tiene un número que aún no está en Releases (o al subir una etiqueta v…), se publican allí, donde
+#   las descarga todo el mundo. Para sacar una versión nueva: cambia el número de VERSION.
 name: Instalador
 
 on:
@@ -15,7 +18,7 @@ permissions:
   contents: write
 
 jobs:
-  compilar:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +30,6 @@ jobs:
         shell: pwsh
         run: |
           $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { (Get-Content VERSION -Raw).Trim() }
-          "VERSION_JARVIS=$version" >> $env:GITHUB_ENV
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" instalador\jarvis.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -47,26 +49,150 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Jarvis-Instalador
+          name: Jarvis-Windows
           path: dist/Jarvis-Instalador.exe
 
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14        # chip M (Apple Silicon)
+            dmg: Jarvis-Mac.dmg
+          - runner: macos-15-intel  # Mac con Intel
+            dmg: Jarvis-Mac-Intel.dmg
+    runs-on: ${{ matrix.runner }}
+    # Si la de Intel falla, se publica igualmente lo demás
+    continue-on-error: ${{ matrix.runner == 'macos-15-intel' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Librerías
+        run: |
+          brew install portaudio
+          python -m pip install --upgrade pip
+          pip install -r instalador/requisitos-app.txt
+          pip install --no-deps openwakeword==0.4.0
+
+      - name: Montar Jarvis.app
+        run: |
+          python instalador/iconos.py
+          pyinstaller --noconfirm --log-level WARN --distpath dist --workpath build/pyi instalador/jarvis.spec
+
+      - name: Probar la app
+        run: |
+          APP=dist/Jarvis.app/Contents/MacOS/Jarvis
+          INICIO='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"prueba","version":"1"}}}'
+          for servidor in web_mcp escritorio_mcp; do
+            (echo "$INICIO"; sleep 8) | "$APP" --servidor $servidor > respuesta.txt || true
+            grep -q '"result"' respuesta.txt || { echo "La herramienta $servidor no arranca:"; cat respuesta.txt; exit 1; }
+            echo "$servidor: bien"
+          done
+          "$APP" & sleep 30; kill $! || true
+          REGISTRO="$HOME/Library/Application Support/Jarvis/jarvis.log"
+          cat "$REGISTRO"
+          ! grep -q "Traceback" "$REGISTRO"
+
+      - name: Hacer el .dmg
+        run: bash instalador/empaquetar_mac.sh ${{ matrix.dmg }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.dmg }}
+          path: dist/${{ matrix.dmg }}
+
+  linux:
+    # La más antigua que se usa todavía: la app montada aquí funciona también en las más nuevas
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Librerías
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y portaudio19-dev rpm xvfb xauth libegl1 libgl1 libnss3 libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1
+          python -m pip install --upgrade pip
+          pip install -r instalador/requisitos-app.txt
+          pip install --no-deps openwakeword==0.4.0
+
+      - name: Montar la app
+        run: |
+          python instalador/iconos.py
+          pyinstaller --noconfirm --log-level WARN --distpath dist --workpath build/pyi instalador/jarvis.spec
+
+      - name: Probar la app
+        run: |
+          APP=dist/jarvis/jarvis
+          INICIO='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"prueba","version":"1"}}}'
+          for servidor in web_mcp escritorio_mcp; do
+            (echo "$INICIO"; sleep 8) | xvfb-run -a "$APP" --servidor $servidor > respuesta.txt || true
+            grep -q '"result"' respuesta.txt || { echo "La herramienta $servidor no arranca:"; cat respuesta.txt; exit 1; }
+            echo "$servidor: bien"
+          done
+          xvfb-run -a timeout 30 "$APP" || true
+          cat ~/.config/jarvis/jarvis.log
+          ! grep -q "Traceback" ~/.config/jarvis/jarvis.log
+
+      - name: Hacer el .deb y el .rpm
+        run: bash instalador/empaquetar_linux.sh
+
+      - name: Probar que el .deb se instala
+        run: |
+          sudo apt-get install -y ./dist/Jarvis-Ubuntu.deb
+          test -x /usr/bin/jarvis
+          desktop-file-validate /usr/share/applications/jarvis.desktop || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-Linux
+          path: |
+            dist/Jarvis-Ubuntu.deb
+            dist/Jarvis-Fedora.rpm
+
+  publicar:
+    needs: [windows, mac, linux]
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: descargas
+          merge-multiple: true
+
       - name: Publicar en Releases (si esta versión aún no está)
-        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $etiqueta = "v$env:VERSION_JARVIS"
-          gh release view $etiqueta *> $null
-          if ($LASTEXITCODE -eq 0) { Write-Host "La $etiqueta ya está publicada: no se toca."; exit 0 }
-          # Las notas: lo de esta versión en NOVEDADES.md, y cómo instalar
-          $texto = Get-Content NOVEDADES.md -Raw -Encoding utf8
-          $m = [regex]::Match($texto, "(?ms)^## $([regex]::Escape($env:VERSION_JARVIS))[^\n]*\n(.*?)(?=^## |\z)")
-          $novedades = if ($m.Success) { $m.Groups[1].Value.Trim() + "`n`n" } else { "" }
-          $notas = $novedades + "### Instalar`n`n" +
-            "1. Descarga **Jarvis-Instalador.exe** (abajo, en *Assets*).`n" +
-            "2. Ábrelo y sigue el asistente: eliges tu IA (de pago o gratis) y lo instala todo solo.`n" +
-            "3. Si Windows avisa («Windows protegió su PC»), pulsa «Más información» → «Ejecutar de todas formas».`n`n" +
-            "Necesita Windows 10 u 11. Todas las novedades: [NOVEDADES.md](https://github.com/$env:GITHUB_REPOSITORY/blob/main/NOVEDADES.md)."
-          Set-Content notas.md $notas -Encoding utf8
-          gh release create $etiqueta dist/Jarvis-Instalador.exe --target $env:GITHUB_SHA --title "Jarvis $etiqueta" --notes-file notas.md
+          if [ "$GITHUB_REF_TYPE" = tag ]; then VERSION="${GITHUB_REF_NAME#v}"; else VERSION="$(tr -d '[:space:]' < VERSION)"; fi
+          ETIQUETA="v$VERSION"
+          if gh release view "$ETIQUETA" > /dev/null 2>&1; then echo "La $ETIQUETA ya está publicada: no se toca."; exit 0; fi
+          ls -lh descargas
+          # Las notas: lo de esta versión en NOVEDADES.md, y cómo instalar en cada sistema
+          python3 - "$VERSION" <<'EOF'
+          import re, sys
+          version = sys.argv[1]
+          texto = open("NOVEDADES.md", encoding="utf-8").read()
+          m = re.search(rf"(?ms)^## {re.escape(version)}[^\n]*\n(.*?)(?=^## |\Z)", texto)
+          novedades = m.group(1).strip() + "\n\n" if m else ""
+          open("notas.md", "w", encoding="utf-8").write(novedades + """### Descargar (abajo, en *Assets*)
+
+          | Sistema | Archivo | Cómo se instala |
+          |---|---|---|
+          | **Windows** 10 y 11 | `Jarvis-Instalador.exe` | Ábrelo y sigue el asistente. Si avisa «Windows protegió su PC»: «Más información» → «Ejecutar de todas formas». |
+          | **Mac** con chip M (M1, M2, M3, M4…) | `Jarvis-Mac.dmg` | Ábrelo y arrastra Jarvis a Aplicaciones. La primera vez: Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente». |
+          | **Mac** con Intel | `Jarvis-Mac-Intel.dmg` | Igual que el de chip M. |
+          | **Ubuntu**, Debian, Linux Mint | `Jarvis-Ubuntu.deb` | Doble clic (o `sudo apt install ./Jarvis-Ubuntu.deb`). |
+          | **Fedora** | `Jarvis-Fedora.rpm` | Doble clic (o `sudo dnf install ./Jarvis-Fedora.rpm`). |
+
+          Todas las novedades: [NOVEDADES.md](https://github.com/""" + __import__("os").environ["GITHUB_REPOSITORY"] + "/blob/main/NOVEDADES.md).\n")
+          EOF
+          gh release create "$ETIQUETA" descargas/* --target "$GITHUB_SHA" --title "Jarvis $ETIQUETA" --notes-file notas.md

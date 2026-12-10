@@ -2,17 +2,20 @@
 
 # JARVIS
 
-### El asistente de voz de Iron Man, para tu Windows. En español y en català.
+### El asistente de voz de Iron Man, para Windows, Mac y Linux. En español y en català.
 
 Le hablas y hace cosas en tu PC: entra en webs con tu sesión iniciada, usa tus programas, maneja tus archivos,
 te avisa, te pone música… Con tu plan de Claude o de ChatGPT, o **totalmente gratis**.
 
-[![Descargar para Windows](https://img.shields.io/badge/Descargar_para_Windows-Jarvis--Instalador.exe-2ea7ff?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Instalador.exe)
+[![Descargar para Windows](https://img.shields.io/badge/Windows-Jarvis--Instalador.exe-2ea7ff?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Instalador.exe)
+[![Descargar para Mac](https://img.shields.io/badge/Mac-Jarvis--Mac.dmg-2ea7ff?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Mac.dmg)
+[![Descargar para Ubuntu](https://img.shields.io/badge/Ubuntu-Jarvis--Ubuntu.deb-2ea7ff?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Ubuntu.deb)
+[![Descargar para Fedora](https://img.shields.io/badge/Fedora-Jarvis--Fedora.rpm-2ea7ff?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Fedora.rpm)
 
 [![Última versión](https://img.shields.io/github/v/release/Samuel1111111111/Jarvis?label=versi%C3%B3n)](NOVEDADES.md)
 [![Descargas](https://img.shields.io/github/downloads/Samuel1111111111/Jarvis/total?label=descargas)](https://github.com/Samuel1111111111/Jarvis/releases)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-green)](LICENSE)
-![Windows 10 y 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
+![Windows, Mac y Linux](https://img.shields.io/badge/Windows%20%7C%20Mac%20%7C%20Linux-0078D6?logo=windows&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 
 **[English](#in-english) · [Català](#en-català) · [Novedades](NOVEDADES.md) · [Instalar](#instalar)**
@@ -34,7 +37,7 @@ te avisa, te pone música… Con tu plan de Claude o de ChatGPT, o **totalmente 
 | **Gasta lo mínimo** | La hora, recordatorios, el tiempo, tu música, Wikipedia, apagar el PC… sin IA. Lo demás, con el modelo justo. |
 | **Dictado gratis** | «Jarvis, dicta» y lo que digas se escribe en cualquier programa, con puntos y comas. Sin IA. |
 | **Castellano y catalán** | A la vez: te contesta en el que le hables. |
-| **Se instala solo** | Un `.exe` con asistente que lo pone todo, Python incluido, sin permisos de administrador. |
+| **En tu sistema** | Windows (un `.exe` con asistente), Mac (`.dmg`), Ubuntu (`.deb`) y Fedora (`.rpm`). Python incluido. |
 | **Con cuidado** | Pregunta antes de lo que no se puede deshacer y la IA no puede abrir tus claves ni contraseñas. |
 
 ## Qué hace
@@ -72,6 +75,8 @@ te avisa, te pone música… Con tu plan de Claude o de ChatGPT, o **totalmente 
 
 ## Instalar
 
+### Windows (10 y 11)
+
 1. Descarga **[Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Instalador.exe)**
    (también en [Releases](https://github.com/Samuel1111111111/Jarvis/releases)).
 2. Ábrelo y sigue el asistente. Te pregunta **qué quieres hacer**:
@@ -93,6 +98,47 @@ avisa la primera vez. Pulsa **Más información → Ejecutar de todas formas**. 
 
 **Sin el .exe**: descarga el proyecto (**Code → Download ZIP**), descomprímelo en una carpeta fija (por ejemplo
 `C:\jarvis`) y haz doble clic en **`instalar.bat`**: pregunta lo mismo, pero en una ventana de texto.
+
+### Mac (macOS 11 o más nuevo)
+
+1. Descarga **[Jarvis-Mac.dmg](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Mac.dmg)** si tu Mac tiene chip M (M1, M2, M3, M4…) o
+   **[Jarvis-Mac-Intel.dmg](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Mac-Intel.dmg)** si es de los de Intel (*Menú  → Acerca de este Mac*
+   te lo dice).
+2. Ábrelo y arrastra **Jarvis** a **Aplicaciones**.
+3. **La primera vez**, macOS dice que no puede comprobar la app (no está firmada por Apple: cuesta 99 $ al año).
+   Ve a *Ajustes del Sistema → Privacidad y seguridad*, baja hasta el final y pulsa **Abrir igualmente**.
+4. Dale los permisos que pida, en *Ajustes del Sistema → Privacidad y seguridad*:
+   - **Micrófono**: para oírte.
+   - **Accesibilidad** y **Grabación de pantalla**: para que la IA pueda usar el ratón, el teclado y ver la
+     pantalla (opción *Controlar todo el PC*), y para el dictado.
+   - **Monitorización de entrada**: para las teclas (Control + Opción + J para hablarle, Control + Opción + D para dictar).
+
+Jarvis vive en el Dock (la X lo esconde; para cerrarlo del todo, ⌘ + Q o *Ajustes → Cerrar Jarvis del todo*) y
+se abre solo al encender el Mac (se puede quitar en Ajustes).
+
+### Linux: Ubuntu y Fedora
+
+- **Ubuntu** (y Debian, Linux Mint, Pop!_OS…): descarga **[Jarvis-Ubuntu.deb](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Ubuntu.deb)** y ábrelo
+  con doble clic, o en una terminal: `sudo apt install ./Jarvis-Ubuntu.deb`
+- **Fedora**: descarga **[Jarvis-Fedora.rpm](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Fedora.rpm)** y ábrelo con doble clic, o:
+  `sudo dnf install ./Jarvis-Fedora.rpm`
+
+Queda en el menú de aplicaciones y se abre solo al encender (se puede quitar en Ajustes). Para quitarlo:
+`sudo apt remove jarvis-asistente` o `sudo dnf remove jarvis-asistente`.
+
+**Wayland** (lo normal en Ubuntu y Fedora): por seguridad, no deja que un programa mueva el ratón, pulse teclas
+en otras ventanas ni use teclas globales. Jarvis te oye, habla, abre cosas y usa Chrome igual, pero para
+*Controlar todo el PC*, el dictado y las teclas elige **«Ubuntu en Xorg»** (o «GNOME en Xorg») en la rueda de
+la pantalla de inicio de sesión.
+
+### Lo que va igual en todos
+
+En Mac y Linux, la primera vez abre *Ajustes → Programas que usa Jarvis*: desde ahí instalas con un botón
+Claude Code, Codex u Ollama (según la IA que elijas) y los conectas con tu cuenta. Las claves gratis (Groq,
+Gemini) se ponen en *Ajustes → Inteligencia*.
+
+Por ahora, **la voz de Jarvis en tu PC** (Chatterbox) es solo para Windows; en Mac y Linux, Jarvis habla con
+las voces de Microsoft (gratis) o con ElevenLabs.
 
 ## Qué IA elegir
 
@@ -460,6 +506,13 @@ Botón de la rueda (arriba a la derecha):
 ## Si algo falla
 
 - Abre **`probar_con_consola.bat`** (cierra antes el otro Jarvis): verás en una ventana todo lo que oye y hace.
+  En Mac y Linux, mira el registro: `~/Library/Application Support/Jarvis/jarvis.log` (Mac) o
+  `~/.config/jarvis/jarvis.log` (Linux), o abre `jarvis` desde una terminal.
+- **Mac: no me oye o no hace clics**: revisa los permisos de *Privacidad y seguridad* (ver [Mac](#mac-macos-11-o-más-nuevo))
+  y vuelve a abrir Jarvis después de darlos.
+- **Linux: la tecla para hablarle o el dictado no van**: estás en Wayland; usa la sesión Xorg (ver arriba).
+- **Linux: no sale el icono junto al reloj**: en Ubuntu viene puesto; en Fedora instala la extensión
+  *AppIndicator and KStatusNotifierItem Support*. Sin icono, la X minimiza la ventana en vez de esconderla.
 - **No hace nada en Chrome o se queda en ámbar mucho rato**: mira si la extensión te pide permiso en Chrome.
 - **Con una IA que no es Claude no usa Chrome**: vuelve a ejecutar `instalar.bat` para que instale Node.js.
 - **«No has iniciado sesión en ChatGPT»**: vuelve a abrir `instalar.bat`, elige ChatGPT con tu plan e inicia
@@ -516,18 +569,21 @@ Botón de la rueda (arriba a la derecha):
 | `rapido.py` | Lo que hace sin IA (la hora, el volumen, abrir cosas) y saber si cambias de tema. |
 | `ordenes.py` | Más órdenes sin IA: apagar, bloquear y capturas, notas, tu música y Wikipedia. |
 | `secretos.py` | Los archivos con claves o contraseñas que la IA nunca puede abrir. |
-| `teclas.py` | Las teclas para hablarle sin decir «Jarvis» y para dictar (RegisterHotKey de Windows). |
+| `teclas.py` | Las teclas para hablarle sin decir «Jarvis» y para dictar (RegisterHotKey en Windows, pynput en Mac y Linux). |
+| `plataforma.py` | Lo que cambia según el sistema (Windows, Mac o Linux): abrir programas, sonido, volumen, apagar, ventanas, carpetas, dónde guarda los datos. |
 | `dictado.py` | El dictado: entender «dicta», poner signos y quitar muletillas con reglas, y escribir donde está el cursor. |
 | `idioma.py` | Saber si le hablas en castellano o en catalán (sin IA) y decir la hora y la fecha en los dos. |
 | `enrutador.py` | Cada orden a la IA más barata que pueda con ella, el modelo según la dificultad y las reservas. |
 | `extras.py` | Recordatorios, el tiempo, el resumen del día, la memoria automática y el contador de ahorro. |
-| `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, PowerShell. |
+| `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, comandos (PowerShell, zsh o bash). |
 | `voz.py` | Hablar (la voz de Jarvis en tu PC, ElevenLabs, voces de Microsoft con [edge-tts](https://github.com/rany2/edge-tts) o Windows), escuchar (micrófono, con Google o con Whisper en tu PC) y detectar «Hey Jarvis» en el PC (openWakeWord). |
 | `voz_local.py` | La voz de Jarvis en tu PC con Chatterbox. Funciona con su propio Python (`.voz_local`) y Jarvis le pasa las frases. |
-| `instalar.ps1` | El instalador por pasos: lo usan el asistente (`instalador/jarvis.iss`, Inno Setup) e `instalar.bat`. |
+| `instalar.ps1` | El instalador de Windows por pasos: lo usan el asistente (`instalador/jarvis.iss`, Inno Setup) e `instalar.bat`. |
+| `instalador/` | Las apps de Mac y Linux: `jarvis.spec` (PyInstaller, Python incluido), `empaquetar_mac.sh` (.dmg) y `empaquetar_linux.sh` (.deb y .rpm). Las monta GitHub Actions. |
 | `ui/` | La interfaz (HTML, CSS y JavaScript, mostrada con pywebview). |
 
-Para probarlo sin micrófono ni ventana: `.venv\Scripts\python jarvis.py --texto`
+Para probarlo sin micrófono ni ventana: `.venv\Scripts\python jarvis.py --texto` (en Mac y Linux, desde el código:
+`pip install -r instalador/requisitos-app.txt` y `python jarvis.py --texto`).
 
 ## Ayudar
 
@@ -537,12 +593,12 @@ Para probarlo sin micrófono ni ventana: `.venv\Scripts\python jarvis.py --texto
   pruébalo con `.venv\Scripts\python jarvis.py --texto`.
 - **¿Te sirve?** Dale una ⭐ arriba a la derecha y compártelo: así lo encuentra más gente.
 
-  [![Compartir en X](https://img.shields.io/badge/Compartir_en_X-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/intent/tweet?text=Jarvis%3A%20el%20asistente%20de%20voz%20de%20Iron%20Man%20para%20Windows%2C%20en%20espa%C3%B1ol%20y%20en%20catal%C3%A0.%20Gratis%20y%20de%20c%C3%B3digo%20abierto&url=https%3A%2F%2Fgithub.com%2FSamuel1111111111%2FJarvis)
-  [![Compartir en WhatsApp](https://img.shields.io/badge/Compartir_en_WhatsApp-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)](https://wa.me/?text=Jarvis%2C%20el%20asistente%20de%20voz%20de%20Iron%20Man%20para%20Windows%20%28gratis%29%3A%20https%3A%2F%2Fgithub.com%2FSamuel1111111111%2FJarvis)
+  [![Compartir en X](https://img.shields.io/badge/Compartir_en_X-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/intent/tweet?text=Jarvis%3A%20el%20asistente%20de%20voz%20de%20Iron%20Man%20para%20Windows%2C%20Mac%20y%20Linux%2C%20en%20espa%C3%B1ol%20y%20en%20catal%C3%A0.%20Gratis%20y%20de%20c%C3%B3digo%20abierto&url=https%3A%2F%2Fgithub.com%2FSamuel1111111111%2FJarvis)
+  [![Compartir en WhatsApp](https://img.shields.io/badge/Compartir_en_WhatsApp-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)](https://wa.me/?text=Jarvis%2C%20el%20asistente%20de%20voz%20de%20Iron%20Man%20para%20Windows%2C%20Mac%20y%20Linux%20%28gratis%29%3A%20https%3A%2F%2Fgithub.com%2FSamuel1111111111%2FJarvis)
 
 ## In English
 
-**JARVIS is an Iron Man–style voice assistant for Windows 10 and 11.** The app and docs are in Spanish, and it
+**JARVIS is an Iron Man–style voice assistant for Windows, macOS and Linux (Ubuntu, Fedora).** The app and docs are in Spanish, and it
 understands **Spanish and Catalan at the same time** (it can also be set to English). Talk to it and it acts
 on your PC: it browses with your logged-in Chrome, uses any program by looking at the screen and moving the
 mouse and keyboard, manages your files, sets reminders, plays your music and more.
@@ -557,14 +613,17 @@ mouse and keyboard, manages your files, sets reminders, plays your music and mor
 - **Dictation**: say «Jarvis, dicta» and everything you say is typed wherever your cursor is, with punctuation
   and filler words removed, no AI needed (Spanish and Catalan).
 - **Careful**: it asks before anything irreversible, and the AI can't open files holding keys or passwords.
-- **Install**: download [Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Instalador.exe)
-  and follow the wizard: it installs everything, Python included, without admin rights.
+- **Install**: Windows: [Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Instalador.exe) (a wizard that installs
+  everything, Python included, no admin rights). Mac: [Jarvis-Mac.dmg](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Mac.dmg) (Apple Silicon) or
+  [Jarvis-Mac-Intel.dmg](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Mac-Intel.dmg); unsigned, so allow it in *System Settings → Privacy &
+  Security → Open Anyway*. Linux: [Jarvis-Ubuntu.deb](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Ubuntu.deb) or
+  [Jarvis-Fedora.rpm](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Fedora.rpm); screen/keyboard control needs an Xorg session.
 
 Issues and pull requests in English are welcome. MIT licensed.
 
 ## En català
 
-**JARVIS és un assistent de veu per a Windows, a l'estil del d'Iron Man**, que t'entén en **català i castellà
+**JARVIS és un assistent de veu per a Windows, Mac i Linux, a l'estil del d'Iron Man**, que t'entén en **català i castellà
 alhora** i et contesta en la llengua que li parlis. Li parles i fa coses a l'ordinador: entra a webs amb la
 sessió iniciada (Moodle, Gmail…), fa servir programes, gestiona els fitxers, et posa recordatoris i música…
 
@@ -574,8 +633,9 @@ sessió iniciada (Moodle, Gmail…), fa servir programes, gestiona els fitxers, 
 - En català parla amb la veu catalana de Microsoft.
 - **Dictat**: «Jarvis, dicta'm» i tot el que diguis s'escriu on tinguis el cursor (Word, el correu, WhatsApp…),
   amb «punt», «coma», «punt i a part»… Acaba amb «fi del dictat». Sense IA.
-- **Per instal·lar-lo**: baixa [Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Instalador.exe)
-  i segueix l'assistent. Després, a *Ajustes → Idioma*, tria **«Español y català a la vez»** i, a *Cómo te oye*,
+- **Per instal·lar-lo**: baixa [Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Instalador.exe) (Windows),
+  [Jarvis-Mac.dmg](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Mac.dmg) (Mac), [Jarvis-Ubuntu.deb](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Ubuntu.deb) (Ubuntu) o
+  [Jarvis-Fedora.rpm](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Fedora.rpm) (Fedora) i segueix l'assistent o obre'l amb doble clic. Després, a *Ajustes → Idioma*, tria **«Español y català a la vez»** i, a *Cómo te oye*,
   **Whisper**.
 
 ## Licencia

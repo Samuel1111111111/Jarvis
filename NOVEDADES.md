@@ -1,7 +1,24 @@
 # Novedades
 
-Lo que trae cada versión de Jarvis. Para instalar la última, descarga
-[Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest).
+Lo que trae cada versión de Jarvis. Para instalar la última, entra en
+[Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
+
+## 1.4.0
+
+- **Jarvis para Mac y Linux**: ahora hay una app para cada sistema, con Python dentro (no hay que instalar nada
+  más):
+  - **Mac**: `Jarvis-Mac.dmg` (chip M) y `Jarvis-Mac-Intel.dmg`. Se arrastra a Aplicaciones y vive en el Dock.
+  - **Ubuntu** (y Debian, Linux Mint…): `Jarvis-Ubuntu.deb`.
+  - **Fedora**: `Jarvis-Fedora.rpm`.
+  - **Windows**: el mismo `Jarvis-Instalador.exe` de siempre.
+- Lo hace todo igual que en Windows: abrir programas y webs, el volumen y la música, apagar, bloquear y
+  suspender, capturas, el dictado, las teclas, usar Chrome y el resto del ordenador con la IA… En Mac usa sus
+  atajos (⌘ en vez de Ctrl) y en la IA, zsh o bash en vez de PowerShell.
+- En Mac y Linux, **Ajustes → Programas que usa Jarvis** instala con un botón Claude Code, Codex u Ollama, y
+  ahí mismo eliges si Jarvis se abre al encender.
+- Lo que aún no está: la voz de Jarvis en tu PC (Chatterbox) es solo para Windows. En Linux con Wayland, el
+  control del ratón y el teclado, el dictado y las teclas necesitan la sesión Xorg (ver el README).
+- Nuevo botón **Cerrar Jarvis del todo** en Ajustes.
 
 ## 1.3.1
 

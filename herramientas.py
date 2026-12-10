@@ -19,7 +19,8 @@ import tempfile
 import threading
 from pathlib import Path
 
-from ajustes import BASE
+import plataforma
+from ajustes import DATOS
 
 # De Playwright solo se dan las herramientas útiles: menos texto en cada petición y menos líos para la IA
 NAVEGADOR_UTILES = {
@@ -70,33 +71,27 @@ def grupo_de(servidor: str, herramienta: str) -> str:
     return "archivos" if herramienta in ARCHIVOS else "pc"
 
 
-def python_sin_ventana() -> str:
-    """pythonw.exe en Windows, para que los servidores no abran ventanas negras."""
-    ejecutable = Path(sys.executable)
-    sin_ventana = ejecutable.with_name("pythonw.exe")
-    return str(sin_ventana if sin_ventana.exists() else ejecutable)
-
-
 def servidores(config: dict, claves: dict) -> tuple[dict, list[str]]:
     """Qué servidores arrancar según los ajustes. Devuelve (servidores, avisos para la IA)."""
     lista, avisos = {}, []
     if config.get("control_pc", True):
-        lista["pc"] = {"command": python_sin_ventana(), "args": [str(BASE / "escritorio_mcp.py")],
-                       "env": {"JARVIS_LEER_ARCHIVOS": "1"}}
-    lista["web"] = {"command": python_sin_ventana(), "args": [str(BASE / "web_mcp.py")],
+        orden = plataforma.orden_python("escritorio_mcp")
+        lista["pc"] = {"command": orden[0], "args": orden[1:], "env": {"JARVIS_LEER_ARCHIVOS": "1"}}
+    orden = plataforma.orden_python("web_mcp")
+    lista["web"] = {"command": orden[0], "args": orden[1:],
                     "env": {"BRAVE_API_KEY": claves["brave"]} if claves.get("brave") else {}}
     if config.get("usar_chrome", True):
         npx = shutil.which("npx")
         if not npx:
             avisos.append("No tienes navegador: falta Node.js en el PC. Si el usuario pide hacer algo dentro de "
-                          "una web, dile que vuelva a ejecutar instalar.bat para instalarlo.")
+                          "una web, dile que instale Node.js (nodejs.org) o vuelva a ejecutar el instalador.")
         else:
             argumentos, entorno = ["-y", "@playwright/mcp@latest"], {}
             if claves.get("playwright"):
                 argumentos.append("--extension")  # el Chrome de siempre, con sus sesiones
                 entorno["PLAYWRIGHT_MCP_EXTENSION_TOKEN"] = claves["playwright"]
             else:
-                argumentos += ["--browser", "chrome", "--user-data-dir", str(BASE / "navegador")]
+                argumentos += ["--browser", "chrome", "--user-data-dir", str(DATOS / "navegador")]
             argumentos += ["--output-dir", os.path.join(tempfile.gettempdir(), "jarvis-navegador")]
             argumentos += os.environ.get("JARVIS_PLAYWRIGHT_EXTRA", "").split()  # para pruebas
             lista["navegador"] = {"command": npx, "args": argumentos, "env": entorno}
@@ -178,7 +173,7 @@ class Herramientas:
         from mcp.client.stdio import stdio_client
 
         parametros = StdioServerParameters(command=datos["command"], args=datos["args"],
-                                           env={**os.environ, **datos.get("env", {})}, cwd=str(BASE))
+                                           env={**os.environ, **datos.get("env", {})}, cwd=str(DATOS))
         try:
             async with stdio_client(parametros) as (lectura, escritura), ClientSession(lectura, escritura) as sesion:
                 await sesion.initialize()

@@ -1,7 +1,7 @@
 """Hablar en voz alta y escuchar el micrófono (reconocimiento de voz de Google).
 
 Voces: la de Jarvis en tu PC (Chatterbox, ilimitada; ver voz_local.py), ElevenLabs (con clave), Microsoft
-(las voces neuronales de Edge, gratis) o la de Windows (sin internet). Si una falla, se usa la siguiente.
+(las voces neuronales de Edge, gratis) o la del sistema (sin internet: Windows, macOS o espeak en Linux). Si una falla, se usa la siguiente.
 Opcional: detectar «Hey Jarvis» dentro del PC (openWakeWord), sin enviar nada a internet hasta oírlo.
 """
 
@@ -19,6 +19,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+import plataforma
+from plataforma import BASE, DATOS
 
 # Voces de Microsoft que se ofrecen en los ajustes (nombre interno: lo que ve el usuario)
 VOCES_MICROSOFT = {
@@ -53,9 +56,10 @@ MUESTRA_JARVIS = 0  # de las 3 muestras que salen con esa receta, la elegida
 MODELO_ELEVENLABS = "eleven_flash_v2_5"  # el más rápido y el que menos cupo gasta
 
 # La voz de Jarvis en tu PC (Chatterbox): copia la voz de esta muestra, que se crea una vez con ElevenLabs
-BASE = Path(__file__).resolve().parent
 PYTHON_LOCAL = BASE / ".voz_local" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-MUESTRA_LOCAL = BASE / "muestra_voz_jarvis.mp3"
+MUESTRA_LOCAL = DATOS / "muestra_voz_jarvis.mp3"
+# Qué hacer si falta algo: en Windows, el instalador; en Mac y Linux viene todo dentro de la app
+REINSTALAR = "vuelve a ejecutar instalar.bat" if plataforma.ES_WINDOWS else "vuelve a instalar Jarvis"
 FRASE_MUESTRA = ("Buenas tardes, señor. He revisado su correo y su agenda: tiene dos reuniones esta tarde y un "
                  "mensaje urgente de su profesor. Si lo desea, puedo leérselo ahora mismo o recordárselo más tarde.")
 IDIOMAS_LOCAL = ("es", "en")  # los que habla la voz de Jarvis del PC (el catalán no: se usa Microsoft)
@@ -189,7 +193,7 @@ def _microsoft(texto: str, voz: str, tono: str, ruta: Path) -> None:
     try:
         import edge_tts
     except ImportError:
-        raise ErrorVoz("Falta instalar la voz de Microsoft (vuelve a ejecutar instalar.bat).")
+        raise ErrorVoz(f"Falta instalar la voz de Microsoft ({REINSTALAR}).")
 
     async def generar():
         await edge_tts.Communicate(texto, voz, pitch=tono, connect_timeout=8, receive_timeout=30).save(str(ruta))
@@ -314,6 +318,10 @@ def voces_elevenlabs(clave: str) -> tuple[list[dict], str]:
 
 # ---------- La voz de Jarvis en tu PC (Chatterbox) ----------
 
+NO_HAY_VOZ_LOCAL = ("La voz de Jarvis en tu PC no está instalada: ejecuta instalar.bat y di que sí a instalarla."
+                    if plataforma.ES_WINDOWS else "La voz de Jarvis en tu PC, por ahora, solo está en Windows.")
+
+
 def voz_local_instalada() -> bool:
     return PYTHON_LOCAL.exists()
 
@@ -375,7 +383,7 @@ class _ServidorLocal:
 
     def generar(self, texto: str, idioma: str, salida: Path, espera: float) -> None:
         if not voz_local_instalada():
-            raise ErrorVoz("La voz de Jarvis en tu PC no está instalada: ejecuta instalar.bat y di que sí a instalarla.")
+            raise ErrorVoz(NO_HAY_VOZ_LOCAL)
         self.arrancar()
         fin = time.time() + espera
         while not self.listo.wait(0.2):
@@ -443,7 +451,7 @@ def _decir_local(texto: str, config: dict, claves: dict, espera: float) -> None:
     if idioma not in IDIOMAS_LOCAL:
         raise Saltar("La voz del PC no habla este idioma.")
     if not voz_local_instalada():
-        raise ErrorVoz("La voz de Jarvis en tu PC no está instalada: ejecuta instalar.bat y di que sí a instalarla.")
+        raise ErrorVoz(NO_HAY_VOZ_LOCAL)
     crear_muestra_local(config, claves)
     trozos = _trozos(texto)
     CARPETA_AUDIO.mkdir(exist_ok=True)
@@ -494,7 +502,11 @@ _bloqueo_audio = threading.Lock()
 def _reproducir(ruta: Path) -> None:
     """Reproduce el mp3 o wav y espera a que acabe (Windows: sin librerías, con el reproductor del sistema)."""
     if os.name != "nt":
-        print(f"(Audio listo en {ruta}; solo se reproduce en Windows)")
+        with _bloqueo_audio:  # una frase detrás de otra, nunca dos a la vez
+            try:
+                plataforma.reproducir(ruta)
+            except Exception as e:
+                raise ErrorVoz(f"No he podido reproducir el audio: {e}")
         return
     import ctypes
 
@@ -525,7 +537,8 @@ def _decir_windows(texto: str, velocidad: int = 185) -> None:
         motor = pyttsx3.init()
         for voz in motor.getProperty("voices"):
             nombre = (voz.name + " " + voz.id).lower()
-            if any(k in nombre for k in ("spanish", "español", "es-es", "es_es", "helena", "laura", "sabina", "pablo")):
+            if any(k in nombre for k in ("spanish", "español", "es-es", "es_es", "helena", "laura", "sabina", "pablo",
+                                                "monica", "mónica", "jorge", "paulina")):
                 motor.setProperty("voice", voz.id)
                 break
         motor.setProperty("rate", velocidad)
@@ -647,7 +660,7 @@ class Whisper:
         try:
             from faster_whisper import WhisperModel
         except ImportError:
-            self.error = "Para oírte en el PC falta Whisper: vuelve a ejecutar instalar.bat. Mientras, sigo con Google."
+            self.error = f"Para oírte en el PC falta Whisper: {REINSTALAR}. Mientras, sigo con Google."
             self.listo.set()
             return
         import numpy as np
@@ -733,7 +746,7 @@ class Oido:
             except Exception as e:
                 print(f"(No se pudo cargar el detector de «Hey Jarvis»: {e!r})")
                 self.error_detector = ("No he podido preparar la detección de «Hey Jarvis» en el PC; sigo con la "
-                                       "normal. Vuelve a ejecutar instalar.bat para instalar lo que falta.")
+                                       f"normal. Para arreglarlo, {REINSTALAR}.")
 
     def esperar_jarvis(self, parar) -> str | None:
         """Escucha en el PC hasta oír «Hey Jarvis»; solo lo que dices después se pasa a texto.

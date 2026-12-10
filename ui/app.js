@@ -98,6 +98,9 @@ function ponerEstado(nuevo) {
 
 function anadirMensaje(m) {
   const chat = $("chat");
+  // Al abrir, un aviso puede llegar a la vez en la lista inicial y como evento: una vez basta
+  if (m.quien === "sistema" && [...chat.children].some((li) => li.className === m.quien
+      && li.lastChild?.textContent === m.texto && li.querySelector("time")?.textContent === (m.hora || ""))) return;
   chat.querySelector(".vacio")?.remove();
   const li = document.createElement("li");
   li.className = m.quien;
@@ -330,6 +333,35 @@ function ponerContadorAhorro(ahorro) {
   $("contador-ahorro").textContent = `Hoy: ${partes.join(" · ")}. Has ahorrado ${ahorradas} de ${total} (${Math.round(100 * ahorradas / total)} %).`;
 }
 
+// Mac y Linux: instalar Claude Code, Codex u Ollama desde aquí (en Windows lo hace el instalador)
+const PROGRAMAS = { claude: "Claude Code (tu plan de Claude)", codex: "Codex (tu plan de ChatGPT)", ollama: "Ollama (IA gratis en tu PC)" };
+
+function pintarProgramas() {
+  const sistema = datosAjustes.sistema || "windows";
+  $("grupo-programas").hidden = sistema === "windows";
+  const cont = $("programas");
+  cont.replaceChildren();
+  for (const [id, nombre] of Object.entries(PROGRAMAS)) {
+    const fila = document.createElement("div");
+    fila.className = "programa";
+    const texto = document.createElement("span");
+    const instalado = (datosAjustes.programas || {})[id];
+    texto.textContent = `${nombre}: ${instalado ? "instalado" : "no instalado"}`;
+    const boton = document.createElement("button");
+    boton.className = "boton pequeno";
+    boton.type = "button";
+    boton.textContent = instalado ? "Reinstalar" : "Instalar";
+    boton.onclick = async () => {
+      boton.disabled = true;
+      const r = await api.instalar_programa(id);
+      texto.textContent = r.ok ? `${nombre}: instalándose en la terminal…` : `${nombre}: ${r.error}`;
+      boton.disabled = false;
+    };
+    fila.append(texto, boton);
+    cont.appendChild(fila);
+  }
+}
+
 function alCambiarOido() {
   const whisper = $("oido-motor").value === "whisper";
   $("modelo-whisper").hidden = !whisper;
@@ -337,7 +369,9 @@ function alCambiarOido() {
     ? "Tu voz se envía a Google para pasarla a texto. Gratis, pero con internet."
     : datosAjustes.whisper_instalado
       ? "Tu voz no sale del PC. La primera vez descarga el modelo (de 150 MB a 1,6 GB según el que elijas) y al encender tarda unos segundos en cargarse; mientras, usa Google."
-      : "Whisper no está instalado: ejecuta instalar.bat y elige «todo gratis» o di que sí a «oírte en tu PC». Mientras, usa Google.";
+      : (datosAjustes.sistema || "windows") === "windows"
+        ? "Whisper no está instalado: ejecuta instalar.bat y elige «todo gratis» o di que sí a «oírte en tu PC». Mientras, usa Google."
+        : "Whisper no está en esta instalación: vuelve a instalar Jarvis. Mientras, usa Google.";
 }
 
 function alCambiarIdioma() {
@@ -355,7 +389,9 @@ function alCambiarVoz() {
   $("ayuda-voz-local").hidden = motor !== "local";
   $("ayuda-voz-local").textContent = datosAjustes.voz_local_instalada
     ? "Copia tu voz «Jarvis» de ElevenLabs (solo la primera vez usa tu clave) y luego habla en tu PC, sin límite. Al encender Jarvis tarda unos segundos en cargarse; mientras, habla con Microsoft."
-    : "No está instalada: ejecuta instalar.bat y di que sí a «la voz de Jarvis en tu PC». Mientras, habla con Microsoft.";
+    : (datosAjustes.sistema || "windows") === "windows"
+      ? "No está instalada: ejecuta instalar.bat y di que sí a «la voz de Jarvis en tu PC». Mientras, habla con Microsoft."
+      : "Por ahora solo está en Windows. Mientras, habla con Microsoft.";
   $("ayuda-voz").textContent = "";
 }
 
@@ -435,6 +471,9 @@ async function abrirAjustes() {
     cont.appendChild(label);
   }
   alCambiarMotor();
+  pintarProgramas();
+  $("fila-al-encender").hidden = datosAjustes.abrir_al_encender == null;
+  $("abrir-al-encender").checked = !!datosAjustes.abrir_al_encender;
   $("usar-chrome").checked = datosAjustes.usar_chrome;
   $("esfuerzo").value = datosAjustes.esfuerzo;
   $("control-pc").checked = datosAjustes.control_pc;
@@ -521,6 +560,7 @@ async function guardarAjustes() {
     esfuerzo: $("esfuerzo").value, control_pc: $("control-pc").checked, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
     frase_espera: $("frase-espera").checked, tecla_hablar: $("tecla-hablar").value,
     tecla_dictado: $("tecla-dictado").value,
+    ...(datosAjustes.abrir_al_encender == null ? {} : { abrir_al_encender: $("abrir-al-encender").checked }),
     detector_local: $("detector-local").checked, modelo_segun_dificultad: $("modelo-auto").checked,
     reservas_automaticas: $("reservas").checked,
     oido_motor: $("oido-motor").value, modelo_whisper: $("modelo-whisper").value,
@@ -544,6 +584,7 @@ async function iniciar() {
   api = window.pywebview.api;
   const inicial = await api.estado_inicial();
   document.body.dataset.tema = inicial.tema || "azul";
+  document.body.dataset.sistema = inicial.sistema || "windows";
   ponerPalabra(inicial.detector_local);
   mostrarMotor(inicial.motor);
   if (inicial.mensajes.length) inicial.mensajes.forEach(anadirMensaje); else chatVacio();
@@ -585,6 +626,8 @@ function conectarBotones() {
   $("probar-voz").onclick = probarVoz;
   $("enlace-elevenlabs").onclick = (e) => { e.preventDefault(); api.abrir_web("https://elevenlabs.io/app/settings/api-keys"); };
   $("enlace-clave").onclick = (e) => { e.preventDefault(); if (e.target.dataset.url) api.abrir_web(e.target.dataset.url); };
+  $("salir-jarvis").onclick = () => api.salir();
+  $("enlace-node").onclick = (e) => { e.preventDefault(); api.abrir_web("https://nodejs.org/es/download"); };
   $("enlace-playwright").onclick = (e) => { e.preventDefault(); api.abrir_web("https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm"); };
   for (const enlace of document.querySelectorAll("a[data-web]"))
     enlace.onclick = (e) => { e.preventDefault(); api.abrir_web(enlace.dataset.web); };

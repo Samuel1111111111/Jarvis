@@ -1,16 +1,19 @@
 """
-Herramientas para que la IA use todo el PC: ver la pantalla, ratón, teclado, ventanas, archivos y PowerShell.
+Herramientas para que la IA use todo el PC: ver la pantalla, ratón, teclado, ventanas, archivos y comandos
+(PowerShell en Windows, zsh en Mac, bash en Linux).
 
 Es un servidor MCP que Jarvis le pasa a Claude Code. No se ejecuta a mano.
 Para parar a la IA en cualquier momento: mueve el ratón a la esquina de arriba a la izquierda.
 """
 
+import contextlib
 import io
 import json
 import os
 import shutil
 import socket
 import subprocess
+import sys
 import time
 
 if os.name == "nt":
@@ -22,7 +25,11 @@ if os.name == "nt":
     except Exception:
         ctypes.windll.user32.SetProcessDPIAware()
 
-import pyautogui
+# En Linux, al conectarse a la pantalla, python-xlib puede escribir avisos por la salida normal, que es por donde
+# esta herramienta habla con Jarvis: se mandan a la de errores para que no estropeen la conversación.
+with contextlib.redirect_stdout(sys.stderr):
+    import pyautogui
+import plataforma
 import secretos
 from mcp.server.mcpserver import Image, MCPServer
 
@@ -31,7 +38,7 @@ pyautogui.PAUSE = 0.08
 
 ANCHO_CAPTURA = 1280  # las capturas se reducen a este ancho: más rápidas y gastan menos
 PUERTO_JARVIS = 47653
-SIN_VENTANA = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+SIN_VENTANA = plataforma.SIN_VENTANA
 
 _ancho_real = pyautogui.size()[0]
 escala = _ancho_real / ANCHO_CAPTURA if _ancho_real > ANCHO_CAPTURA else 1.0  # pantalla real / captura
@@ -59,9 +66,19 @@ def _jpeg(imagen) -> Image:
     return Image(data=datos.getvalue(), format="jpeg")
 
 
+def _pantalla():
+    """Captura de la pantalla al tamaño de las coordenadas del ratón (en un Mac con Retina la captura sale al
+    doble de píxeles que los puntos con los que se mueve el ratón)."""
+    imagen = plataforma.captura()
+    ancho = pyautogui.size()[0]
+    if imagen.width != ancho:
+        imagen = imagen.resize((ancho, round(imagen.height * ancho / imagen.width)))
+    return imagen
+
+
 def _captura() -> Image:
     global escala
-    imagen = pyautogui.screenshot()
+    imagen = _pantalla()
     escala = imagen.width / ANCHO_CAPTURA if imagen.width > ANCHO_CAPTURA else 1.0
     if escala != 1.0:
         imagen = imagen.resize((ANCHO_CAPTURA, round(imagen.height / escala)))
@@ -89,7 +106,10 @@ def zoom(x: int, y: int, ancho: int = 400, alto: int = 250) -> Image:
     letra pequeña. Las coordenadas para hacer clic siguen siendo las de la captura normal."""
     ancho, alto = max(50, min(ancho, ANCHO_CAPTURA)), max(50, min(alto, 900))
     rx, ry = _real(max(0, x - ancho // 2), max(0, y - alto // 2))
-    return _jpeg(pyautogui.screenshot(region=(rx, ry, round(ancho * escala), round(alto * escala))))
+    completa = plataforma.captura()
+    f = completa.width / pyautogui.size()[0]  # 2 en un Retina: ahí la zona sale con todo su detalle
+    return _jpeg(completa.crop((round(rx * f), round(ry * f), round((rx + ancho * escala) * f),
+                                round((ry + alto * escala) * f))))
 
 
 TIPOS = {
@@ -185,7 +205,7 @@ def escribir(texto: str, enter: bool = False, ver: bool = False) -> Resultado:
     except Exception:
         anterior = None
     pyperclip.copy(texto)
-    pyautogui.hotkey("ctrl", "v")
+    plataforma.pegar()
     time.sleep(0.15)
     if anterior is not None:
         pyperclip.copy(anterior)  # deja el portapapeles como estaba
@@ -196,11 +216,16 @@ def escribir(texto: str, enter: bool = False, ver: bool = False) -> Resultado:
 
 @servidor.tool(structured_output=False)
 def tecla(combinacion: str, veces: int = 1, ver: bool = True) -> Resultado:
-    """Pulsa una tecla o combinación, por ejemplo: enter, esc, tab, down, ctrl+s, alt+f4, win, win+d.
+    """Pulsa una tecla o combinación, por ejemplo: enter, esc, tab, down, ctrl+s, alt+f4, win, win+d
+    (en un Mac: command+s, command+q, command+space…).
     veces: repetirla (p. ej. tab 3 veces). ver: devuelve una captura de cómo ha quedado."""
     teclas = [t.strip().lower() for t in combinacion.replace(" ", "").split("+") if t.strip()]
     nombres = {"control": "ctrl", "windows": "win", "escape": "esc", "intro": "enter", "supr": "delete",
                "borrar": "backspace", "espacio": "space", "mayus": "shift", "inicio": "home", "fin": "end"}
+    if plataforma.ES_MAC:
+        nombres.update({"cmd": "command", "win": "command", "windows": "command", "opcion": "option", "alt": "option"})
+    else:
+        nombres.update({"super": "win", "cmd": "ctrl", "command": "ctrl"})
     teclas = [nombres.get(t, t) for t in teclas]
     desconocidas = [t for t in teclas if t not in pyautogui.KEYBOARD_KEYS]
     if not teclas or desconocidas:
@@ -228,25 +253,19 @@ def arrastrar(x1: int, y1: int, x2: int, y2: int, ver: bool = True) -> Resultado
 @servidor.tool(structured_output=False)
 def ventanas() -> str:
     """Lista los títulos de las ventanas abiertas."""
-    titulos = [t for t in pyautogui.getAllTitles() if t.strip()]
+    titulos = plataforma.ventanas()
+    if not titulos and plataforma.ES_LINUX:
+        return "(no puedo verlas: falta wmctrl o es Wayland; usa captura_pantalla)"
     return "\n".join(dict.fromkeys(titulos)) or "(ninguna)"
 
 
 @servidor.tool(structured_output=False)
 def activar_ventana(titulo: str, ver: bool = False) -> Resultado:
     """Pone delante la ventana cuyo título contiene ese texto (y la restaura si está minimizada)."""
-    encontradas = [v for v in pyautogui.getAllWindows() if titulo.lower() in v.title.lower() and v.title.strip()]
-    if not encontradas:
+    encontrada = plataforma.activar_ventana(titulo)
+    if not encontrada:
         return f"Error: no hay ninguna ventana con «{titulo}» en el título."
-    ventana = encontradas[0]
-    try:
-        if ventana.isMinimized:
-            ventana.restore()
-        pyautogui.press("alt")  # Windows solo deja cambiar de ventana tras una pulsación
-        ventana.activate()
-    except Exception:
-        pass
-    return _hecho(True, f"Delante: {ventana.title}") if ver else f"Delante: {ventana.title}"
+    return _hecho(True, f"Delante: {encontrada}") if ver else f"Delante: {encontrada}"
 
 
 @servidor.tool(structured_output=False)
@@ -279,9 +298,7 @@ def carpeta_conocida(nombre: str) -> str | None:
                 return os.path.expandvars(winreg.QueryValueEx(k, CARPETAS_WINDOWS[clave])[0])
         except OSError:
             pass
-    ingles = {"escritorio": "Desktop", "documentos": "Documents", "descargas": "Downloads", "imagenes": "Pictures",
-              "musica": "Music", "videos": "Videos"}
-    return os.path.join(CASA, ingles.get(clave.replace("ú", "u"), "Music"))
+    return plataforma.carpeta_usuario(clave.replace("ú", "u"))
 
 
 def _ruta(ruta: str) -> str:
@@ -315,7 +332,8 @@ def _error(e: Exception) -> str:
 
 @servidor.tool(structured_output=False)
 def carpetas_del_usuario() -> str:
-    """Rutas reales del escritorio, documentos, descargas, etc. (pueden estar dentro de OneDrive).
+    """Rutas reales del escritorio, documentos, descargas, etc. (pueden estar dentro de OneDrive, o con su nombre
+    en castellano en Linux).
     En las demás herramientas de archivos puedes escribir directamente «escritorio/Prácticas» o «descargas»."""
     return "\n".join(f"{n}: {carpeta_conocida(n)}" for n in ("escritorio", "documentos", "descargas", "imagenes",
                                                                "musica", "videos")) + f"\ncarpeta personal: {CASA}"
@@ -382,15 +400,12 @@ def copiar(origen: str, destino: str) -> str:
 
 @servidor.tool(structured_output=False)
 def abrir_archivo(ruta: str) -> str:
-    """Abre un archivo o carpeta con su programa (el PDF en el lector, la carpeta en el Explorador…)."""
+    """Abre un archivo o carpeta con su programa (el PDF en el lector, la carpeta en el explorador de archivos…)."""
     try:
         real = _ruta(ruta)
         if not os.path.exists(real):
             return f"Error: no existe {real}."
-        if os.name == "nt":
-            os.startfile(real)
-        else:
-            subprocess.Popen(["xdg-open", real])
+        plataforma.abrir(real)
         return f"Abierto: {real}"
     except Exception as e:
         return _error(e)
@@ -504,21 +519,24 @@ def _confirmar_con_jarvis(pregunta: str) -> bool:
         return False
 
 
-@servidor.tool(structured_output=False)
-def ejecutar_powershell(comando: str, explicacion: str) -> str:
+def ejecutar_comando(comando: str, explicacion: str) -> str:
     """
-    Ejecuta un comando de PowerShell y devuelve lo que escribe. Antes, Jarvis le pide permiso al usuario.
+    Ejecuta un comando de {terminal} y devuelve lo que escribe. Antes, Jarvis le pide permiso al usuario.
     explicacion: qué hace, empezando por un verbo («crear la carpeta Prácticas en el escritorio»).
     """
     if not _confirmar_con_jarvis(f"Quiero {explicacion}. ¿Lo hago?"):
         return "El usuario NO ha dado permiso (o no ha contestado). No se ha ejecutado nada."
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-Command", comando], capture_output=True,
-                           text=True, timeout=120, creationflags=SIN_VENTANA)
+        r = plataforma.ejecutar_comando(comando, tiempo=120)
     except subprocess.TimeoutExpired:
         return "Error: el comando tardó más de 2 minutos y se canceló."
     salida = (r.stdout + r.stderr).strip() or "(sin salida)"
     return f"Código de salida {r.returncode}:\n{salida[:4000]}"
+
+
+# La descripción dice qué terminal es (PowerShell, zsh o bash) antes de dársela a la IA
+ejecutar_comando.__doc__ = (ejecutar_comando.__doc__ or "").replace("{terminal}", plataforma.TERMINAL)
+servidor.tool(structured_output=False)(ejecutar_comando)
 
 
 if __name__ == "__main__":

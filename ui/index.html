@@ -139,6 +139,17 @@
       <div class="motores" id="motores"></div>
     </fieldset>
 
+    <fieldset id="grupo-programas" hidden>
+      <legend>Programas que usa Jarvis</legend>
+      <div class="programas" id="programas"></div>
+      <label class="interruptor" id="fila-al-encender">
+        <input type="checkbox" id="abrir-al-encender">
+        <span></span>
+        Abrir Jarvis al encender el ordenador
+      </label>
+      <p class="ayuda">Se instalan con su instalador oficial en una terminal. Claude Code y Codex te piden iniciar sesión al acabar: hazlo y vuelve a abrir los ajustes. Codex necesita <a href="#" id="enlace-node">Node.js</a>.</p>
+    </fieldset>
+
     <fieldset id="grupo-clave" hidden>
       <legend>Clave de la API</legend>
       <input type="password" id="clave" autocomplete="off">
@@ -383,6 +394,7 @@
   </div>
 
   <footer>
+    <button class="boton pequeno salir" id="salir-jarvis" type="button" title="Deja de escuchar hasta que vuelvas a abrirlo">Cerrar Jarvis del todo</button>
     <p class="aviso" id="aviso-ajustes"></p>
     <button class="boton" id="cancelar-ajustes" type="button">Cancelar</button>
     <button class="boton primario" id="guardar-ajustes" type="button">Guardar</button>

@@ -9,3 +9,4 @@ navegador/
 .voz_local/
 uso_ia.csv
 dist/
+build/

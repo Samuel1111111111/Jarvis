@@ -20,6 +20,7 @@ import urllib.request
 from pathlib import Path
 
 import acciones
+import plataforma
 from ajustes import normalizar
 from rapido import _limpiar
 
@@ -56,28 +57,16 @@ _PREGUNTAS = {"apagar": ("¿Apago el ordenador?", "Vols que apagui l'ordinador?"
                                 "Vols que tanqui la sessió? El que no hagis desat es perdrà.")}
 
 
-def _ejecutar(*orden: str) -> bool:
-    if os.name != "nt":
-        print(f"(Solo en Windows: {' '.join(orden)})")
-        return False
-    try:
-        subprocess.Popen(list(orden), creationflags=acciones.SIN_VENTANA)
-        return True
-    except OSError as e:
-        print(f"(No se ha podido: {e!r})")
-        return False
-
-
 def _captura(ca: bool) -> str:
     try:
         from PIL import ImageGrab
     except ImportError:
         return _t(ca, "No puedo hacer capturas: falta Pillow.", "No puc fer captures: falta Pillow.")
-    carpeta = Path.home() / "Pictures" / "Jarvis"
+    carpeta = Path(plataforma.carpeta_usuario("imagenes")) / "Jarvis"
     carpeta.mkdir(parents=True, exist_ok=True)
     ruta = carpeta / f"captura {datetime.datetime.now():%Y-%m-%d %H.%M.%S}.png"
     try:
-        ImageGrab.grab(all_screens=True).save(ruta)
+        (plataforma.captura() if plataforma.ES_LINUX else ImageGrab.grab(all_screens=True)).save(ruta)
     except Exception as e:
         print(f"(Captura: {e!r})")
         return _t(ca, "No he podido hacer la captura.", "No he pogut fer la captura.")
@@ -92,29 +81,28 @@ def orden_sistema(config: dict, orden: str, ca: bool = False) -> str | None:
     if que == "captura":
         return _captura(ca)
     if que == "bloquear":
-        _ejecutar("rundll32.exe", "user32.dll,LockWorkStation")
+        if not plataforma.bloquear():
+            return _t(ca, "No he podido bloquear el ordenador.", "No he pogut bloquejar l'ordinador.")
         return _t(ca, "Bloqueado.", "Bloquejat.")
     if que == "cancelar":
-        _ejecutar("shutdown", "/a")
+        plataforma.cancelar_apagado()
         return _t(ca, "Vale, no lo apago.", "D'acord, no l'apago.")
     if not acciones.confirmar(_PREGUNTAS[que][ca]):
         return _t(ca, "Vale, no hago nada.", "D'acord, no faig res.")
     if que == "apagar":
-        hecho = _ejecutar("shutdown", "/s", "/t", "10")
+        hecho = plataforma.apagar(10)
         texto = _t(ca, "Apago el ordenador en 10 segundos. Si te arrepientes, di «cancela el apagado».",
                    "Apago l'ordinador d'aquí a 10 segons. Si t'ho repenses, digues «cancel·la l'apagada».")
     elif que == "reiniciar":
-        hecho = _ejecutar("shutdown", "/r", "/t", "10")
+        hecho = plataforma.reiniciar(10)
         texto = _t(ca, "Reinicio el ordenador en 10 segundos.", "Reinicio l'ordinador d'aquí a 10 segons.")
     elif que == "cerrar_sesion":
-        hecho = _ejecutar("shutdown", "/l")
+        hecho = plataforma.cerrar_sesion()
         texto = _t(ca, "Cerrando la sesión.", "Tancant la sessió.")
     else:  # suspender (después de hablar, para que se oiga la respuesta)
-        hecho = _ejecutar("powershell", "-NoProfile", "-Command",
-                          "Start-Sleep 3; Add-Type -AssemblyName System.Windows.Forms; "
-                          "[System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)")
+        hecho = plataforma.suspender()
         texto = _t(ca, "Hasta luego.", "Fins després.")
-    return texto if hecho else _t(ca, "Eso solo lo puedo hacer en Windows.", "Això només ho puc fer a Windows.")
+    return texto if hecho else _t(ca, "No he podido hacerlo.", "No ho he pogut fer.")
 
 
 # ---------- Notas rápidas ----------
@@ -129,7 +117,7 @@ _BORRAR = re.compile(r"^(?:borra|borrar|elimina|esborra|esborrar)(?: todas)?(?: 
 
 def _escritorio() -> Path:
     for carpeta in (Path(os.environ.get("OneDrive", "-")) / "Desktop", Path(os.environ.get("OneDrive", "-")) / "Escritorio",
-                    Path.home() / "Desktop", Path.home() / "Escritorio"):
+                    Path(plataforma.carpeta_usuario("escritorio")), Path.home() / "Desktop", Path.home() / "Escritorio"):
         if carpeta.is_dir():
             return carpeta
     return Path.home()
@@ -171,8 +159,7 @@ def orden_notas(config: dict, orden: str, ca: bool = False) -> str | None:
         ruta = archivo_notas(config)
         if not ruta.exists():
             return _t(ca, "No tienes ninguna nota.", "No tens cap nota.")
-        if os.name == "nt":
-            os.startfile(ruta)  # noqa: S606 (es el archivo de notas de Jarvis)
+        plataforma.abrir(ruta)
         return _t(ca, "Abriendo las notas.", "Obrint les notes.")
     if _BORRAR.match(o):
         if not _notas(config):
@@ -197,7 +184,8 @@ _cache_musica: tuple[float, list[Path]] = (0.0, [])
 def _carpetas_musica(config: dict) -> list[Path]:
     propia = (config.get("carpeta_musica") or "").strip()
     candidatas = [Path(propia)] if propia else []
-    candidatas += [Path.home() / "Music", Path(os.environ.get("OneDrive", "-")) / "Music", Path.home() / "Música"]
+    candidatas += [Path(plataforma.carpeta_usuario("musica")), Path.home() / "Music",
+                   Path(os.environ.get("OneDrive", "-")) / "Music", Path.home() / "Música"]
     return [c for c in candidatas if c.is_dir()]
 
 
@@ -237,10 +225,9 @@ def buscar_canciones(config: dict, que: str) -> list[Path]:
 def _reproducir(canciones: list[Path]) -> bool:
     lista = Path(tempfile.gettempdir()) / "jarvis-musica.m3u"
     lista.write_text("#EXTM3U\n" + "\n".join(str(c) for c in canciones) + "\n", encoding="utf-8")
-    if os.name != "nt":
-        return False
-    os.startfile(lista)  # noqa: S606 (se abre con tu reproductor de música)
-    return True
+    if plataforma.ES_MAC and Path("/Applications/VLC.app").exists():
+        return subprocess.run(["open", "-a", "VLC", str(lista)]).returncode == 0
+    return plataforma.abrir(lista)  # con tu reproductor de música
 
 
 def orden_musica(config: dict, orden: str, ca: bool = False) -> str | None:

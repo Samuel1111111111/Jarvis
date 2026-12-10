@@ -1,0 +1,28 @@
+# Lo que lleva dentro la app de Mac y la de Linux (instalador/jarvis.spec). En Windows: requirements.txt.
+# Todo va dentro: no hace falta instalar Python ni nada más.
+SpeechRecognition>=3.10
+PyAudio>=0.2.14
+pyttsx3>=2.98
+pyautogui>=0.9.54
+pyperclip>=1.8
+pystray>=0.19
+Pillow>=10
+pywebview>=5.0; sys_platform == "darwin"
+pywebview[qt]>=5.0; sys_platform == "linux"  # en Linux, la ventana con Qt (va dentro, sin depender de GTK)
+psutil>=5.9
+openai>=1.40
+mcp>=2.3,<3
+Send2Trash>=1.8
+pypdf>=5.0
+ddgs>=9.0
+edge-tts>=7.0
+pynput>=1.7  # las teclas rápidas
+miniaudio>=1.59  # el audio en Linux
+faster-whisper>=1.0  # oírte en el PC (en Windows se instala aparte, si quieres)
+python-xlib>=0.33; sys_platform == "linux"
+pyobjc-framework-Quartz>=10; sys_platform == "darwin"
+# openwakeword (el «Hey Jarvis» del PC) se instala sin sus dependencias (en Linux pediría tflite, que no hay
+# para este Python; SciPy y scikit-learn, que no usa, van con sustitutos: ver instalador/sustitutos)
+onnxruntime>=1.17
+tqdm>=4.0
+pyinstaller>=6.10
