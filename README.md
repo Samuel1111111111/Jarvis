@@ -16,8 +16,8 @@ Le hablas y hace cosas en tu PC:
     (Word, el Explorador, Packet Tracer, la configuración de Windows…);
   - **manejar tus archivos**: buscar, leer (PDF, Word…), crear carpetas, mover y renombrar;
   - **buscar en internet** y leer páginas.
-- **Te contesta en voz alta con una voz natural**: gratis con las voces de Microsoft, o la más realista con
-  ElevenLabs.
+- **Te contesta en voz alta con su propia voz**: un mayordomo británico que habla español (con ElevenLabs,
+  clave gratis), o gratis y sin clave con las voces de Microsoft.
 - **Rutinas**: varias cosas de una vez con una frase («Jarvis, modo clase»).
 - **Memoria**: «Jarvis, recuerda que la clase de Xarxes es los martes» y lo tendrá en cuenta siempre.
 - Opcional: detecta **«Hey Jarvis»** dentro del PC, sin enviar nada a internet hasta oírlo.
@@ -205,18 +205,21 @@ Botón de la rueda (arriba a la derecha):
   apágalo y vuelve a «Jarvis» a secas.
 - **Rutinas** y **Lo que recuerda**: ver [Rutinas](#rutinas) y [Memoria](#memoria).
 - **Voz de Jarvis**: cómo te contesta en voz alta. Pulsa **Probar voz** para oírla antes de guardar.
-  - **Microsoft** (por defecto): gratis, sin clave y muy natural. Elige la voz (Álvaro, grave y serena, es la
-    recomendada; también hay de México, en catalán, o Andrew, que habla español con acento inglés) y si la
-    quieres **un poco más grave**.
-  - **ElevenLabs**: la más realista. Crea una cuenta gratis en [elevenlabs.io](https://elevenlabs.io), copia tu
-    clave (perfil → *API Keys*), pégala, pulsa **Buscar voces** y Jarvis te marca la que más se parece a un
-    mayordomo británico. El plan gratis trae un cupo pequeño de caracteres al mes; cuando se acaba, Jarvis te
-    avisa y sigue hablando con la voz de Microsoft.
+  - **La voz de Jarvis** (por defecto): una voz propia y original, hecha para este proyecto con ElevenLabs:
+    un mayordomo británico que habla español con un ligero acento inglés, grave y tranquilo. Para oírla
+    necesitas una clave gratis de ElevenLabs: crea una cuenta en [elevenlabs.io](https://elevenlabs.io),
+    copia tu clave (perfil → *API Keys*), pégala y pulsa **Probar voz**. Si tu cuenta no tiene la voz de
+    Jarvis, usa la que más se le parece de las tuyas; con **Buscar voces** puedes elegir otra. El plan gratis
+    trae unos 10.000 caracteres al mes; cuando se acaban, Jarvis te avisa y sigue con la voz de Microsoft.
+    **Sin clave** habla directamente con la voz de Microsoft, sin avisos ni errores.
 
-    **Tu propia voz para Jarvis**: en ElevenLabs, *Voices → Create a voice → Voice Design*, describe la voz
-    (por ejemplo: «hombre británico de mediana edad que habla español con un ligero acento inglés; grave, suave
-    y cálida, educado e imperturbable, con un toque de ironía»), escucha las muestras y guarda la que te guste
-    con el nombre **Jarvis**. Al pulsar **Buscar voces**, la que se llame «Jarvis» sale marcada siempre.
+    **Tu propia voz**: en ElevenLabs, *Voices → Create a voice → Voice Design*, describe la voz (por ejemplo:
+    «hombre británico de mediana edad que habla español con un ligero acento inglés; grave, suave y cálida,
+    educado e imperturbable, con un toque de ironía»), escucha las muestras y guarda la que te guste con el
+    nombre **Jarvis**. Al pulsar **Buscar voces**, la que se llame «Jarvis» sale marcada siempre.
+  - **Microsoft**: gratis, sin clave y muy natural. Elige la voz (Álvaro, grave y serena, es la recomendada;
+    también hay de México, en catalán, o Andrew, que habla español con acento inglés) y si la quieres
+    **un poco más grave**. Es también la que se usa cuando la de Jarvis no puede.
   - **Windows**: la voz de siempre, sin internet. También es la que usa si las otras fallan.
 
   No imita la voz de ningún actor de verdad: clonar la voz de una persona sin su permiso no está permitido

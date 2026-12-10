@@ -229,8 +229,8 @@
     <fieldset>
       <legend>Voz de Jarvis</legend>
       <select id="voz-motor" aria-label="Qué voz usa">
-        <option value="microsoft">Microsoft: gratis y muy natural (recomendada)</option>
-        <option value="elevenlabs">ElevenLabs: la más realista (necesita clave)</option>
+        <option value="elevenlabs">La voz de Jarvis (ElevenLabs, con tu clave gratis)</option>
+        <option value="microsoft">Microsoft: gratis, sin clave y muy natural</option>
         <option value="windows">Windows: sin internet, más robótica</option>
       </select>
       <div id="grupo-voz-microsoft" class="grupo-voz">
@@ -243,7 +243,7 @@
       </div>
       <div id="grupo-voz-elevenlabs" class="grupo-voz" hidden>
         <input type="password" id="clave-elevenlabs" autocomplete="off" aria-label="Clave de ElevenLabs">
-        <p class="ayuda"><a href="#" id="enlace-elevenlabs">Conseguir una clave</a> (en tu perfil de ElevenLabs, «API Keys»). Se guarda solo en este PC. El plan gratis trae un cupo pequeño al mes; cuando se acaba, Jarvis sigue con la voz de Microsoft.</p>
+        <p class="ayuda"><a href="#" id="enlace-elevenlabs">Conseguir una clave</a> (en tu perfil de ElevenLabs, «API Keys»). Se guarda solo en este PC. Sin clave, o cuando se acaba el cupo gratis del mes, Jarvis habla con la voz de Microsoft.</p>
         <div class="fila-boton">
           <select id="voz-elevenlabs" aria-label="Voz de ElevenLabs"></select>
           <button class="boton" id="buscar-voces" type="button">Buscar voces</button>

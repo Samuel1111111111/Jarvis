@@ -27,6 +27,9 @@ VOCES_MICROSOFT = {
     "en-GB-RyanNeural": "Ryan: inglés británico (para hablarle en inglés)",
 }
 VOZ_POR_DEFECTO = "es-ES-AlvaroNeural"
+# La voz de Jarvis en ElevenLabs: original, diseñada para el proyecto (mayordomo británico que habla español).
+# En una cuenta que no la tenga, se usa la que más se le parece de esa cuenta.
+VOZ_JARVIS = "C51tWZh76Y1ePMWRNhHm"
 MODELO_ELEVENLABS = "eleven_flash_v2_5"  # el más rápido y el que menos cupo gasta
 FRASE_PRUEBA = "Buenos días. Todos los sistemas funcionan con normalidad. ¿En qué puedo ayudarle?"
 
@@ -34,10 +37,19 @@ CARPETA_AUDIO = Path(tempfile.gettempdir()) / "jarvis-voz"
 avisar = lambda texto: None  # noqa: E731  (lo pone la app: enseña un aviso en la ventana)
 _avisado: set[str] = set()
 _descanso: dict[str, float] = {}  # voz -> hasta cuándo no se vuelve a intentar (tras un fallo)
+_parecidas: dict[str, str] = {}  # voz que no está en tu cuenta -> la más parecida que sí está
 
 
 class ErrorVoz(Exception):
     """No se ha podido hablar con esa voz (sin internet, sin cupo, clave mala…)."""
+
+
+class SinClave(ErrorVoz):
+    """No hay clave de ElevenLabs: se habla con Microsoft sin avisar (es lo normal si no tienes cuenta)."""
+
+
+class VozNoEncontrada(ErrorVoz):
+    """La voz no está en tu cuenta de ElevenLabs."""
 
 
 def preparar_hilo() -> None:
@@ -64,6 +76,8 @@ def decir(texto: str, config: dict | None = None, claves: dict | None = None) ->
         try:
             decir_con(m, texto, config, claves)
             return
+        except SinClave:
+            continue
         except ErrorVoz as e:
             print(f"(Voz {m}: {e})")
             _descanso[m] = time.time() + (3600 if "cupo" in str(e) else 120)
@@ -80,13 +94,11 @@ def decir_con(motor: str, texto: str, config: dict, claves: dict) -> None:
         _decir_windows(texto, config.get("velocidad_voz", 185))
         return
     if motor == "elevenlabs":
-        clave, voz = claves.get("elevenlabs"), config.get("voz_elevenlabs")
+        clave, voz = claves.get("elevenlabs"), config.get("voz_elevenlabs") or VOZ_JARVIS
         if not clave:
-            raise ErrorVoz("Falta la clave de ElevenLabs.")
-        if not voz:
-            raise ErrorVoz("No has elegido ninguna voz de ElevenLabs.")
+            raise SinClave("Falta la clave de ElevenLabs.")
         datos = {"motor": motor, "voz": voz, "modelo": MODELO_ELEVENLABS, "idioma": config.get("idioma", "")}
-        generar = lambda ruta: _elevenlabs(texto, voz, clave, config.get("idioma", "es-ES"), ruta)  # noqa: E731
+        generar = lambda ruta: _elevenlabs_o_parecida(texto, voz, clave, config.get("idioma", "es-ES"), ruta)  # noqa: E731
     else:
         voz = config.get("voz_microsoft") or VOZ_POR_DEFECTO
         tono = "-8Hz" if config.get("voz_grave") else "+0Hz"
@@ -142,8 +154,8 @@ def _peticion_elevenlabs(url: str, clave: str, datos: dict | None = None) -> byt
             raise ErrorVoz("La clave de ElevenLabs no vale.")
         if e.code == 429:
             raise ErrorVoz("ElevenLabs está saturado o has hecho demasiadas peticiones seguidas.")
-        if e.code == 404:
-            raise ErrorVoz("Esa voz de ElevenLabs ya no existe; elige otra en los ajustes.")
+        if e.code == 404 or "voice_not_found" in detalle:
+            raise VozNoEncontrada("Esa voz no está en tu cuenta de ElevenLabs; elige otra en los ajustes.")
         raise ErrorVoz(f"ElevenLabs ha dado un error ({e.code}).")
     except (urllib.error.URLError, TimeoutError) as e:
         raise ErrorVoz(f"No he podido conectar con ElevenLabs ({e}).")
@@ -161,6 +173,21 @@ def _elevenlabs(texto: str, voz: str, clave: str, idioma: str, ruta: Path) -> No
     ruta.write_bytes(audio)
 
 
+def _elevenlabs_o_parecida(texto: str, voz: str, clave: str, idioma: str, ruta: Path) -> None:
+    """Con la voz pedida; si tu cuenta no la tiene (p. ej. la de Jarvis en otra cuenta), con la más parecida."""
+    try:
+        _elevenlabs(texto, _parecidas.get(voz, voz), clave, idioma, ruta)
+    except VozNoEncontrada:
+        if voz in _parecidas:
+            raise
+        _, recomendada = voces_elevenlabs(clave)
+        if not recomendada or recomendada == voz:
+            raise
+        _parecidas[voz] = recomendada
+        print(f"(La voz {voz} no está en tu cuenta de ElevenLabs; uso {recomendada})")
+        _elevenlabs(texto, recomendada, clave, idioma, ruta)
+
+
 def voces_elevenlabs(clave: str) -> tuple[list[dict], str]:
     """Las voces de tu cuenta de ElevenLabs y la que más se parece a un mayordomo británico."""
     datos = json.loads(_peticion_elevenlabs("https://api.elevenlabs.io/v1/voices", clave))
@@ -175,7 +202,7 @@ def voces_elevenlabs(clave: str) -> tuple[list[dict], str]:
     def puntos(v):
         e = v["_etiquetas"]
         texto = " ".join(e.values())
-        propia = v["nombre"].strip().lower() == "jarvis"  # la voz diseñada para Jarvis gana siempre
+        propia = v["id"] == VOZ_JARVIS or v["nombre"].strip().lower() == "jarvis"  # la de Jarvis gana siempre
         return (propia * 20 + ("british" in e.get("accent", "")) * 4 + (e.get("gender") == "male") * 3
                 + sum(p in texto for p in ("calm", "deep", "warm", "sophisticated", "authoritative", "middle")))
 

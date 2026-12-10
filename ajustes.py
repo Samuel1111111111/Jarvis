@@ -23,11 +23,12 @@ POR_DEFECTO = {
     "segundos_conversacion": 8,
     "minutos_memoria": 10,
     "velocidad_voz": 185,  # solo para la voz de Windows
-    "voz_motor": "microsoft",  # "microsoft" (gratis), "elevenlabs" (con clave) o "windows" (sin internet)
+    # "elevenlabs" (la voz de Jarvis; sin clave habla con Microsoft), "microsoft" (gratis) o "windows" (sin internet)
+    "voz_motor": "elevenlabs",
     "voz_microsoft": "es-ES-AlvaroNeural",
     "voz_grave": False,
-    "voz_elevenlabs": "",  # id de la voz
-    "voz_elevenlabs_nombre": "",
+    "voz_elevenlabs": "C51tWZh76Y1ePMWRNhHm",  # id de la voz: la de Jarvis (voz.VOZ_JARVIS)
+    "voz_elevenlabs_nombre": "Jarvis",
     "ruta_navegador": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "atajos": {},
     "rutinas": {},  # nombre -> pasos (uno por línea)

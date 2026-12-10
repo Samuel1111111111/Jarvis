@@ -429,9 +429,9 @@ class Api:
             "nuevo_chat_al_cambiar_tema": c.get("nuevo_chat_al_cambiar_tema", True),
             "detector_local": c.get("detector_local", False),
             "rutinas": c.get("rutinas", {}), "memoria": c.get("memoria", []), "tema": c.get("tema", "azul"),
-            "voz_motor": c.get("voz_motor", "microsoft"), "voz_microsoft": c.get("voz_microsoft", voz.VOZ_POR_DEFECTO),
-            "voz_grave": c.get("voz_grave", False), "voz_elevenlabs": c.get("voz_elevenlabs", ""),
-            "voz_elevenlabs_nombre": c.get("voz_elevenlabs_nombre", ""), "voces_microsoft": voz.VOCES_MICROSOFT,
+            "voz_motor": c.get("voz_motor", "elevenlabs"), "voz_microsoft": c.get("voz_microsoft", voz.VOZ_POR_DEFECTO),
+            "voz_grave": c.get("voz_grave", False), "voz_elevenlabs": c.get("voz_elevenlabs") or voz.VOZ_JARVIS,
+            "voz_elevenlabs_nombre": c.get("voz_elevenlabs_nombre") or "Jarvis", "voces_microsoft": voz.VOCES_MICROSOFT,
             "tiene_clave": {m: bool(claves.get(m)) for m in [*cerebros.MOTORES, "playwright", "brave", "elevenlabs"]},
             "motores": cerebros.MOTORES,
         }
@@ -440,12 +440,12 @@ class Api:
     def _ajustes_voz(datos: dict) -> dict:
         motor = datos.get("voz_motor")
         return {
-            "voz_motor": motor if motor in ("microsoft", "elevenlabs", "windows") else "microsoft",
+            "voz_motor": motor if motor in ("microsoft", "elevenlabs", "windows") else "elevenlabs",
             "voz_microsoft": datos.get("voz_microsoft") if datos.get("voz_microsoft") in voz.VOCES_MICROSOFT
             else voz.VOZ_POR_DEFECTO,
             "voz_grave": bool(datos.get("voz_grave")),
-            "voz_elevenlabs": (datos.get("voz_elevenlabs") or "").strip(),
-            "voz_elevenlabs_nombre": (datos.get("voz_elevenlabs_nombre") or "").strip(),
+            "voz_elevenlabs": (datos.get("voz_elevenlabs") or "").strip() or voz.VOZ_JARVIS,
+            "voz_elevenlabs_nombre": (datos.get("voz_elevenlabs_nombre") or "").strip() or "Jarvis",
         }
 
     def listar_voces(self, clave):

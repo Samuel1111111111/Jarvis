@@ -395,7 +395,7 @@ async function abrirAjustes() {
   $("tema").value = datosAjustes.tema || "azul";
   $("voz-microsoft").replaceChildren();
   for (const [id, texto] of Object.entries(datosAjustes.voces_microsoft || {})) $("voz-microsoft").appendChild(opcion(id, texto));
-  $("voz-motor").value = datosAjustes.voz_motor || "microsoft";
+  $("voz-motor").value = datosAjustes.voz_motor || "elevenlabs";
   $("voz-microsoft").value = datosAjustes.voz_microsoft;
   $("voz-grave").checked = datosAjustes.voz_grave;
   $("clave-elevenlabs").value = "";
