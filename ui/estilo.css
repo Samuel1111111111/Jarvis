@@ -406,3 +406,4 @@ legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--tenue); }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 #modelo-whisper { margin-top: 8px; }
+.fila-claves { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }

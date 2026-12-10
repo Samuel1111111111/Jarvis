@@ -250,6 +250,8 @@ function alCambiarMotor() {
   $("ayuda-chrome-claude").hidden = !esClaude;
   $("chrome-otras").hidden = esClaude;
   $("grupo-brave").hidden = esClaude;
+  for (const [campo, motor, nombre] of [["clave-reserva-groq", "groq", "Groq"], ["clave-reserva-gemini", "gemini", "Gemini"]])
+    $(campo).placeholder = datosAjustes.tiene_clave[motor] ? `${nombre}: guardada` : `Clave de ${nombre}`;
   for (const [campo, clave] of [["clave-playwright", "playwright"], ["clave-brave", "brave"]]) {
     $(campo).value = "";
     $(campo).placeholder = datosAjustes.tiene_clave[clave] ? "Ya hay uno guardado" : "Opcional";
@@ -507,6 +509,7 @@ async function guardarAjustes() {
     memoria_automatica: $("memoria-auto").checked,
     ia_local: $("ia-local").checked, modelo_local: $("modelo-local").value.trim(), rutinas, memoria, tema: $("tema").value, ...datosVoz(),
     clave_playwright: $("clave-playwright").value, clave_brave: $("clave-brave").value,
+    clave_reserva_groq: $("clave-reserva-groq").value, clave_reserva_gemini: $("clave-reserva-gemini").value,
   });
   boton.disabled = false; boton.textContent = "Guardar";
   if (!r.ok) { $("aviso-ajustes").textContent = r.error; return; }
@@ -563,6 +566,8 @@ function conectarBotones() {
   $("enlace-elevenlabs").onclick = (e) => { e.preventDefault(); api.abrir_web("https://elevenlabs.io/app/settings/api-keys"); };
   $("enlace-clave").onclick = (e) => { e.preventDefault(); if (e.target.dataset.url) api.abrir_web(e.target.dataset.url); };
   $("enlace-playwright").onclick = (e) => { e.preventDefault(); api.abrir_web("https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm"); };
+  for (const enlace of document.querySelectorAll("a[data-web]"))
+    enlace.onclick = (e) => { e.preventDefault(); api.abrir_web(enlace.dataset.web); };
   $("enlace-brave").onclick = (e) => { e.preventDefault(); api.abrir_web("https://brave.com/search/api/"); };
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") cerrarAjustes(); });
 }

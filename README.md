@@ -19,8 +19,14 @@ Le hablas y hace cosas en tu PC:
 - **Te contesta en voz alta con su propia voz**: un mayordomo británico que habla español. Puede generarla
   en tu PC, sin límite y sin internet (mejor con tarjeta NVIDIA), o con ElevenLabs (clave gratis, con cupo).
   Sin nada de eso, habla gratis con las voces de Microsoft.
+- **Gasta lo justo**: lo sencillo (la hora, el volumen, abrir algo, recordatorios, el tiempo) lo hace sin IA;
+  lo fácil puede contestarlo una IA gratis en tu PC; y con tu plan de Claude o ChatGPT elige un modelo más
+  ligero cuando basta. Si se acaba el uso de tu IA, sigue con otra gratis. Mira [Gastar menos](#gastar-menos-y-el-modo-gratis).
+- **Todo gratis si quieres**: IA en tu PC, Groq o Gemini de reserva, te oye con Whisper y habla con su voz, todo en tu PC.
 - **Rutinas**: varias cosas de una vez con una frase («Jarvis, modo clase»).
 - **Memoria**: «Jarvis, recuerda que la clase de Xarxes es los martes» y lo tendrá en cuenta siempre.
+- **Recordatorios y temporizadores**: «Jarvis, avísame en 10 minutos de sacar la pizza».
+- **Resumen del día**: «Jarvis, buenos días» y te dice la hora, el tiempo y tus recordatorios de hoy.
 - Opcional: detecta **«Hey Jarvis»** dentro del PC, sin enviar nada a internet hasta oírlo.
 - Se queda en segundo plano junto al reloj y se abre solo al encender el PC.
 - Antes de algo que no se puede deshacer (entregar una tarea, enviar un correo, borrar, ejecutar comandos)
@@ -31,7 +37,13 @@ Le hablas y hace cosas en tu PC:
 1. Instala **Python 3.12** desde https://www.python.org/downloads/ y marca **«Add python.exe to PATH»**.
 2. Descarga este proyecto (botón verde **Code → Download ZIP**) y descomprímelo en una carpeta fija,
    por ejemplo `C:\jarvis`. No la muevas después.
-3. Doble clic en **`instalar.bat`**. Te pregunta qué IA quieres usar y te guía.
+3. Doble clic en **`instalar.bat`**. Te pregunta **qué quieres hacer** y te guía:
+   1. **Usar tu plan de pago** (Claude o ChatGPT).
+   2. **Mixto**: tu plan de pago y, para lo fácil, una IA gratis en tu PC (el límite del plan dura mucho más).
+   3. **Todo gratis**: sin pagar nada (ver [El modo gratis](#el-modo-gratis)).
+   4. **Elegir tú la IA** de una lista.
+
+   También te ofrece oírte con Whisper y la voz de Jarvis en tu PC (las dos gratis y sin límite).
 
 Al terminar, Jarvis se abre y queda un acceso directo en el escritorio.
 
@@ -57,8 +69,8 @@ Jarvis no trae una IA dentro: usa la que elijas. Se puede cambiar cuando quieras
 
 Los cupos gratis los decide cada empresa y cambian a menudo: mira el tuyo en su web
 ([Groq](https://console.groq.com), [Gemini](https://aistudio.google.com)). Cuando se acaba,
-Jarvis te lo dice y puedes cambiar a otra IA gratis en Ajustes hasta el día siguiente. En los planes gratis,
-estas empresas pueden usar lo que les envías para mejorar sus modelos.
+Jarvis sigue solo con otra IA gratis que tengas (ver [Reservas](#gastar-menos-y-el-modo-gratis)). En los planes
+gratis, estas empresas pueden usar lo que les envías para mejorar sus modelos.
 
 Cada tarea que hace cosas (entrar al Moodle, mover archivos…) gasta varias peticiones; charlar o preguntar
 algo gasta una. Para que el cupo dure, Jarvis solo le manda a la IA las herramientas que necesita en cada momento.
@@ -68,6 +80,41 @@ conectar a Jarvis: ese Gemini solo funciona en su web. Usa Groq o Gemini con tu 
 
 Con las IA que no son Claude, el instalador pone también **Node.js**, que hace falta para que Jarvis use Chrome
 (con [Playwright MCP](https://github.com/microsoft/playwright-mcp), de Microsoft).
+
+## Gastar menos (y el modo gratis)
+
+Inspirado en [OpenJarvis](https://github.com/open-jarvis/openjarvis) (Stanford): cada orden va a lo más barato
+que pueda con ella.
+
+1. **Sin IA**: la hora, la fecha, el volumen, la música, abrir tus atajos, programas y webs, los pasos sencillos
+   de las rutinas, los recordatorios, el tiempo y el resumen del día. Contesta al momento y no gasta nada.
+   Saber si cambias de tema tampoco gasta IA (antes se le preguntaba en cada orden).
+2. **La IA de tu PC** (opcional, *Ajustes → Ahorro → Lo fácil, con una IA en tu PC*): chistes, datos, cuentas o
+   traducciones cortas las contesta [Ollama](https://ollama.com) en tu PC, gratis. Lo que necesita internet, el
+   navegador o pensar mucho va a tu IA principal. Las dos comparten la conversación.
+3. **Modelo según lo difícil que sea** (con Claude o ChatGPT con tu plan, encendido por defecto): lo sencillo va
+   con un modelo más ligero y poco esfuerzo; lo difícil, con lo que hayas elegido (nunca algo más caro).
+   Jarvis lo decide con reglas (largo de la orden, si hay código, si pide explicar o redactar…), sin gastar IA.
+4. **Reservas**: si se acaba el uso de tu IA (el límite del plan o el cupo gratis del día), Jarvis sigue con
+   otra gratis que tengas (Groq, Gemini o la de tu PC), te avisa una vez y a la media hora vuelve a probar con
+   la tuya. Las claves gratis de reserva se ponen en *Ajustes → Ahorro*.
+
+En *Ajustes → Ahorro* ves cuántas órdenes de hoy han ido sin IA, con la IA de tu PC, con un modelo más ligero o
+con tu IA al completo.
+
+### El modo gratis
+
+Elige **«Todo gratis»** en `instalar.bat`. Te pide las claves gratis de Groq y Gemini (no piden tarjeta) y
+deja:
+
+- **Groq** como IA principal (rápida y lista), **Gemini** de reserva y **la IA de tu PC** para lo fácil y para
+  cuando se acabe el cupo del día de las otras. Sin claves, todo lo hace la IA de tu PC.
+- **Whisper** para oírte en tu PC (sin Google).
+- **La voz de Jarvis en tu PC** (opcional, unos 5 GB).
+
+El instalador elige el modelo de Ollama según tu tarjeta: `qwen3:8b` con 8 GB o más, `qwen3:4b` si no.
+Con una tarjeta de 8 GB que comparten la IA, Whisper y la voz, a veces va algo más lenta; si te molesta, pon
+`qwen3:4b` en *Ajustes → Ahorro*.
 
 ## Usarlo
 
@@ -104,6 +151,30 @@ de una vez. Si llamas a una rutina **al encender**, se hace sola cada vez que ar
 
 Lo tiene en cuenta en todas las conversaciones, con cualquier IA. Para borrar algo: «Jarvis, **olvida** lo del
 profe», o en **Ajustes → Lo que recuerda** con la X. Se guarda solo en tu PC (en `config.json`).
+
+**Memoria automática** (con la IA de tu PC): si cuentas algo de ti («me llamo…», «estudio…», «me encanta…»),
+la IA de tu PC lo apunta sola, gratis, y te lo dice en la ventana. Se apaga en *Ajustes → Tu día*.
+
+### Recordatorios y temporizadores
+
+Sin gastar IA:
+
+- «Jarvis, **avísame en 10 minutos** de sacar la pizza» · «pon un **temporizador** de 5 minutos»
+- «Jarvis, **recuérdame a las 18:00** entregar la práctica» · «recuérdame **mañana a las 9 y media** que tengo examen»
+- «Jarvis, **¿qué recordatorios tengo?**» · «**cancela** el temporizador» · «**borra todos** los recordatorios»
+
+Para cosas más complicadas («recuérdame el viernes a las 10 que…») se lo pide a la IA, que también sabe ponerlos.
+Si Jarvis estaba apagado cuando tocaba, te lo dice al encenderlo.
+
+### El tiempo y el resumen del día
+
+Pon tu ciudad en *Ajustes → Tu día*. Luego, sin gastar IA:
+
+- «Jarvis, **¿qué tiempo hace?**» · «**¿va a llover mañana?**» · «¿qué tiempo hace en Girona?»
+- «Jarvis, **buenos días**» o «**dame el resumen**»: la hora, el tiempo y tus recordatorios de hoy.
+  También te lo da solo la primera vez que lo enciendes por la mañana (se puede apagar).
+
+El tiempo viene de [Open-Meteo](https://open-meteo.com), gratis y sin clave.
 
 ## La pantalla principal
 
@@ -204,6 +275,12 @@ Botón de la rueda (arriba a la derecha):
   «Jarvis» a secas, o dicho a la española («jarvis» con la j de «jamón»), casi no lo reconoce. Usa
   [openWakeWord](https://github.com/dscripka/openWakeWord) y su modelo «hey jarvis». Si no te entiende bien,
   apágalo y vuelve a «Jarvis» a secas.
+- **Ahorro**: modelo según lo difícil que sea, lo fácil con la IA de tu PC, reservas cuando se acaba el uso de tu
+  IA (con sus claves gratis) y el contador de lo que has ahorrado hoy. Ver [Gastar menos](#gastar-menos-y-el-modo-gratis).
+- **Tu día**: tu ciudad (para el tiempo), el resumen al encender por la mañana y la memoria automática.
+- **Cómo te oye**: con Google (rápido, sin instalar nada) o con **Whisper en tu PC** (gratis, sin límite y tu voz
+  no sale del PC). Whisper se instala con `instalar.bat`; la primera vez descarga el modelo (*Normal* ocupa unos
+  500 MB). Con tarjeta NVIDIA va en la gráfica; si no, en el procesador. Mientras se carga, usa Google.
 - **Rutinas** y **Lo que recuerda**: ver [Rutinas](#rutinas) y [Memoria](#memoria).
 - **Voz de Jarvis**: cómo te contesta en voz alta. Pulsa **Probar voz** para oírla antes de guardar.
   - **La voz de Jarvis en tu PC** (la mejor si tu PC puede): ilimitada, gratis y sin internet. Usa
@@ -270,9 +347,12 @@ Botón de la rueda (arriba a la derecha):
   sesión (o en una terminal: `codex login`).
 - **ChatGPT con tu plan no hace nada o tarda mucho la primera vez**: es normal la primera orden, porque
   prepara el navegador. Si sigue, abre `probar_con_consola.bat` y mira el error de Codex.
-- **«Puede que hayas llegado al límite»**: has gastado el uso de tu plan por ahora. Se renueva en unas horas.
-- **«Has gastado el uso gratis»**: se ha acabado el cupo del día de Groq o Gemini. Cambia a otra IA gratis
-  en Ajustes o espera al día siguiente.
+- **«Has llegado al límite de uso de tu plan»** o **«Has gastado el uso gratis»**: se ha acabado el uso por
+  ahora. Si tienes reservas (claves gratis de Groq o Gemini, u Ollama), Jarvis sigue solo con ellas; si no,
+  ponlas en *Ajustes → Ahorro* o espera a que se renueve.
+- **Whisper no te entiende o no arranca**: Jarvis te lo dice en la ventana y sigue con Google. Prueba otro
+  modelo en *Ajustes → Cómo te oye* o vuelve a ejecutar `instalar.bat`.
+- **El tiempo no funciona**: pon tu ciudad en *Ajustes → Tu día*. Sin ciudad, se lo pregunta a la IA.
 - **Ollama no responde**: comprueba que Ollama está abierto y que has descargado un modelo (`ollama pull qwen3:4b`).
 - **Con Ollama solo contesta, no hace cosas**: ese modelo no sabe usar herramientas. Prueba con `qwen3`
   o `llama3.1`. Los modelos pequeños se lían con tareas largas: para eso, mejor Claude, ChatGPT o Gemini.
@@ -291,12 +371,14 @@ Botón de la rueda (arriba a la derecha):
 - Para hablar con voz natural, el texto de cada respuesta se envía a Microsoft o a ElevenLabs (según la voz
   que elijas) y vuelve como audio. Con la voz de Jarvis en tu PC o la de Windows no sale de tu PC.
 - Solo reacciona cuando oye «Jarvis». Lo que dices se pasa a texto con el reconocimiento de voz de Google
-  y se envía a la IA que hayas elegido (con Ollama, la IA no sale de tu PC).
+  (o con Whisper, dentro de tu PC, si lo eliges) y se envía a la IA que hayas elegido (con Ollama, la IA no
+  sale de tu PC).
 - En el modo normal, para saber si has dicho «Jarvis», las frases que oye se pasan a texto con Google.
   Con **Detectar «Hey Jarvis» en el PC** encendido, eso se hace dentro de tu PC y solo se envía a Google
   lo que dices después de «Hey Jarvis».
 - Con *Controlar todo el PC* encendido, las capturas de pantalla que hace se envían a la IA elegida
   (con Ollama no salen de tu PC).
+- Para el tiempo, se envía tu ciudad a Open-Meteo (nada más).
 - Nunca escribe contraseñas ni datos de pago.
 
 ## Cómo está hecho
@@ -308,8 +390,11 @@ Botón de la rueda (arriba a la derecha):
 | `escritorio_mcp.py` | Herramientas para usar el PC: botones de la ventana, captura, zoom, ratón, teclado y archivos. |
 | `web_mcp.py` | Buscar en internet y leer páginas (para las IA que no son Claude). |
 | `herramientas.py` | Conecta las IA que no son Claude con las herramientas (PC, web y Chrome con Playwright MCP). |
+| `rapido.py` | Lo que hace sin IA (la hora, el volumen, abrir cosas) y saber si cambias de tema. |
+| `enrutador.py` | Cada orden a la IA más barata que pueda con ella, el modelo según la dificultad y las reservas. |
+| `extras.py` | Recordatorios, el tiempo, el resumen del día, la memoria automática y el contador de ahorro. |
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, PowerShell. |
-| `voz.py` | Hablar (la voz de Jarvis en tu PC, ElevenLabs, voces de Microsoft con [edge-tts](https://github.com/rany2/edge-tts) o Windows), escuchar (micrófono) y detectar «Hey Jarvis» en el PC (openWakeWord). |
+| `voz.py` | Hablar (la voz de Jarvis en tu PC, ElevenLabs, voces de Microsoft con [edge-tts](https://github.com/rany2/edge-tts) o Windows), escuchar (micrófono, con Google o con Whisper en tu PC) y detectar «Hey Jarvis» en el PC (openWakeWord). |
 | `voz_local.py` | La voz de Jarvis en tu PC con Chatterbox. Funciona con su propio Python (`.voz_local`) y Jarvis le pasa las frases. |
 | `ui/` | La interfaz (HTML, CSS y JavaScript, mostrada con pywebview). |
 

@@ -558,6 +558,9 @@ class Api:
             return {"ok": False, "error": "Motor desconocido."}
         nuevas = {motor: datos.get("clave"), "playwright": datos.get("clave_playwright"), "brave": datos.get("clave_brave"),
                   "elevenlabs": datos.get("clave_elevenlabs")}
+        for reserva in ("groq", "gemini"):  # claves gratis para la reserva (ver enrutador.py)
+            if (datos.get(f"clave_reserva_{reserva}") or "").strip() and not (nuevas.get(reserva) or "").strip():
+                nuevas[reserva] = datos[f"clave_reserva_{reserva}"]
         nuevas = {k: v.strip() for k, v in nuevas.items() if (v or "").strip()}
         if nuevas:
             a.claves.update(nuevas)
