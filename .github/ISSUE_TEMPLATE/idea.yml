@@ -1,0 +1,20 @@
+name: Tengo una idea
+description: Algo que te gustaría que Jarvis hiciera, o hiciera mejor.
+title: "Idea: "
+labels: ["idea"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Qué te gustaría
+      description: Cuéntalo como se lo dirías a Jarvis, y para qué te serviría.
+      placeholder: «Jarvis, ¿qué tengo hoy en el calendario?» Para no tener que abrir Google Calendar cada mañana.
+    validations:
+      required: true
+  - type: checkboxes
+    id: sin_ia
+    attributes:
+      label: Detalles
+      options:
+        - label: Se podría hacer sin gastar IA (es una orden simple y siempre igual)
+        - label: Lo usaría en catalán

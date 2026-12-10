@@ -1,0 +1,46 @@
+name: Algo falla
+description: Jarvis no hace lo que debería, da un error o no se instala.
+title: "Fallo: "
+labels: ["fallo"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por avisar. Cuanto más concreto, antes se arregla.
+        **No pegues nunca tus claves** (Groq, Gemini, ElevenLabs, OpenAI…) ni el archivo `claves.json`.
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué ha pasado
+      description: Qué le dijiste o qué hiciste, qué esperabas y qué hizo Jarvis.
+      placeholder: «Jarvis, abre el Moodle» → dice «Algo ha fallado» y no abre nada.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de Jarvis
+      description: La ves en Configuración de Windows → Aplicaciones → Jarvis (o en Releases, la que descargaste).
+      placeholder: "1.2.0"
+  - type: dropdown
+    id: ia
+    attributes:
+      label: Qué IA usa
+      options: ["Claude (plan Pro/Max)", "ChatGPT con tu plan", "ChatGPT con clave", "Groq", "Gemini", "Ollama", "No lo sé"]
+  - type: dropdown
+    id: parte
+    attributes:
+      label: Dónde falla
+      multiple: true
+      options: ["Instalador", "Me oye mal o no me oye", "La voz", "La IA / las respuestas", "Usar Chrome", "Usar el PC o los archivos", "Recordatorios, el tiempo, música, notas…", "Castellano / catalán", "La ventana o los ajustes", "Otra cosa"]
+  - type: input
+    id: windows
+    attributes:
+      label: Windows
+      placeholder: Windows 11, portátil con NVIDIA
+  - type: textarea
+    id: registro
+    attributes:
+      label: Registro (opcional)
+      description: Las últimas líneas de `jarvis.log` (en la carpeta de Jarvis) o del instalador (`instalacion.log`). Revisa que no salga ninguna clave.
+      render: text

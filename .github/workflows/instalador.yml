@@ -8,7 +8,7 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths-ignore: ["docs/**", "README.md"]
+    paths-ignore: ["docs/**", "README.md", "NOVEDADES.md", ".github/ISSUE_TEMPLATE/**"]
   workflow_dispatch:
 
 permissions:
@@ -45,5 +45,14 @@ jobs:
           $etiqueta = "v$env:VERSION_JARVIS"
           gh release view $etiqueta *> $null
           if ($LASTEXITCODE -eq 0) { Write-Host "La $etiqueta ya está publicada: no se toca."; exit 0 }
-          gh release create $etiqueta dist/Jarvis-Instalador.exe --target $env:GITHUB_SHA --title "Jarvis $etiqueta" `
-            --notes "Descarga **Jarvis-Instalador.exe**, ábrelo y sigue el asistente. Si Windows avisa («Windows protegió su PC»), pulsa «Más información» → «Ejecutar de todas formas»."
+          # Las notas: lo de esta versión en NOVEDADES.md, y cómo instalar
+          $texto = Get-Content NOVEDADES.md -Raw -Encoding utf8
+          $m = [regex]::Match($texto, "(?ms)^## $([regex]::Escape($env:VERSION_JARVIS))[^\n]*\n(.*?)(?=^## |\z)")
+          $novedades = if ($m.Success) { $m.Groups[1].Value.Trim() + "`n`n" } else { "" }
+          $notas = $novedades + "### Instalar`n`n" +
+            "1. Descarga **Jarvis-Instalador.exe** (abajo, en *Assets*).`n" +
+            "2. Ábrelo y sigue el asistente: eliges tu IA (de pago o gratis) y lo instala todo solo.`n" +
+            "3. Si Windows avisa («Windows protegió su PC»), pulsa «Más información» → «Ejecutar de todas formas».`n`n" +
+            "Necesita Windows 10 u 11. Todas las novedades: [NOVEDADES.md](https://github.com/$env:GITHUB_REPOSITORY/blob/main/NOVEDADES.md)."
+          Set-Content notas.md $notas -Encoding utf8
+          gh release create $etiqueta dist/Jarvis-Instalador.exe --target $env:GITHUB_SHA --title "Jarvis $etiqueta" --notes-file notas.md
