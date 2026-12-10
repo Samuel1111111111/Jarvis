@@ -1,15 +1,20 @@
 """Hablar en voz alta y escuchar el micrófono (reconocimiento de voz de Google).
 
-Voces: Microsoft (las voces neuronales de Edge, gratis), ElevenLabs (la más realista, con clave) o la de
-Windows (sin internet). Si una falla, se usa la siguiente para no quedarse mudo.
+Voces: la de Jarvis en tu PC (Chatterbox, ilimitada; ver voz_local.py), ElevenLabs (con clave), Microsoft
+(las voces neuronales de Edge, gratis) o la de Windows (sin internet). Si una falla, se usa la siguiente.
 Opcional: detectar «Hey Jarvis» dentro del PC (openWakeWord), sin enviar nada a internet hasta oírlo.
 """
 
 import hashlib
 import json
 import os
+import queue
+import re
+import subprocess
+import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -45,6 +50,14 @@ RECETA_JARVIS = {
 }
 MUESTRA_JARVIS = 0  # de las 3 muestras que salen con esa receta, la elegida
 MODELO_ELEVENLABS = "eleven_flash_v2_5"  # el más rápido y el que menos cupo gasta
+
+# La voz de Jarvis en tu PC (Chatterbox): copia la voz de esta muestra, que se crea una vez con ElevenLabs
+BASE = Path(__file__).resolve().parent
+PYTHON_LOCAL = BASE / ".voz_local" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+MUESTRA_LOCAL = BASE / "muestra_voz_jarvis.mp3"
+FRASE_MUESTRA = ("Buenas tardes, señor. He revisado su correo y su agenda: tiene dos reuniones esta tarde y un "
+                 "mensaje urgente de su profesor. Si lo desea, puedo leérselo ahora mismo o recordárselo más tarde.")
+IDIOMAS_LOCAL = ("es", "en")  # los de Jarvis que habla (el catalán no: se usa Microsoft)
 FRASE_PRUEBA = "Buenos días. Todos los sistemas funcionan con normalidad. ¿En qué puedo ayudarle?"
 
 CARPETA_AUDIO = Path(tempfile.gettempdir()) / "jarvis-voz"
@@ -58,8 +71,16 @@ class ErrorVoz(Exception):
     """No se ha podido hablar con esa voz (sin internet, sin cupo, clave mala…)."""
 
 
-class SinClave(ErrorVoz):
+class Saltar(ErrorVoz):
+    """Se pasa a la siguiente voz sin avisar: no es un fallo."""
+
+
+class SinClave(Saltar):
     """No hay clave de ElevenLabs: se habla con Microsoft sin avisar (es lo normal si no tienes cuenta)."""
+
+
+class Cargando(Saltar):
+    """La voz del PC aún se está cargando (tarda unos segundos al encender Jarvis)."""
 
 
 class VozNoEncontrada(ErrorVoz):
@@ -80,17 +101,15 @@ def decir(texto: str, config: dict | None = None, claves: dict | None = None) ->
     """Dice el texto con la voz elegida; si falla, con la siguiente (ElevenLabs -> Microsoft -> Windows)."""
     config, claves = config or {}, claves or {}
     motor = config.get("voz_motor", "microsoft")
-    cadena = {"elevenlabs": ["elevenlabs", "microsoft", "windows"], "windows": ["windows"]}.get(
-        motor, ["microsoft", "windows"])
-    import time
-
+    cadena = {"local": ["local", "microsoft", "windows"], "elevenlabs": ["elevenlabs", "microsoft", "windows"],
+              "windows": ["windows"]}.get(motor, ["microsoft", "windows"])
     for m in cadena:
         if m != "windows" and time.time() < _descanso.get(m, 0):
             continue  # falló hace poco: ni se intenta, para no hacer esperar en cada frase
         try:
-            decir_con(m, texto, config, claves)
+            decir_con(m, texto, config, claves, espera=0.5)
             return
-        except SinClave:
+        except Saltar:
             continue
         except ErrorVoz as e:
             print(f"(Voz {m}: {e})")
@@ -100,9 +119,13 @@ def decir(texto: str, config: dict | None = None, claves: dict | None = None) ->
                 avisar(f"{e} Mientras, hablo con otra voz.")
 
 
-def decir_con(motor: str, texto: str, config: dict, claves: dict) -> None:
-    """Dice el texto con esa voz exactamente, o lanza ErrorVoz (para «Probar voz»)."""
+def decir_con(motor: str, texto: str, config: dict, claves: dict, espera: float = 300) -> None:
+    """Dice el texto con esa voz exactamente, o lanza ErrorVoz (para «Probar voz»).
+    espera: cuánto esperar a que la voz del PC termine de cargarse."""
     if not texto.strip():
+        return
+    if motor == "local":
+        _decir_local(texto, config, claves, espera)
         return
     if motor == "windows":
         _decir_windows(texto, config.get("velocidad_voz", 185))
@@ -175,8 +198,8 @@ def _peticion_elevenlabs(url: str, clave: str, datos: dict | None = None) -> byt
         raise ErrorVoz(f"No he podido conectar con ElevenLabs ({e}).")
 
 
-def _elevenlabs(texto: str, voz: str, clave: str, idioma: str, ruta: Path) -> None:
-    datos = {"text": texto, "model_id": MODELO_ELEVENLABS}
+def _elevenlabs(texto: str, voz: str, clave: str, idioma: str, ruta: Path, modelo: str = MODELO_ELEVENLABS) -> None:
+    datos = {"text": texto, "model_id": modelo}
     codigo = idioma[:2].lower()
     if codigo in ("es", "en"):
         datos["language_code"] = codigo  # que una voz inglesa pronuncie bien el español
@@ -221,10 +244,11 @@ def _sustituta(voz: str, clave: str) -> str:
     return recomendada
 
 
-def _elevenlabs_o_parecida(texto: str, voz: str, clave: str, idioma: str, ruta: Path) -> None:
+def _elevenlabs_o_parecida(texto: str, voz: str, clave: str, idioma: str, ruta: Path,
+                           modelo: str = MODELO_ELEVENLABS) -> None:
     """Con la voz pedida; si tu cuenta no la tiene, con tu copia de la de Jarvis o con la más parecida."""
     try:
-        _elevenlabs(texto, _parecidas.get(voz, voz), clave, idioma, ruta)
+        _elevenlabs(texto, _parecidas.get(voz, voz), clave, idioma, ruta, modelo)
     except VozNoEncontrada:
         if voz in _parecidas:
             raise
@@ -233,7 +257,7 @@ def _elevenlabs_o_parecida(texto: str, voz: str, clave: str, idioma: str, ruta: 
             raise
         _parecidas[voz] = sustituta  # una vez por sesión: no se vuelve a buscar ni a crear
         print(f"(La voz {voz} no está en tu cuenta de ElevenLabs; uso {sustituta})")
-        _elevenlabs(texto, sustituta, clave, idioma, ruta)
+        _elevenlabs(texto, sustituta, clave, idioma, ruta, modelo)
 
 
 def voces_elevenlabs(clave: str) -> tuple[list[dict], str]:
@@ -260,11 +284,187 @@ def voces_elevenlabs(clave: str) -> tuple[list[dict], str]:
     return voces, recomendada
 
 
+# ---------- La voz de Jarvis en tu PC (Chatterbox) ----------
+
+def voz_local_instalada() -> bool:
+    return PYTHON_LOCAL.exists()
+
+
+def crear_muestra_local(config: dict, claves: dict) -> Path:
+    """La muestra de la que se copia la voz: si no está, se crea una vez con tu voz «Jarvis» de ElevenLabs."""
+    if MUESTRA_LOCAL.exists() and MUESTRA_LOCAL.stat().st_size > 0:
+        return MUESTRA_LOCAL
+    clave = claves.get("elevenlabs")
+    if not clave:
+        raise ErrorVoz("Para copiar la voz de Jarvis en tu PC hace falta, solo la primera vez, tu clave de "
+                       "ElevenLabs (o el archivo muestra_voz_jarvis.mp3 en la carpeta de Jarvis).")
+    temporal = MUESTRA_LOCAL.with_suffix(".tmp")
+    try:  # con el modelo de más calidad: es solo una frase y de ella sale la voz para siempre
+        _elevenlabs_o_parecida(FRASE_MUESTRA, config.get("voz_elevenlabs") or VOZ_JARVIS, clave, "es-ES", temporal,
+                               modelo="eleven_multilingual_v2")
+        temporal.replace(MUESTRA_LOCAL)
+    finally:
+        temporal.unlink(missing_ok=True)
+    return MUESTRA_LOCAL
+
+
+class _ServidorLocal:
+    """voz_local.py funcionando por detrás con su propio Python; se carga una vez y se queda listo."""
+
+    def __init__(self):
+        self.proceso: subprocess.Popen | None = None
+        self.listo = threading.Event()
+        self.error = ""
+        self.dispositivo = ""
+        self._arranque = threading.Lock()
+        self._peticion = threading.Lock()
+
+    def arrancar(self) -> None:
+        with self._arranque:
+            if self.proceso and self.proceso.poll() is None:
+                return
+            self.listo.clear()
+            self.error = ""
+            CARPETA_AUDIO.mkdir(exist_ok=True)
+            registro = open(CARPETA_AUDIO / "voz_local.log", "w", encoding="utf-8")
+            self.proceso = subprocess.Popen(
+                [str(PYTHON_LOCAL), str(BASE / "voz_local.py")], cwd=str(BASE),
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=registro, text=True, encoding="utf-8",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            threading.Thread(target=self._esperar_listo, args=(self.proceso,), daemon=True).start()
+
+    def _esperar_listo(self, proceso: subprocess.Popen) -> None:
+        try:
+            r = json.loads(proceso.stdout.readline() or "{}")
+        except ValueError:
+            r = {}
+        if r.get("ok"):
+            self.dispositivo = r.get("dispositivo", "")
+            print(f"(Voz de Jarvis en el PC lista: {self.dispositivo})")
+            self.listo.set()
+        else:
+            self.error = r.get("error") or f"La voz de Jarvis en tu PC no ha arrancado (mira {CARPETA_AUDIO / 'voz_local.log'})."
+
+    def generar(self, texto: str, idioma: str, salida: Path, espera: float) -> None:
+        if not voz_local_instalada():
+            raise ErrorVoz("La voz de Jarvis en tu PC no está instalada: ejecuta instalar.bat y di que sí a instalarla.")
+        self.arrancar()
+        fin = time.time() + espera
+        while not self.listo.wait(0.2):
+            if self.error:
+                raise ErrorVoz(self.error)
+            if time.time() > fin or self.proceso.poll() is not None:
+                if self.proceso.poll() is not None and not self.error:
+                    raise ErrorVoz(f"La voz de Jarvis en tu PC se ha cerrado (mira {CARPETA_AUDIO / 'voz_local.log'}).")
+                raise Cargando("La voz de Jarvis en tu PC aún se está cargando.")
+        with self._peticion:
+            try:
+                self.proceso.stdin.write(json.dumps({"texto": texto, "idioma": idioma, "muestra": str(MUESTRA_LOCAL),
+                                                     "salida": str(salida)}, ensure_ascii=False) + "\n")
+                self.proceso.stdin.flush()
+                linea = self.proceso.stdout.readline()
+            except OSError:
+                linea = ""
+        if not linea:
+            self.listo.clear()
+            raise ErrorVoz(f"La voz de Jarvis en tu PC se ha cerrado (mira {CARPETA_AUDIO / 'voz_local.log'}).")
+        r = json.loads(linea)
+        if not r.get("ok"):
+            raise ErrorVoz(f"La voz de Jarvis en tu PC ha fallado: {r.get('error')}")
+
+    def parar(self) -> None:
+        if self.proceso and self.proceso.poll() is None:
+            self.proceso.terminate()
+
+
+servidor_local = _ServidorLocal()
+
+
+def preparar_voz_local(config: dict, claves: dict) -> None:
+    """Al encender Jarvis: carga la voz del PC por detrás (y crea la muestra si falta) para que esté lista."""
+    if config.get("voz_motor") != "local" or not voz_local_instalada():
+        return
+    try:
+        crear_muestra_local(config, claves)
+    except ErrorVoz as e:
+        print(f"(Voz del PC: {e})")
+        return
+    servidor_local.arrancar()
+
+
+def _trozos(texto: str, largo: int = 220) -> list[str]:
+    """Parte el texto en frases (el modelo no puede con textos muy largos de una vez). La primera va sola,
+    para empezar a hablar cuanto antes; las demás se juntan hasta «largo» caracteres."""
+    frases = [f.strip() for f in re.split(r"(?<=[.!?…;:])\s+|\n+", texto) if f.strip()]
+    partes: list[str] = []
+    for f in frases:
+        while len(f) > largo:  # una frase larguísima sin puntos: se corta por la última coma o espacio
+            corte = max(f.rfind(", ", 0, largo), f.rfind(" ", 0, largo))
+            corte = corte if corte > 0 else largo
+            partes.append(f[:corte + 1].strip())
+            f = f[corte + 1:].strip()
+        if len(partes) > 1 and len(partes[-1]) + len(f) < largo:
+            partes[-1] += " " + f
+        elif f:
+            partes.append(f)
+    return partes
+
+
+def _decir_local(texto: str, config: dict, claves: dict, espera: float) -> None:
+    idioma = config.get("idioma", "es-ES")[:2].lower()
+    if idioma not in IDIOMAS_LOCAL:
+        raise Saltar("La voz del PC no habla este idioma.")
+    if not voz_local_instalada():
+        raise ErrorVoz("La voz de Jarvis en tu PC no está instalada: ejecuta instalar.bat y di que sí a instalarla.")
+    crear_muestra_local(config, claves)
+    trozos = _trozos(texto)
+    CARPETA_AUDIO.mkdir(exist_ok=True)
+    marca = MUESTRA_LOCAL.stat().st_mtime  # si cambia la muestra, no se reutilizan audios viejos
+    guardar = len(trozos) == 1 and len(texto) <= 60  # las frases cortas se guardan, como con las otras voces
+
+    def ruta_de(t: str) -> Path:
+        return CARPETA_AUDIO / f"local-{hashlib.sha1(json.dumps([t, idioma, marca]).encode()).hexdigest()}.wav"
+
+    # Mientras suena una frase se genera la siguiente
+    cola: queue.Queue = queue.Queue()
+
+    def producir():
+        try:
+            for t in trozos:
+                ruta = ruta_de(t)
+                if not (guardar and ruta.exists() and ruta.stat().st_size > 0):
+                    servidor_local.generar(t, idioma, ruta, espera)
+                cola.put(ruta)
+        except Exception as e:
+            cola.put(e)
+        finally:
+            cola.put(None)
+
+    threading.Thread(target=producir, daemon=True).start()
+    dichos = 0
+    while (cosa := cola.get()) is not None:
+        if isinstance(cosa, Exception):
+            if dichos == 0:
+                raise cosa if isinstance(cosa, ErrorVoz) else ErrorVoz(f"La voz de Jarvis en tu PC ha fallado: {cosa}")
+            print(f"(Voz del PC: {cosa}; sigo con Microsoft)")  # a medias: el resto, con otra voz
+            try:
+                decir_con("microsoft", " ".join(trozos[dichos:]), config, claves)
+            except ErrorVoz:
+                pass
+            return
+        try:
+            _reproducir(cosa)
+        finally:
+            if not guardar:
+                cosa.unlink(missing_ok=True)
+        dichos += 1
+
+
 _bloqueo_audio = threading.Lock()
 
 
 def _reproducir(ruta: Path) -> None:
-    """Reproduce el mp3 y espera a que acabe (Windows: sin librerías, con el reproductor del sistema)."""
+    """Reproduce el mp3 o wav y espera a que acabe (Windows: sin librerías, con el reproductor del sistema)."""
     if os.name != "nt":
         print(f"(Audio listo en {ruta}; solo se reproduce en Windows)")
         return
@@ -281,7 +481,8 @@ def _reproducir(ruta: Path) -> None:
             raise ErrorVoz(f"No he podido reproducir el audio: {error.value}")
 
     with _bloqueo_audio:  # una frase detrás de otra, nunca dos a la vez
-        orden(f'open "{ruta}" type mpegvideo alias {alias}')
+        tipo = "waveaudio" if ruta.suffix == ".wav" else "mpegvideo"
+        orden(f'open "{ruta}" type {tipo} alias {alias}')
         try:
             orden(f"play {alias} wait")
         finally:

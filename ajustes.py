@@ -23,7 +23,8 @@ POR_DEFECTO = {
     "segundos_conversacion": 8,
     "minutos_memoria": 10,
     "velocidad_voz": 185,  # solo para la voz de Windows
-    # "elevenlabs" (la voz de Jarvis; sin clave habla con Microsoft), "microsoft" (gratis) o "windows" (sin internet)
+    # "local" (la voz de Jarvis en tu PC, ilimitada; la pone el instalador), "elevenlabs" (la voz de Jarvis con tu
+    # clave; sin clave habla con Microsoft), "microsoft" (gratis) o "windows" (sin internet)
     "voz_motor": "elevenlabs",
     "voz_microsoft": "es-ES-AlvaroNeural",
     "voz_grave": False,

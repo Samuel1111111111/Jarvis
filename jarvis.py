@@ -287,6 +287,7 @@ class App:
     def salir(self) -> None:
         self.nuevo_chat("Jarvis cerrado")
         self.saliendo = True
+        voz.servidor_local.parar()
         if self.cerebro is not None:
             self.cerebro.cerrar()
         if self.icono is not None:
@@ -345,6 +346,8 @@ class App:
     def al_arrancar(self) -> None:
         threading.Thread(target=self.bucle_voz, daemon=True).start()
         threading.Thread(target=self.rutina_al_encender, daemon=True).start()
+        # La voz del PC tarda unos segundos en cargarse: se carga ya, por detrás
+        threading.Thread(target=voz.preparar_voz_local, args=(self.config, self.claves), daemon=True).start()
         try:
             self.iniciar_bandeja()
         except Exception as e:
@@ -432,6 +435,7 @@ class Api:
             "voz_motor": c.get("voz_motor", "elevenlabs"), "voz_microsoft": c.get("voz_microsoft", voz.VOZ_POR_DEFECTO),
             "voz_grave": c.get("voz_grave", False), "voz_elevenlabs": c.get("voz_elevenlabs") or voz.VOZ_JARVIS,
             "voz_elevenlabs_nombre": c.get("voz_elevenlabs_nombre") or "Jarvis", "voces_microsoft": voz.VOCES_MICROSOFT,
+            "voz_local_instalada": voz.voz_local_instalada(),
             "tiene_clave": {m: bool(claves.get(m)) for m in [*cerebros.MOTORES, "playwright", "brave", "elevenlabs"]},
             "motores": cerebros.MOTORES,
         }
@@ -440,7 +444,7 @@ class Api:
     def _ajustes_voz(datos: dict) -> dict:
         motor = datos.get("voz_motor")
         return {
-            "voz_motor": motor if motor in ("microsoft", "elevenlabs", "windows") else "elevenlabs",
+            "voz_motor": motor if motor in ("local", "microsoft", "elevenlabs", "windows") else "elevenlabs",
             "voz_microsoft": datos.get("voz_microsoft") if datos.get("voz_microsoft") in voz.VOCES_MICROSOFT
             else voz.VOZ_POR_DEFECTO,
             "voz_grave": bool(datos.get("voz_grave")),
@@ -519,6 +523,7 @@ class Api:
         a.config["atajos"] = {k.strip(): v.strip() for k, v in (datos.get("atajos") or {}).items()
                               if k.strip() and v.strip()}
         ajustes.guardar(a.config)
+        threading.Thread(target=voz.preparar_voz_local, args=(a.config, a.claves), daemon=True).start()
         if a.oido is not None:
             a.oido.idioma = a.config["idioma"]
             a.oido.usar_detector(a.config["detector_local"])
@@ -612,6 +617,7 @@ def main() -> None:
     app.ventana.events.closing += app.al_cerrar
     webview.start(app.al_arrancar, debug="--debug" in sys.argv)
     app.saliendo = True
+    voz.servidor_local.parar()
     if app.icono is not None:
         app.icono.stop()
     print("Jarvis apagado.")

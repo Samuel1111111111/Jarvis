@@ -1,0 +1,75 @@
+"""La voz de Jarvis en tu PC: ilimitada, gratis y sin internet (con Chatterbox, de Resemble AI, licencia MIT).
+
+Copia la voz de una muestra corta (muestra_voz_jarvis.mp3) y genera con ella todo lo que Jarvis dice.
+Se ejecuta con su propio Python (.voz_local), porque sus librerías son muy pesadas y piden versiones
+concretas. Jarvis lo arranca por detrás y le pasa las frases: una línea JSON por petición y otra de respuesta.
+
+    python voz_local.py             -> espera frases por la entrada estándar
+    python voz_local.py --preparar  -> solo descarga el modelo (unos 3 GB, la primera vez) y comprueba que carga
+"""
+
+import json
+import os
+import sys
+import wave
+
+
+def guardar_wav(ruta: str, audio, frecuencia: int) -> None:
+    import numpy as np
+
+    muestras = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2")
+    with wave.open(ruta, "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(frecuencia)
+        f.writeframes(muestras.tobytes())
+
+
+def main() -> int:
+    for flujo in (sys.stdin, sys.stdout, sys.stderr):
+        flujo.reconfigure(encoding="utf-8")
+    respuestas = sys.stdout
+    sys.stdout = sys.stderr  # lo que impriman las librerías va al registro, no se mezcla con las respuestas
+
+    def responder(**datos) -> None:
+        respuestas.write(json.dumps(datos, ensure_ascii=False) + "\n")
+        respuestas.flush()
+
+    try:
+        import torch
+        from chatterbox.mtl_tts import SUPPORTED_LANGUAGES, ChatterboxMultilingualTTS
+
+        dispositivo = "cuda" if torch.cuda.is_available() else "cpu"
+        modelo = ChatterboxMultilingualTTS.from_pretrained(device=dispositivo)
+    except Exception as e:
+        responder(ok=False, error=f"No he podido cargar la voz en tu PC: {type(e).__name__}: {e}")
+        return 1
+    responder(ok=True, listo=True, dispositivo=dispositivo)
+    if "--preparar" in sys.argv:
+        return 0
+
+    cargada = None  # la muestra con la que está preparada la voz
+    for linea in sys.stdin:
+        if not linea.strip():
+            continue
+        try:
+            p = json.loads(linea)
+            idioma = p.get("idioma", "es")
+            if idioma not in SUPPORTED_LANGUAGES:
+                raise ValueError(f"no habla ese idioma ({idioma})")
+            expresividad = float(p.get("expresividad", 0.5))
+            muestra = (p["muestra"], os.path.getmtime(p["muestra"]), expresividad)
+            if muestra != cargada:
+                modelo.prepare_conditionals(p["muestra"], exaggeration=expresividad)
+                cargada = muestra
+            audio = modelo.generate(p["texto"], language_id=idioma, exaggeration=expresividad,
+                                    cfg_weight=float(p.get("ritmo", 0.5)))
+            guardar_wav(p["salida"], audio.squeeze(0).cpu().numpy(), modelo.sr)
+            responder(ok=True)
+        except Exception as e:
+            responder(ok=False, error=f"{type(e).__name__}: {e}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

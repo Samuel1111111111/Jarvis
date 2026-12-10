@@ -16,8 +16,9 @@ Le hablas y hace cosas en tu PC:
     (Word, el Explorador, Packet Tracer, la configuración de Windows…);
   - **manejar tus archivos**: buscar, leer (PDF, Word…), crear carpetas, mover y renombrar;
   - **buscar en internet** y leer páginas.
-- **Te contesta en voz alta con su propia voz**: un mayordomo británico que habla español (con ElevenLabs,
-  clave gratis), o gratis y sin clave con las voces de Microsoft.
+- **Te contesta en voz alta con su propia voz**: un mayordomo británico que habla español. Puede generarla
+  en tu PC, sin límite y sin internet (mejor con tarjeta NVIDIA), o con ElevenLabs (clave gratis, con cupo).
+  Sin nada de eso, habla gratis con las voces de Microsoft.
 - **Rutinas**: varias cosas de una vez con una frase («Jarvis, modo clase»).
 - **Memoria**: «Jarvis, recuerda que la clase de Xarxes es los martes» y lo tendrá en cuenta siempre.
 - Opcional: detecta **«Hey Jarvis»** dentro del PC, sin enviar nada a internet hasta oírlo.
@@ -205,6 +206,16 @@ Botón de la rueda (arriba a la derecha):
   apágalo y vuelve a «Jarvis» a secas.
 - **Rutinas** y **Lo que recuerda**: ver [Rutinas](#rutinas) y [Memoria](#memoria).
 - **Voz de Jarvis**: cómo te contesta en voz alta. Pulsa **Probar voz** para oírla antes de guardar.
+  - **La voz de Jarvis en tu PC** (la mejor si tu PC puede): ilimitada, gratis y sin internet. Usa
+    [Chatterbox](https://github.com/resemble-ai/chatterbox) (licencia MIT), que copia la voz de Jarvis a partir
+    de una muestra de unos 12 segundos. Se instala con `instalar.bat` (di que sí a «la voz de Jarvis en tu
+    PC»). Ocupa unos 5 GB. Con tarjeta NVIDIA habla casi al momento; sin ella tarda unos segundos por frase.
+    - La primera vez crea la muestra (`muestra_voz_jarvis.mp3`) con tu voz «Jarvis» de ElevenLabs. Para eso
+      necesita tu clave una sola vez (unos 200 caracteres de tu cupo); después ya no usa ElevenLabs.
+    - Suena muy parecida a la de ElevenLabs, no idéntica.
+    - Al encender Jarvis tarda unos segundos en cargarse; mientras, habla con Microsoft.
+    - Habla español e inglés; en catalán usa Microsoft.
+    - Si algo falla, mira el registro `voz_local.log` en la carpeta temporal de Windows (`%TEMP%\jarvis-voz`).
   - **La voz de Jarvis** (por defecto): una voz propia y original, hecha para este proyecto con ElevenLabs:
     un mayordomo británico que habla español con un ligero acento inglés, grave y tranquilo. Para oírla
     necesitas una clave gratis de ElevenLabs: crea una cuenta en [elevenlabs.io](https://elevenlabs.io),
@@ -278,7 +289,7 @@ Botón de la rueda (arriba a la derecha):
 ## Privacidad
 
 - Para hablar con voz natural, el texto de cada respuesta se envía a Microsoft o a ElevenLabs (según la voz
-  que elijas) y vuelve como audio. Con la voz de Windows no sale de tu PC.
+  que elijas) y vuelve como audio. Con la voz de Jarvis en tu PC o la de Windows no sale de tu PC.
 - Solo reacciona cuando oye «Jarvis». Lo que dices se pasa a texto con el reconocimiento de voz de Google
   y se envía a la IA que hayas elegido (con Ollama, la IA no sale de tu PC).
 - En el modo normal, para saber si has dicho «Jarvis», las frases que oye se pasan a texto con Google.
@@ -298,7 +309,8 @@ Botón de la rueda (arriba a la derecha):
 | `web_mcp.py` | Buscar en internet y leer páginas (para las IA que no son Claude). |
 | `herramientas.py` | Conecta las IA que no son Claude con las herramientas (PC, web y Chrome con Playwright MCP). |
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, PowerShell. |
-| `voz.py` | Hablar (voces de Microsoft con [edge-tts](https://github.com/rany2/edge-tts), ElevenLabs o Windows), escuchar (micrófono) y detectar «Hey Jarvis» en el PC (openWakeWord). |
+| `voz.py` | Hablar (la voz de Jarvis en tu PC, ElevenLabs, voces de Microsoft con [edge-tts](https://github.com/rany2/edge-tts) o Windows), escuchar (micrófono) y detectar «Hey Jarvis» en el PC (openWakeWord). |
+| `voz_local.py` | La voz de Jarvis en tu PC con Chatterbox. Funciona con su propio Python (`.voz_local`) y Jarvis le pasa las frases. |
 | `ui/` | La interfaz (HTML, CSS y JavaScript, mostrada con pywebview). |
 
 Para probarlo sin micrófono ni ventana: `.venv\Scripts\python jarvis.py --texto`

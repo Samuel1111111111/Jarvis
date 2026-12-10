@@ -229,6 +229,7 @@
     <fieldset>
       <legend>Voz de Jarvis</legend>
       <select id="voz-motor" aria-label="Qué voz usa">
+        <option value="local">La voz de Jarvis en tu PC: ilimitada y sin internet</option>
         <option value="elevenlabs">La voz de Jarvis (ElevenLabs, con tu clave gratis)</option>
         <option value="microsoft">Microsoft: gratis, sin clave y muy natural</option>
         <option value="windows">Windows: sin internet, más robótica</option>
@@ -241,6 +242,7 @@
           Un poco más grave
         </label>
       </div>
+      <p class="ayuda" id="ayuda-voz-local" hidden></p>
       <div id="grupo-voz-elevenlabs" class="grupo-voz" hidden>
         <input type="password" id="clave-elevenlabs" autocomplete="off" aria-label="Clave de ElevenLabs">
         <p class="ayuda"><a href="#" id="enlace-elevenlabs">Conseguir una clave</a> (en tu perfil de ElevenLabs, «API Keys»). Se guarda solo en este PC. Sin clave, o cuando se acaba el cupo gratis del mes, Jarvis habla con la voz de Microsoft.</p>

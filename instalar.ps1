@@ -125,7 +125,43 @@ if ($motor -ne "claude_code") {
     }
 }
 
-# 3. Accesos directos: escritorio (abre la ventana) e inicio de Windows (arranca escondido junto al reloj)
+# 3. La voz de Jarvis en tu PC (opcional): ilimitada y sin internet, con Chatterbox. Va en su propio Python
+#    (.voz_local) porque sus librerías son muy pesadas y piden versiones concretas.
+$gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "NVIDIA" } | Select-Object -First 1
+Write-Host ""
+Write-Host "¿Instalar la voz de Jarvis en tu PC? Habla sin límite y sin internet (ocupa unos 5 GB)." -ForegroundColor Cyan
+if ($gpu) { Write-Host "Tienes $($gpu.Name): irá rápida." }
+else { Write-Host "No veo tarjeta NVIDIA: funcionará, pero tardará unos segundos en cada frase." -ForegroundColor Yellow }
+$vozLocal = Read-Host "Instalarla (s/n)"
+if ($vozLocal -like "s*") {
+    $ErrorActionPreference = "Continue"  # pip y la descarga escriben avisos por stderr: no son errores
+    if (-not (Test-Path ".voz_local")) { py -3 -m venv .voz_local }
+    $pyLocal = "$carpeta\.voz_local\Scripts\python.exe"
+    & $pyLocal -m pip install --upgrade pip --quiet
+    $menor = [int](& $pyLocal -c "import sys; print(sys.version_info[1])")
+    if ($gpu) {
+        Write-Host "Instalando PyTorch para tu tarjeta NVIDIA (unos 3 GB)..."
+        if ($menor -ge 14) { & $pyLocal -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128 }
+        else { & $pyLocal -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124 }
+    }
+    Write-Host "Instalando Chatterbox..."
+    & $pyLocal -m pip install chatterbox-tts==0.1.7
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "Descargando el modelo de voz (unos 3 GB, solo esta vez)..."
+        & $pyLocal voz_local.py --preparar
+    }
+    if ($LASTEXITCODE -eq 0) {
+        & .venv\Scripts\python.exe -c "import ajustes as a; c = a.cargar(); c['voz_motor'] = 'local'; a.guardar(c)"
+        Write-Host "Voz instalada. Para copiar la voz de Jarvis, la primera vez necesita tu clave de ElevenLabs:" -ForegroundColor Green
+        Write-Host "pégala en Jarvis > Ajustes > Voz de Jarvis. Después ya no gasta nada de ElevenLabs." -ForegroundColor Green
+    }
+    else {
+        Write-Host "No se ha podido instalar la voz del PC; Jarvis hablará con las otras voces." -ForegroundColor Yellow
+    }
+    $ErrorActionPreference = "Stop"
+}
+
+# 4. Accesos directos: escritorio (abre la ventana) e inicio de Windows (arranca escondido junto al reloj)
 $shell = New-Object -ComObject WScript.Shell
 $accesos = @(
     @{ ruta = "$([Environment]::GetFolderPath('Desktop'))\Jarvis.lnk"; args = "`"$carpeta\jarvis.py`"" },

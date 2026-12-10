@@ -306,7 +306,12 @@ function filaRutina(nombre = "", pasos = "") {
 function alCambiarVoz() {
   const motor = $("voz-motor").value;
   $("grupo-voz-microsoft").hidden = motor !== "microsoft";
-  $("grupo-voz-elevenlabs").hidden = motor !== "elevenlabs";
+  // La voz del PC copia tu voz «Jarvis» de ElevenLabs: la primera vez necesita la clave
+  $("grupo-voz-elevenlabs").hidden = motor !== "elevenlabs" && motor !== "local";
+  $("ayuda-voz-local").hidden = motor !== "local";
+  $("ayuda-voz-local").textContent = datosAjustes.voz_local_instalada
+    ? "Copia tu voz «Jarvis» de ElevenLabs (solo la primera vez usa tu clave) y luego habla en tu PC, sin límite. Al encender Jarvis tarda unos segundos en cargarse; mientras, habla con Microsoft."
+    : "No está instalada: ejecuta instalar.bat y di que sí a «la voz de Jarvis en tu PC». Mientras, habla con Microsoft.";
   $("ayuda-voz").textContent = "";
 }
 
