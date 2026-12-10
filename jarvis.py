@@ -19,6 +19,7 @@ import time
 import urllib.parse
 
 import acciones
+import enrutador
 import rapido
 import ajustes
 import cerebros
@@ -436,6 +437,8 @@ class Api:
             "control_pc": c.get("control_pc", True),
             "nuevo_chat_al_cambiar_tema": c.get("nuevo_chat_al_cambiar_tema", True),
             "detector_local": c.get("detector_local", False),
+            "modelo_segun_dificultad": c.get("modelo_segun_dificultad", True), "ia_local": c.get("ia_local", False),
+            "modelo_local": c.get("modelo_local", "qwen3:8b"), "ollama": self._estado_ollama(),
             "rutinas": c.get("rutinas", {}), "memoria": c.get("memoria", []), "tema": c.get("tema", "azul"),
             "voz_motor": c.get("voz_motor", "elevenlabs"), "voz_microsoft": c.get("voz_microsoft", voz.VOZ_POR_DEFECTO),
             "voz_grave": c.get("voz_grave", False), "voz_elevenlabs": c.get("voz_elevenlabs") or voz.VOZ_JARVIS,
@@ -444,6 +447,11 @@ class Api:
             "tiene_clave": {m: bool(claves.get(m)) for m in [*cerebros.MOTORES, "playwright", "brave", "elevenlabs"]},
             "motores": cerebros.MOTORES,
         }
+
+    @staticmethod
+    def _estado_ollama() -> dict:
+        modelos = enrutador.ollama_modelos(tiempo=1)
+        return {"abierto": modelos is not None, "modelos": modelos or []}
 
     @staticmethod
     def _ajustes_voz(datos: dict) -> dict:
@@ -516,6 +524,9 @@ class Api:
             a.config["esfuerzo"] = datos["esfuerzo"]
         a.config["nuevo_chat_al_cambiar_tema"] = bool(datos.get("nuevo_chat_al_cambiar_tema", True))
         a.config["detector_local"] = bool(datos.get("detector_local", False))
+        a.config["modelo_segun_dificultad"] = bool(datos.get("modelo_segun_dificultad", True))
+        a.config["ia_local"] = bool(datos.get("ia_local", False))
+        a.config["modelo_local"] = (datos.get("modelo_local") or "").strip() or "qwen3:8b"
         if datos.get("tema") in ("azul", "rojo"):
             a.config["tema"] = datos["tema"]
         a.config.update(self._ajustes_voz(datos))

@@ -13,6 +13,10 @@ POR_DEFECTO = {
     "motor": "claude_code",
     "modelos": {"claude_code": "opus", "codex": "", "groq": "", "gemini": "", "ollama": "", "openai": ""},
     "esfuerzo": "high",
+    # Ahorro (ver enrutador.py): con Claude o ChatGPT con tu plan, modelo y esfuerzo según lo difícil que sea
+    "modelo_segun_dificultad": True,
+    "ia_local": False,  # lo fácil lo contesta una IA en tu PC (Ollama), gratis
+    "modelo_local": "qwen3:8b",
     "nuevo_chat_al_cambiar_tema": True,
     "detector_local": False,  # «Hey Jarvis» detectado en el PC, sin internet
     "usar_chrome": True,

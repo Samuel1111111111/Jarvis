@@ -10,6 +10,7 @@ Todos devuelven lo mismo: {"respuesta": "lo que dice en voz alta", "acciones": [
 
 import datetime
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -636,7 +637,8 @@ def config_escritorio() -> dict:
 
 def _leer_json(texto: str) -> dict:
     """Saca el objeto JSON de la respuesta aunque el modelo añada texto alrededor."""
-    texto = (texto or "").strip()
+    # Los modelos que «piensan» (Qwen3, DeepSeek-R1…) ponen antes su razonamiento: fuera
+    texto = re.sub(r"<think>.*?</think>", "", texto or "", flags=re.S).strip()
     try:
         return json.loads(texto)
     except json.JSONDecodeError:
@@ -699,7 +701,8 @@ class CerebroCompatible(Cerebro):
 
     MAX_PASOS = 30
 
-    def __init__(self, config: dict, motor: str, clave: str | None, claves: dict | None = None):
+    def __init__(self, config: dict, motor: str, clave: str | None, claves: dict | None = None,
+                 con_herramientas: bool = True):
         super().__init__(config)
         self.motor = motor
         self.cliente = _cliente(motor, clave)
@@ -716,6 +719,8 @@ class CerebroCompatible(Cerebro):
         self.trabajando = False
         self.herramientas = None
         self.grupos_activos: set[str] = set()  # herramientas que ya usa en este chat
+        if not con_herramientas:
+            return
         try:
             from herramientas import Herramientas
 
@@ -917,7 +922,14 @@ def modelo_recomendado(motor: str, modelos: list[str]) -> str:
 
 
 def crear(config: dict, claves: dict) -> Cerebro:
-    motor = config.get("motor", "claude_code")
+    """La IA principal, con el enrutador delante si está activado (ver enrutador.py)."""
+    import enrutador
+
+    return enrutador.envolver(config, claves, crear_principal(config, claves))
+
+
+def crear_principal(config: dict, claves: dict, motor: str | None = None) -> Cerebro:
+    motor = motor or config.get("motor", "claude_code")
     if motor == "claude_code":
         return CerebroClaudeCode(config)
     if motor == "codex":

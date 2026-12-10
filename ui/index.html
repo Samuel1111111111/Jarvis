@@ -167,6 +167,23 @@
     </fieldset>
 
     <fieldset>
+      <legend>Ahorro</legend>
+      <label class="interruptor">
+        <input type="checkbox" id="modelo-auto">
+        <span></span>
+        Modelo y esfuerzo según lo difícil que sea
+      </label>
+      <p class="ayuda">Con tu plan de Claude o ChatGPT: lo sencillo va con un modelo más ligero y poco esfuerzo; lo difícil, con lo que has elegido arriba (nunca algo más caro). Tu límite dura mucho más.</p>
+      <label class="interruptor">
+        <input type="checkbox" id="ia-local">
+        <span></span>
+        Lo fácil, con una IA en tu PC (gratis)
+      </label>
+      <input type="text" id="modelo-local" autocomplete="off" aria-label="Modelo de Ollama para lo fácil" placeholder="qwen3:8b">
+      <p class="ayuda" id="ayuda-ia-local"></p>
+    </fieldset>
+
+    <fieldset>
       <label class="interruptor">
         <input type="checkbox" id="nuevo-chat-tema">
         <span></span>

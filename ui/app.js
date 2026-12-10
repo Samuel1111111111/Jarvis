@@ -303,6 +303,18 @@ function filaRutina(nombre = "", pasos = "") {
   return n;
 }
 
+function alCambiarIaLocal() {
+  const activa = $("ia-local").checked, o = datosAjustes.ollama || {};
+  const modelo = $("modelo-local").value.trim() || "qwen3:8b";
+  $("modelo-local").hidden = !activa;
+  let estadoOllama = "";
+  if (activa && !o.abierto) estadoOllama = " Ahora mismo Ollama no está abierto (o no está instalado: ollama.com).";
+  else if (activa && !(o.modelos || []).some((m) => m === modelo || m === `${modelo}:latest`))
+    estadoOllama = ` Falta descargar el modelo: abre una terminal y escribe «ollama pull ${modelo}».`;
+  $("ayuda-ia-local").textContent = "Chistes, datos, cuentas o traducciones cortas los contesta Ollama en tu PC; lo que necesita internet, " +
+    "el navegador o pensar mucho, tu IA principal. Con una tarjeta de 8 GB va bien qwen3:8b." + estadoOllama;
+}
+
 function alCambiarVoz() {
   const motor = $("voz-motor").value;
   $("grupo-voz-microsoft").hidden = motor !== "microsoft";
@@ -396,6 +408,10 @@ async function abrirAjustes() {
   $("control-pc").checked = datosAjustes.control_pc;
   $("nuevo-chat-tema").checked = datosAjustes.nuevo_chat_al_cambiar_tema;
   $("detector-local").checked = datosAjustes.detector_local;
+  $("modelo-auto").checked = datosAjustes.modelo_segun_dificultad;
+  $("ia-local").checked = datosAjustes.ia_local;
+  $("modelo-local").value = datosAjustes.modelo_local || "qwen3:8b";
+  alCambiarIaLocal();
   $("idioma").value = datosAjustes.idioma;
   $("tema").value = datosAjustes.tema || "azul";
   $("voz-microsoft").replaceChildren();
@@ -456,7 +472,8 @@ async function guardarAjustes() {
     motor: motorElegido(), modelo: $("modelo").value, clave: $("clave").value,
     usar_chrome: $("usar-chrome").checked, idioma: $("idioma").value, atajos,
     esfuerzo: $("esfuerzo").value, control_pc: $("control-pc").checked, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
-    detector_local: $("detector-local").checked, rutinas, memoria, tema: $("tema").value, ...datosVoz(),
+    detector_local: $("detector-local").checked, modelo_segun_dificultad: $("modelo-auto").checked,
+    ia_local: $("ia-local").checked, modelo_local: $("modelo-local").value.trim(), rutinas, memoria, tema: $("tema").value, ...datosVoz(),
     clave_playwright: $("clave-playwright").value, clave_brave: $("clave-brave").value,
   });
   boton.disabled = false; boton.textContent = "Guardar";
@@ -506,6 +523,8 @@ function conectarBotones() {
   $("anadir-atajo").onclick = () => filaAtajo().focus();
   $("anadir-rutina").onclick = () => filaRutina().focus();
   $("voz-motor").onchange = alCambiarVoz;
+  $("ia-local").onchange = alCambiarIaLocal;
+  $("modelo-local").oninput = alCambiarIaLocal;
   $("buscar-voces").onclick = buscarVoces;
   $("probar-voz").onclick = probarVoz;
   $("enlace-elevenlabs").onclick = (e) => { e.preventDefault(); api.abrir_web("https://elevenlabs.io/app/settings/api-keys"); };
