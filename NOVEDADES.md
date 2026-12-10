@@ -3,6 +3,12 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, descarga
 [Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest).
 
+## 1.3.1
+
+- Arreglado: el instalador fallaba («No se ha podido instalar lo básico de Jarvis») si tenías un Python muy
+  nuevo (3.14, 3.15), porque aún le faltan librerías. Ahora Jarvis usa su propio Python 3.12, instalado al
+  lado del tuyo sin cambiarlo. Si lo intentaste antes, vuelve a abrir el instalador y ya está.
+
 ## 1.3.0
 
 - **Dictado**: di «Jarvis, dicta» y todo lo que digas se escribe donde tengas el cursor (Word, el correo,

@@ -74,33 +74,61 @@ function ModeloSegunGrafica { if ((MemoriaGrafica) -ge 7000) { return "qwen3:8b"
 
 # ---------------------------------------------------------------- pasos
 
-function Lanzador {
-    # El «py» de Python (aunque acabe de instalarse y aún no esté en el PATH de esta ventana)
-    foreach ($ruta in @((Get-Command py -ErrorAction SilentlyContinue).Source,
-                        "$env:LOCALAPPDATA\Programs\Python\Launcher\py.exe", "$env:WINDIR\py.exe")) {
-        if ($ruta -and (Test-Path $ruta)) { return $ruta }
+function PythonBueno {
+    # Un python.exe con el que van todas las librerías. Con el más nuevo (3.14, 3.15…) aún faltan algunas ya
+    # compiladas (PyAudio, la de la ventana…) y pip falla: se usa 3.12, 3.13 o 3.11, aunque tengas otro.
+    foreach ($v in @("3.12", "3.13", "3.11")) {
+        $sinPunto = $v.Replace(".", "")
+        $rutas = @("$env:LOCALAPPDATA\Programs\Python\Python$sinPunto\python.exe",
+                   "$env:ProgramFiles\Python$sinPunto\python.exe",
+                   "$env:LOCALAPPDATA\Python\pythoncore-$v-64\python.exe")  # el «Python install manager»
+        foreach ($raiz in @("HKCU:", "HKLM:")) {
+            $r = Get-ItemProperty "$raiz\Software\Python\PythonCore\$v\InstallPath" -ErrorAction SilentlyContinue
+            if ($r -and $r.ExecutablePath) { $rutas += $r.ExecutablePath }
+            elseif ($r -and $r.'(default)') { $rutas += (Join-Path $r.'(default)' "python.exe") }
+        }
+        foreach ($ruta in $rutas) { if ($ruta -and (Test-Path $ruta)) { return $ruta } }
     }
     return $null
 }
 
 function PasoPython {
-    if (Lanzador) { Avisar "Python ya está instalado."; return }
+    if (PythonBueno) { Avisar "Python ya está instalado."; return }
+    # Se instala al lado del que tengas (si tienes otro), sin cambiar cuál se abre al escribir «python»
     Avisar "Instalando Python 3.12..." Cyan
     Winget "Python.Python.3.12" | Out-Null
-    if (-not (Lanzador)) {
+    if (-not (PythonBueno)) {
         Avisar "Descargando Python de python.org..."
         $instalador = "$env:TEMP\python-3.12.10-amd64.exe"
         Descargar "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe" $instalador
-        Start-Process $instalador -ArgumentList "/quiet InstallAllUsers=0 PrependPath=1 Include_launcher=1 InstallLauncherAllUsers=0" -Wait
-        ActualizarPath
+        Start-Process $instalador -ArgumentList "/quiet InstallAllUsers=0 PrependPath=0 Include_launcher=0 Include_test=0" -Wait
     }
-    if (-not (Lanzador)) { throw "No he podido instalar Python. Instálalo desde python.org y vuelve a intentarlo." }
+    if (-not (PythonBueno)) { throw "No he podido instalar Python 3.12. Instálalo desde python.org y vuelve a intentarlo." }
+}
+
+function VersionDe([string]$python) {
+    $ErrorActionPreference = "Continue"
+    $v = & $python -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null
+    return "$v".Trim()
+}
+
+function EntornoNuevo([string]$carpetaEntorno) {
+    # Crea el entorno con un Python que sirva; si ya hay uno de una versión que no sirve, lo rehace
+    $pyEntorno = "$carpeta\$carpetaEntorno\Scripts\python.exe"
+    if ((Test-Path $pyEntorno) -and ((VersionDe $pyEntorno) -notin @("3.11", "3.12", "3.13"))) {
+        Avisar "Rehaciendo $carpetaEntorno con Python 3.12..."
+        Remove-Item "$carpeta\$carpetaEntorno" -Recurse -Force
+    }
+    if (-not (Test-Path $pyEntorno)) {
+        $python = PythonBueno
+        if (-not $python) { throw "Falta Python 3.12." }
+        & $python -m venv $carpetaEntorno
+        if (-not (Test-Path $pyEntorno)) { throw "No he podido preparar Python para Jarvis." }
+    }
 }
 
 function PasoLibrerias {
-    $lanzador = Lanzador
-    if (-not $lanzador) { throw "Falta Python." }
-    if (-not (Test-Path $py)) { & $lanzador -3 -m venv .venv }
+    EntornoNuevo ".venv"
     Avisar "Instalando librerías (tarda un poco la primera vez)..."
     $ErrorActionPreference = "Continue"  # pip escribe avisos por stderr: no son errores
     & $py -m pip install --upgrade pip --quiet
@@ -219,7 +247,7 @@ function PasoVoz {
     # La voz de Jarvis en tu PC, con Chatterbox. Va en su propio Python (.voz_local) porque sus librerías son
     # muy pesadas y piden versiones concretas.
     $ErrorActionPreference = "Continue"  # pip y la descarga escriben avisos por stderr: no son errores
-    if (-not (Test-Path ".voz_local")) { & (Lanzador) -3 -m venv .voz_local }
+    EntornoNuevo ".voz_local"
     $pyLocal = "$carpeta\.voz_local\Scripts\python.exe"
     & $pyLocal -m pip install --upgrade pip --quiet
     $menor = [int](& $pyLocal -c "import sys; print(sys.version_info[1])")

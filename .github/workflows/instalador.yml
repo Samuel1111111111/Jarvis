@@ -31,6 +31,20 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" instalador\jarvis.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Probar la instalación (Python y librerías, como en un PC)
+        shell: powershell
+        run: |
+          # En otra carpeta, como hace el instalador, y con Windows PowerShell (el que usa el instalador)
+          $prueba = "$env:RUNNER_TEMP\JarvisPrueba"
+          New-Item -ItemType Directory $prueba | Out-Null
+          Copy-Item * $prueba -Recurse -Exclude .git, dist
+          foreach ($paso in "python", "librerias") {
+            powershell -NoProfile -ExecutionPolicy Bypass -File "$prueba\instalar.ps1" -Paso $paso
+            if ($LASTEXITCODE -ne 0) { throw "Falla el paso $paso" }
+          }
+          & "$prueba\.venv\Scripts\python.exe" -c "import sys, webview, pyaudio, speech_recognition, pystray, openwakeword, edge_tts, mcp; print('Librerías bien con Python', sys.version)"
+          if ($LASTEXITCODE -ne 0) { throw "Falta alguna librería" }
+
       - uses: actions/upload-artifact@v4
         with:
           name: Jarvis-Instalador
