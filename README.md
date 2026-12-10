@@ -212,6 +212,11 @@ Botón de la rueda (arriba a la derecha):
     clave (perfil → *API Keys*), pégala, pulsa **Buscar voces** y Jarvis te marca la que más se parece a un
     mayordomo británico. El plan gratis trae un cupo pequeño de caracteres al mes; cuando se acaba, Jarvis te
     avisa y sigue hablando con la voz de Microsoft.
+
+    **Tu propia voz para Jarvis**: en ElevenLabs, *Voices → Create a voice → Voice Design*, describe la voz
+    (por ejemplo: «hombre británico de mediana edad que habla español con un ligero acento inglés; grave, suave
+    y cálida, educado e imperturbable, con un toque de ironía»), escucha las muestras y guarda la que te guste
+    con el nombre **Jarvis**. Al pulsar **Buscar voces**, la que se llame «Jarvis» sale marcada siempre.
   - **Windows**: la voz de siempre, sin internet. También es la que usa si las otras fallan.
 
   No imita la voz de ningún actor de verdad: clonar la voz de una persona sin su permiso no está permitido

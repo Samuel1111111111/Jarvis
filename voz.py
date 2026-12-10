@@ -175,7 +175,8 @@ def voces_elevenlabs(clave: str) -> tuple[list[dict], str]:
     def puntos(v):
         e = v["_etiquetas"]
         texto = " ".join(e.values())
-        return (("british" in e.get("accent", "")) * 4 + (e.get("gender") == "male") * 3
+        propia = v["nombre"].strip().lower() == "jarvis"  # la voz diseñada para Jarvis gana siempre
+        return (propia * 20 + ("british" in e.get("accent", "")) * 4 + (e.get("gender") == "male") * 3
                 + sum(p in texto for p in ("calm", "deep", "warm", "sophisticated", "authoritative", "middle")))
 
     recomendada = max(voces, key=puntos)["id"] if voces else ""
