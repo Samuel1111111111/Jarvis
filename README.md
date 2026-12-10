@@ -113,6 +113,9 @@ avisa la primera vez. Pulsa **Más información → Ejecutar de todas formas**. 
      pantalla (opción *Controlar todo el PC*), y para el dictado.
    - **Monitorización de entrada**: para las teclas (Control + Opción + J para hablarle, Control + Opción + D para dictar).
 
+Como no está firmada por Apple, **después de cada actualización macOS puede volver a pedirte esos permisos**:
+si Jarvis deja de oírte o de hacer clics, quítalo y vuelve a añadirlo en esas listas.
+
 Jarvis vive en el Dock (la X lo esconde; para cerrarlo del todo, ⌘ + Q o *Ajustes → Cerrar Jarvis del todo*) y
 se abre solo al encender el Mac (se puede quitar en Ajustes).
 
@@ -434,6 +437,18 @@ Botón de la rueda (arriba a la derecha):
   Para que no salga el aviso amarillo de Chrome («… ha empezado a depurar este navegador»), deja que Chrome
   lo abra Jarvis: cierra Chrome y di «Jarvis, abre Chrome». Las marcas que la extensión pone en sus pestañas
   no se pueden quitar desde fuera.
+- **Cómo de fácil reacciona a «Jarvis»**: el reconocimiento de voz a veces escribe «Yarvis», «Jervis»,
+  «Harvis», «Travis» o «Jar vis». Jarvis compara **cómo suena**, no cómo se escribe, y si Google duda entre
+  varias frases se queda con la que tiene «Jarvis».
+  - **Fácil** (por defecto): aunque lo digas o te entienda mal.
+  - **Normal**: solo si suena casi igual.
+  - **Solo si lo entiende bien**: por si se activa cuando no le hablas.
+
+  Mientras dictas siempre es estricto, para no cortarte el texto.
+- **Actualizaciones**: con **Actualizarse solo** (encendido), cuando sale una versión nueva Jarvis la descarga,
+  comprueba que es exactamente la publicada en GitHub (su huella SHA-256) y la instala cuando llevas 5 minutos
+  sin usarlo; luego se vuelve a abrir solo. En Linux sale el botón **Actualizar** arriba (pide tu contraseña).
+  Con **Buscar ahora** lo miras al momento. Tus ajustes, claves y lo que recuerda no se tocan.
 - **Detectar «Hey Jarvis» en el PC, sin internet** (beta, apagado por defecto): mientras espera, no envía nada
   a ningún sitio y responde más rápido. Hay que decir **«Hey Jarvis»** pronunciado en inglés («jei yárvis»):
   «Jarvis» a secas, o dicho a la española («jarvis» con la j de «jamón»), casi no lo reconoce. Usa
@@ -531,6 +546,8 @@ Botón de la rueda (arriba a la derecha):
 - **Hace clics donde no es**: si usas escalado de pantalla raro o varias pantallas, Jarvis solo ve la pantalla
   principal. Para pararlo, botón *Parar* o ratón a la esquina de arriba a la izquierda.
 - **No te entiende**: debajo del núcleo ves lo que ha oído. Habla más cerca del micro.
+- **Se activa cuando no le hablas** (alguien dice algo que suena a «Jarvis»): en *Ajustes → Cómo de fácil
+  reacciona a «Jarvis»*, elige *Normal* o *Solo si lo entiende bien*.
 - **Vuelve a hablar con la voz robótica**: la voz elegida no ha funcionado (sin internet, sin cupo de ElevenLabs
   o clave mala). Jarvis te dice el motivo en el chat. En Ajustes, pulsa **Probar voz** para comprobarla.
 - **Con «Detectar Hey Jarvis en el PC» no reacciona**: di «Hey Jarvis» en inglés y seguido, o apaga la opción
@@ -572,6 +589,8 @@ Botón de la rueda (arriba a la derecha):
 | `teclas.py` | Las teclas para hablarle sin decir «Jarvis» y para dictar (RegisterHotKey en Windows, pynput en Mac y Linux). |
 | `plataforma.py` | Lo que cambia según el sistema (Windows, Mac o Linux): abrir programas, sonido, volumen, apagar, ventanas, carpetas, dónde guarda los datos. |
 | `dictado.py` | El dictado: entender «dicta», poner signos y quitar muletillas con reglas, y escribir donde está el cursor. |
+| `despertar.py` | Saber si has dicho «Jarvis» aunque se haya entendido mal: compara cómo suena («yarvis», «harvis», «jar vis»…). |
+| `actualizar.py` | El actualizador: mira en Releases, descarga la versión de tu sistema, comprueba su huella SHA-256 y la instala. |
 | `idioma.py` | Saber si le hablas en castellano o en catalán (sin IA) y decir la hora y la fecha en los dos. |
 | `enrutador.py` | Cada orden a la IA más barata que pueda con ella, el modelo según la dificultad y las reservas. |
 | `extras.py` | Recordatorios, el tiempo, el resumen del día, la memoria automática y el contador de ahorro. |

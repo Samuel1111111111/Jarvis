@@ -47,6 +47,21 @@ jobs:
           & "$prueba\.venv\Scripts\python.exe" -c "import sys, webview, pyaudio, speech_recognition, pystray, openwakeword, edge_tts, mcp; print('Librerías bien con Python', sys.version)"
           if ($LASTEXITCODE -ne 0) { throw "Falta alguna librería" }
 
+      - name: Probar la actualización automática (el instalador en modo /ACTUALIZAR, sin preguntar nada)
+        shell: pwsh
+        run: |
+          $destino = "$env:RUNNER_TEMP\JarvisActualizado"
+          $p = Start-Process dist\Jarvis-Instalador.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/ACTUALIZAR", "/DIR=$destino" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "El instalador ha salido con $($p.ExitCode)" }
+          foreach ($archivo in "jarvis.py", "actualizar.py", "VERSION", ".venv\Scripts\pythonw.exe") {
+            if (-not (Test-Path "$destino\$archivo")) { throw "Falta $archivo" }
+          }
+          if (Test-Path "$destino\config.json") { "config.json de partida: bien" }
+          Get-Content "$destino\instalacion.log" -Tail 5
+          Start-Sleep 10
+          # Se ha vuelto a abrir solo: se cierra
+          Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$destino\*" } | Stop-Process -Force -PassThru | Select-Object Id, Path
+
       - uses: actions/upload-artifact@v4
         with:
           name: Jarvis-Windows
@@ -57,7 +72,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-14        # chip M (Apple Silicon)
+          - runner: macos-latest    # chip M (Apple Silicon)
             dmg: Jarvis-Mac.dmg
           - runner: macos-15-intel  # Mac con Intel
             dmg: Jarvis-Mac-Intel.dmg
@@ -74,6 +89,8 @@ jobs:
         run: |
           brew install portaudio
           python -m pip install --upgrade pip
+          # Ya hecha (no compilada aquí): compilada, cogería otro OpenSSL que no casa con el de Python (Mac Intel)
+          pip install --only-binary=:all: cryptography
           pip install -r instalador/requisitos-app.txt
           pip install --no-deps openwakeword==0.4.0
 

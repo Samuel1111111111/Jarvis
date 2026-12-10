@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 import urllib.parse
+from pathlib import Path
 
 if __name__ == "__main__" and sys.argv[1:2] == ["--servidor"]:
     # La app empaquetada (Mac, Linux) no tiene python aparte: las herramientas de la IA (escritorio_mcp, web_mcp)
@@ -35,6 +36,8 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--servidor"]:
     sys.exit(0)
 
 import acciones
+import actualizar
+import despertar
 import dictado
 import enrutador
 import extras
@@ -58,15 +61,6 @@ if sys.stdout is None or sys.stderr is None or (plataforma.CONGELADO and not sys
 COLORES_ICONO = {"esperando": (79, 216, 255), "escuchando": (61, 255, 176), "pensando": (255, 181, 71),
                  "hablando": (79, 216, 255), "pausado": (110, 130, 150), "error": (255, 93, 108),
                  "dictando": (190, 140, 255)}
-
-
-def quitar_palabra_clave(texto: str, claves: list[str]) -> str | None:
-    """Si el texto contiene 'Jarvis', devuelve lo que va después (puede ser ''). Si no, None."""
-    palabras = texto.split()
-    for i, palabra in enumerate(palabras):
-        if any(clave in normalizar(palabra) for clave in claves):
-            return " ".join(palabras[i + 1:]).strip(" ,.")
-    return None
 
 
 def es_despedida(texto: str) -> bool:
@@ -112,6 +106,9 @@ class App:
         self.dictando = False  # modo dictado: lo que dices se escribe donde está el cursor
         self.dictado_catalan = False
         self.ultimo_dictado = 0.0
+        self.ultima_actividad = time.time()  # para actualizarse solo cuando no lo estás usando
+        self.actualizacion: dict | None = None  # la versión nueva, si la hay (ver actualizar.py)
+        self.actualizando = False
         self.escritor = dictado.Escritor()
         self.respuesta_confirmacion = False
         self.ventana = None
@@ -150,6 +147,8 @@ class App:
         if self.pausado and estado == "esperando":
             estado = "pausado"
         self.estado = estado
+        if estado not in ("esperando", "pausado"):
+            self.ultima_actividad = time.time()
         self.emitir({"tipo": "estado", "valor": estado})
         if self.icono is not None:
             self.icono.icon = dibujar_icono(COLORES_ICONO.get(estado, COLORES_ICONO["esperando"]))
@@ -272,7 +271,7 @@ class App:
             return
         self.ultimo_dictado = time.time()
         self.emitir({"tipo": "oido", "texto": texto})
-        orden = quitar_palabra_clave(texto, self.config["palabras_clave"])
+        orden = despertar.quitar_palabra_clave(texto, self.config["palabras_clave"], "estricta")
         if orden is not None:  # «Jarvis, …»: acaba el dictado y atiende la orden, como siempre
             if not orden or dictado.es_fin(orden):
                 self.terminar_dictado()
@@ -379,9 +378,24 @@ class App:
             self.atender(nombre)
             self.poner_estado("esperando")
 
+    def quitar_jarvis(self, texto: str) -> str | None:
+        """Lo que va después de «Jarvis» (aunque Google lo haya escrito mal), o None si no lo ha dicho."""
+        return despertar.quitar_palabra_clave(texto, self.config["palabras_clave"], self.nivel_jarvis())
+
+    def nivel_jarvis(self) -> str:
+        nivel = self.config.get("sensibilidad_jarvis", "alta")
+        return nivel if nivel in despertar.NIVELES else "alta"
+
+    def preparar_oido(self) -> None:
+        """Que el oído sepa elegir entre las frases que duda Google y lo fácil que salta «Hey Jarvis»."""
+        self.oido.elegir = lambda frases: despertar.elegir_alternativa(frases, self.config["palabras_clave"],
+                                                                       self.nivel_jarvis())
+        if hasattr(self.oido, "umbral_detector"):
+            self.oido.umbral_detector(self.nivel_jarvis())
+
     def atender_desde_ventana(self, texto: str) -> None:
         texto = texto.strip()
-        orden = quitar_palabra_clave(texto, self.config["palabras_clave"]) or texto
+        orden = self.quitar_jarvis(texto) or texto
         self.atender(orden, nueva_interaccion=True)
         self.poner_estado("esperando")
 
@@ -423,6 +437,7 @@ class App:
         try:
             self.oido = voz.Oido(self.config.get("idioma", "es-ES"), self.config.get("detector_local", False),
                                  self.config.get("oido_motor", "google"), self.config.get("modelo_whisper", "small"))
+            self.preparar_oido()
             self._avisar_whisper()
         except Exception as e:
             print(f"Micrófono no disponible: {e!r}")
@@ -454,7 +469,7 @@ class App:
                 self.dictar(texto)
                 continue
             self.emitir({"tipo": "oido", "texto": texto})
-            orden = quitar_palabra_clave(texto, self.config["palabras_clave"])
+            orden = self.quitar_jarvis(texto)
             if orden is None and time.time() < self.escucha_manual_hasta:
                 orden = texto  # ha pulsado el botón del micrófono: no hace falta decir "Jarvis"
             if orden is None:
@@ -498,6 +513,113 @@ class App:
             self.ventana.minimize()  # sin icono junto al reloj (Mac, o Linux sin bandeja): al Dock / la barra
         else:
             self.ventana.hide()  # esconder o minimizar no cierra el chat
+
+    # ---------- Actualizarse solo ----------
+
+    def bucle_actualizaciones(self) -> None:
+        """Al minuto de abrirse y luego cada 12 horas, mira si hay una versión nueva."""
+        time.sleep(60)
+        while not self.saliendo:
+            if not self.actualizando:
+                self.buscar_actualizacion()
+            time.sleep(12 * 3600)
+
+    def buscar_actualizacion(self, a_mano: bool = False) -> dict:
+        """Mira en GitHub. Si hay versión nueva lo avisa y, si se puede y está puesto, la instala sola."""
+        try:
+            info = actualizar.buscar()
+        except Exception as e:
+            print(f"(Actualizaciones: {e!r})")
+            return {"ok": False, "texto": "No he podido mirar si hay versión nueva (¿sin internet?)."}
+        if info is None:
+            return {"ok": True, "texto": f"Tienes la última versión ({actualizar.version_actual()})."}
+        nueva = self.actualizacion is None or self.actualizacion["version"] != info["version"]
+        self.actualizacion = info
+        self.emitir({"tipo": "actualizacion", "version": info["version"], "estado": "disponible"})
+        if not info["archivo"]:  # ejecutándose desde el código: solo se avisa
+            if nueva:
+                self.mensaje("sistema", f"Hay una versión nueva de Jarvis ({info['version']}). Descárgala en "
+                                        f"{info['pagina']}")
+        elif self.config.get("actualizar_solo", True) and actualizar.puede_sola() and not a_mano:
+            threading.Thread(target=self.actualizar_cuando_no_lo_uses, daemon=True).start()
+        elif nueva:
+            extra = " (te pedirá tu contraseña)" if plataforma.ES_LINUX else ""
+            self.mensaje("sistema", f"Hay una versión nueva de Jarvis ({info['version']}). Pulsa «Actualizar», "
+                                    f"arriba, para instalarla{extra}.")
+        return {"ok": True, "texto": f"Hay una versión nueva: {info['version']}.", "version": info["version"]}
+
+    def actualizar_cuando_no_lo_uses(self) -> None:
+        """Descarga ya y la instala cuando lleves un rato sin usar Jarvis (para no cortarte nada)."""
+        ruta = self._descargar_actualizacion()
+        if ruta is None:
+            return
+        while not self.saliendo:
+            libre = (self.estado in ("esperando", "pausado") and not self.dictando
+                     and time.time() - self.ultima_actividad > 5 * 60)
+            if libre:
+                self._instalar_actualizacion(ruta)
+                return
+            time.sleep(30)
+
+    def actualizar_ahora(self) -> None:
+        """El botón «Actualizar»."""
+        if self.actualizacion is None or self.actualizando:
+            return
+        if not self.actualizacion["archivo"]:
+            plataforma.abrir(self.actualizacion["pagina"])
+            return
+        ruta = self._descargar_actualizacion()
+        if ruta is not None:
+            self._instalar_actualizacion(ruta)
+
+    def _descargar_actualizacion(self) -> Path | None:
+        info = self.actualizacion
+        destino = actualizar.CARPETA / info["archivo"]
+        if self.actualizando:
+            return None
+        self.actualizando = True
+        try:
+            if getattr(self, "_descargada", None) == info["version"] and destino.exists():
+                return destino
+            ultimo = [-1]
+
+            def progreso(hecho, total):
+                pct = int(hecho * 100 / total) if total else 0
+                if pct != ultimo[0]:
+                    ultimo[0] = pct
+                    self.emitir({"tipo": "actualizacion", "version": info["version"], "estado": "descargando",
+                                 "progreso": pct})
+
+            ruta = actualizar.descargar(info, progreso)
+            self._descargada = info["version"]
+            self.emitir({"tipo": "actualizacion", "version": info["version"], "estado": "lista"})
+            return ruta
+        except Exception as e:
+            print(f"(Actualización: {e!r})")
+            self.emitir({"tipo": "actualizacion", "version": info["version"], "estado": "disponible"})
+            self.mensaje("sistema", f"No he podido descargar la versión {info['version']}: "
+                                    f"{e if isinstance(e, actualizar.ErrorActualizar) else 'sin conexión'}. "
+                                    "Lo vuelvo a intentar más tarde.")
+            return None
+        finally:
+            self.actualizando = False
+
+    def _instalar_actualizacion(self, ruta: Path) -> None:
+        version = self.actualizacion["version"]
+        self.actualizando = True
+        self.emitir({"tipo": "actualizacion", "version": version, "estado": "instalando"})
+        self.mensaje("sistema", f"Actualizando Jarvis a la versión {version}. Se vuelve a abrir solo en un momento.")
+        try:
+            if actualizar.instalar(ruta) == "cerrar":
+                time.sleep(1.5)  # que se vea el aviso
+                self.salir()
+        except Exception as e:
+            print(f"(Actualización: {e!r})")
+            self.mensaje("sistema", str(e) if isinstance(e, actualizar.ErrorActualizar)
+                         else f"No he podido instalar la versión {version}.")
+            self.emitir({"tipo": "actualizacion", "version": version, "estado": "lista"})
+        finally:
+            self.actualizando = False
 
     def salir(self) -> None:
         self.nuevo_chat("Jarvis cerrado")
@@ -570,6 +692,8 @@ class App:
         threading.Thread(target=self.rutina_al_encender, daemon=True).start()
         threading.Thread(target=self.bucle_recordatorios, daemon=True).start()
         if not MODO_TEXTO:
+            threading.Thread(target=self.bucle_actualizaciones, daemon=True).start()
+        if not MODO_TEXTO:
             self.tecla.cambiar(self.config.get("tecla_hablar", "ctrl+alt+j"))
             self.tecla_dictado.cambiar(self.config.get("tecla_dictado", "ctrl+alt+d"))
         # La voz del PC tarda unos segundos en cargarse: se carga ya, por detrás
@@ -610,7 +734,8 @@ class Api:
         a = self._app
         return {"estado": a.estado, "pausado": a.pausado, "mensajes": a.mensajes, "motor": a.resumen_motor(),
                 "tema": a.config.get("tema", "azul"), "detector_local": a.config.get("detector_local", False),
-                "sistema": plataforma.SISTEMA}
+                "sistema": plataforma.SISTEMA,
+                "actualizacion": a.actualizacion and {"version": a.actualizacion["version"], "estado": "disponible"}}
 
     def enviar(self, texto):
         if texto and texto.strip():
@@ -665,6 +790,9 @@ class Api:
             "frase_espera": c.get("frase_espera", True), "tecla_hablar": c.get("tecla_hablar", "ctrl+alt+j"),
             "tecla_dictado": c.get("tecla_dictado", "ctrl+alt+d"),
             "detector_local": c.get("detector_local", False),
+            "sensibilidad_jarvis": self._app.nivel_jarvis(),
+            "actualizar_solo": c.get("actualizar_solo", True), "version": actualizar.version_actual(),
+            "actualizar_pide_clave": plataforma.ES_LINUX,
             "modelo_segun_dificultad": c.get("modelo_segun_dificultad", True), "ia_local": c.get("ia_local", False),
             "modelo_local": c.get("modelo_local", "qwen3:8b"), "ollama": self._estado_ollama(),
             "reservas_automaticas": c.get("reservas_automaticas", True),
@@ -787,6 +915,11 @@ class Api:
             a.config["tecla_dictado"] = datos["tecla_dictado"]
             a.tecla_dictado.cambiar(a.config["tecla_dictado"])
         a.config["detector_local"] = bool(datos.get("detector_local", False))
+        a.config["actualizar_solo"] = bool(datos.get("actualizar_solo", True))
+        if datos.get("sensibilidad_jarvis") in despertar.NIVELES:
+            a.config["sensibilidad_jarvis"] = datos["sensibilidad_jarvis"]
+            if a.oido is not None:
+                a.preparar_oido()
         a.config["modelo_segun_dificultad"] = bool(datos.get("modelo_segun_dificultad", True))
         a.config["ia_local"] = bool(datos.get("ia_local", False))
         a.config["modelo_local"] = (datos.get("modelo_local") or "").strip() or "qwen3:8b"
@@ -840,6 +973,12 @@ class Api:
     def salir(self):
         threading.Thread(target=self._app.salir, daemon=True).start()
 
+    def actualizar_ahora(self):
+        threading.Thread(target=self._app.actualizar_ahora, daemon=True).start()
+
+    def buscar_actualizacion(self):
+        return self._app.buscar_actualizacion(a_mano=True)
+
 
 def dibujar_icono(color):
     from PIL import Image, ImageDraw
@@ -877,7 +1016,7 @@ def modo_texto() -> None:
             if orden.lower() == "nuevo":
                 app.nuevo_chat("a mano")
                 continue
-            app.atender(quitar_palabra_clave(orden, app.config["palabras_clave"]) or orden, nueva_interaccion=True)
+            app.atender(app.quitar_jarvis(orden) or orden, nueva_interaccion=True)
 
 
 def main() -> None:

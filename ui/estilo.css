@@ -120,6 +120,20 @@ h2 {
   box-shadow: 0 0 10px var(--acento);
 }
 
+.actualizar-pill {
+  margin-right: 6px;
+  padding: 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--verde) 55%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--verde) 12%, transparent);
+  color: var(--verde);
+  font: inherit; font-size: 12.5px;
+  cursor: pointer;
+}
+.actualizar-pill:hover:not(:disabled) { background: color-mix(in srgb, var(--verde) 22%, transparent); }
+.actualizar-pill:disabled { cursor: default; opacity: .8; }
+.fila-version { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
 .reloj { display: flex; align-items: baseline; gap: 12px; }
 #hora { font-size: 24px; font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: .06em; }
 #fecha { font-size: 13px; color: var(--tenue); }

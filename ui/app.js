@@ -121,6 +121,21 @@ const MOTIVOS = {
   "Jarvis cerrado": "Chat terminado",
   "ajustes cambiados": "Chat nuevo con los ajustes nuevos",
 };
+function mostrarActualizacion(e) {
+  const boton = $("btn-actualizar");
+  boton.hidden = !e;
+  if (!e) return;
+  const textos = {
+    disponible: [`Actualizar a ${e.version}`, false],
+    descargando: [`Descargando ${e.version}… ${e.progreso ?? 0} %`, true],
+    lista: [`Instalar ${e.version}`, false],
+    instalando: [`Instalando ${e.version}…`, true],
+  };
+  const [texto, ocupado] = textos[e.estado] || textos.disponible;
+  boton.textContent = texto;
+  boton.disabled = ocupado;
+}
+
 function separadorChat(motivo) {
   const chat = $("chat");
   const ultimo = chat.lastElementChild;
@@ -186,6 +201,7 @@ window.jarvis = {
     else if (e.tipo === "nuevo_chat") separadorChat(e.motivo);
     else if (e.tipo === "trabajando" && estado === "pensando") $("frase").textContent = e.texto;
     else if (e.tipo === "aviso_tecla") $("ayuda-tecla").textContent = e.texto;
+    else if (e.tipo === "actualizacion") mostrarActualizacion(e);
   },
 };
 
@@ -482,6 +498,12 @@ async function abrirAjustes() {
   $("tecla-hablar").value = datosAjustes.tecla_hablar ?? "ctrl+alt+j";
   $("tecla-dictado").value = datosAjustes.tecla_dictado ?? "ctrl+alt+d";
   $("detector-local").checked = datosAjustes.detector_local;
+  $("sensibilidad-jarvis").value = datosAjustes.sensibilidad_jarvis || "alta";
+  $("actualizar-solo").checked = datosAjustes.actualizar_solo !== false;
+  $("version-actual").textContent = `Versión ${datosAjustes.version}`;
+  $("estado-actualizacion").textContent = "";
+  if (datosAjustes.actualizar_pide_clave)
+    $("ayuda-actualizar").textContent = "Cuando sale una versión nueva, Jarvis te avisa y sale el botón «Actualizar» arriba: la instala con un clic (Linux te pide tu contraseña). Tus ajustes, claves y lo que recuerda no se tocan.";
   $("modelo-auto").checked = datosAjustes.modelo_segun_dificultad;
   $("reservas").checked = datosAjustes.reservas_automaticas;
   $("oido-motor").value = datosAjustes.oido_motor || "google";
@@ -561,7 +583,9 @@ async function guardarAjustes() {
     frase_espera: $("frase-espera").checked, tecla_hablar: $("tecla-hablar").value,
     tecla_dictado: $("tecla-dictado").value,
     ...(datosAjustes.abrir_al_encender == null ? {} : { abrir_al_encender: $("abrir-al-encender").checked }),
-    detector_local: $("detector-local").checked, modelo_segun_dificultad: $("modelo-auto").checked,
+    detector_local: $("detector-local").checked, sensibilidad_jarvis: $("sensibilidad-jarvis").value,
+    actualizar_solo: $("actualizar-solo").checked,
+    modelo_segun_dificultad: $("modelo-auto").checked,
     reservas_automaticas: $("reservas").checked,
     oido_motor: $("oido-motor").value, modelo_whisper: $("modelo-whisper").value,
     ciudad: $("ciudad").value.trim(), resumen_al_encender: $("resumen-manana").checked,
@@ -586,6 +610,7 @@ async function iniciar() {
   document.body.dataset.tema = inicial.tema || "azul";
   document.body.dataset.sistema = inicial.sistema || "windows";
   ponerPalabra(inicial.detector_local);
+  mostrarActualizacion(inicial.actualizacion);
   mostrarMotor(inicial.motor);
   if (inicial.mensajes.length) inicial.mensajes.forEach(anadirMensaje); else chatVacio();
   ponerEstado(inicial.estado);
@@ -627,6 +652,12 @@ function conectarBotones() {
   $("enlace-elevenlabs").onclick = (e) => { e.preventDefault(); api.abrir_web("https://elevenlabs.io/app/settings/api-keys"); };
   $("enlace-clave").onclick = (e) => { e.preventDefault(); if (e.target.dataset.url) api.abrir_web(e.target.dataset.url); };
   $("salir-jarvis").onclick = () => api.salir();
+  $("btn-actualizar").onclick = () => api.actualizar_ahora();
+  $("buscar-actualizacion").onclick = async () => {
+    $("estado-actualizacion").textContent = "Mirando…";
+    const r = await api.buscar_actualizacion();
+    $("estado-actualizacion").textContent = r.texto;
+  };
   $("enlace-node").onclick = (e) => { e.preventDefault(); api.abrir_web("https://nodejs.org/es/download"); };
   $("enlace-playwright").onclick = (e) => { e.preventDefault(); api.abrir_web("https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm"); };
   for (const enlace of document.querySelectorAll("a[data-web]"))

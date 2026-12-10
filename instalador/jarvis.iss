@@ -58,6 +58,8 @@ Name: "{userstartup}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Param
 
 [Run]
 Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; Description: "Abrir Jarvis ahora"; Flags: postinstall nowait skipifsilent; Check: PuedeAbrir
+; Al actualizarse solo (desde Jarvis, en silencio): se vuelve a abrir
+Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; Flags: nowait; Check: ReabrirTrasActualizar
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\.venv"
@@ -84,6 +86,13 @@ const
   EXTRA_IA_PC = 0; EXTRA_WHISPER = 1; EXTRA_VOZ = 2; EXTRA_CHROME = 3;
 
 { ---------------------------------------------------------------- lo elegido }
+
+{ Jarvis se actualiza solo con: Jarvis-Instalador.exe /SILENT /ACTUALIZAR. Así solo pone los archivos nuevos y
+  las librerías (lo que ya elegiste, tus claves y tus ajustes no se tocan). }
+function EsActualizacion: Boolean;
+begin
+  Result := Pos('/ACTUALIZAR', Uppercase(GetCmdTail)) > 0;
+end;
 
 function Modo: Integer;
 begin
@@ -388,8 +397,13 @@ begin
   if not EjecutarPaso('python', 'Preparando Python', '', False) or
      not EjecutarPaso('librerias', 'Instalando las librerías de Jarvis', '', False) then begin
     FalloGrave := True;
+    if not EsActualizacion then
     MsgBox('No se ha podido instalar lo básico de Jarvis. Comprueba que tienes internet y vuelve a abrir el instalador.' + #13#10 +
            'Los detalles están en instalacion.log, en la carpeta de Jarvis.', mbError, MB_OK);
+    Exit;
+  end;
+  if EsActualizacion then begin
+    DeleteFile(ExpandConstant('{app}\paso.cmd'));
     Exit;
   end;
 
@@ -445,6 +459,11 @@ end;
 function PuedeAbrir: Boolean;
 begin
   Result := not FalloGrave;
+end;
+
+function ReabrirTrasActualizar: Boolean;
+begin
+  Result := EsActualizacion and WizardSilent;
 end;
 
 { ---------------------------------------------------------------- final y desinstalar }

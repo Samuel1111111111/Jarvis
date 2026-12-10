@@ -18,6 +18,7 @@
     <span id="fecha"></span>
   </div>
   <div class="botones-ventana">
+    <button id="btn-actualizar" class="actualizar-pill" type="button" hidden title="Instalar la versión nueva de Jarvis">Actualizar</button>
     <button id="btn-pausa" class="icono-btn" title="Pausar (no escuchar)" aria-label="Pausar">
       <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
     </button>
@@ -266,6 +267,16 @@
     </fieldset>
 
     <fieldset>
+      <label for="sensibilidad-jarvis">Cómo de fácil reacciona a «Jarvis»</label>
+      <select id="sensibilidad-jarvis">
+        <option value="alta">Fácil: aunque lo digas o te entienda mal (recomendada)</option>
+        <option value="normal">Normal: si suena casi igual («Yarvis», «Harvis», «Travis»…)</option>
+        <option value="estricta">Solo si lo entiende bien (si se activa cuando no le hablas)</option>
+      </select>
+      <p class="ayuda">Google a veces escribe «Yarvis», «Jervis», «Travis» o «Jar vis». Jarvis compara cómo suena, no cómo se escribe, y si Google duda entre varias frases elige la que tiene «Jarvis». Mientras dictas siempre es estricto, para no cortarte el texto.</p>
+    </fieldset>
+
+    <fieldset>
       <label class="interruptor">
         <input type="checkbox" id="detector-local">
         <span></span>
@@ -384,6 +395,21 @@
       <p class="ayuda">Varias cosas de una vez diciendo su nombre: «Jarvis, modo clase». Escribe un paso por línea, como se lo dirías. Lo simple (abrir un atajo, una web o un programa, el volumen) lo hace al momento sin gastar IA. Si la llamas «al encender», se hace sola al arrancar el PC.</p>
       <div id="lista-rutinas" class="lista-rutinas"></div>
       <button class="boton" id="anadir-rutina" type="button">Añadir rutina</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>Actualizaciones</legend>
+      <label class="interruptor">
+        <input type="checkbox" id="actualizar-solo">
+        <span></span>
+        Actualizarse solo
+      </label>
+      <p class="ayuda" id="ayuda-actualizar">Cuando sale una versión nueva, Jarvis la descarga, comprueba que es la publicada en GitHub y la instala cuando llevas un rato sin usarlo. Tus ajustes, claves y lo que recuerda no se tocan.</p>
+      <div class="fila-version">
+        <span id="version-actual"></span>
+        <button class="boton pequeno" id="buscar-actualizacion" type="button">Buscar ahora</button>
+        <span class="ayuda" id="estado-actualizacion"></span>
+      </div>
     </fieldset>
 
     <fieldset>

@@ -34,6 +34,8 @@ POR_DEFECTO = {
     "tecla_dictado": "ctrl+alt+d",  # empieza y acaba el dictado (vacío: ninguna)
     "segundos_fin_dictado": 90,  # tanto rato callado dictando: se acaba solo
     "detector_local": False,  # «Hey Jarvis» detectado en el PC, sin internet
+    "actualizar_solo": True,  # instala sola las versiones nuevas cuando no lo estás usando (ver actualizar.py)
+    "sensibilidad_jarvis": "alta",  # lo fácil que reacciona a «Jarvis» dicho o entendido mal (ver despertar.py)
     "oido_motor": "google",  # o «whisper»: tu voz pasa a texto en tu PC, gratis y sin límite (ver voz.Whisper)
     "modelo_whisper": "small",
     "usar_chrome": True,

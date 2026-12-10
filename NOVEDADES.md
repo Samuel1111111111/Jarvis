@@ -18,6 +18,13 @@ Lo que trae cada versión de Jarvis. Para instalar la última, entra en
   ahí mismo eliges si Jarvis se abre al encender.
 - Lo que aún no está: la voz de Jarvis en tu PC (Chatterbox) es solo para Windows. En Linux con Wayland, el
   control del ratón y el teclado, el dictado y las teclas necesitan la sesión Xorg (ver el README).
+- **Se actualiza solo**: cuando sale una versión nueva, Jarvis la descarga, comprueba que es exactamente la
+  publicada en GitHub y la instala cuando llevas un rato sin usarlo (luego se vuelve a abrir solo). También
+  sale un botón **Actualizar** arriba. Se puede apagar en *Ajustes → Actualizaciones*. Esta es la última vez que
+  hay que instalarlo a mano.
+- **Te entiende aunque digas «Jarvis» mal**: si el reconocimiento escribe «Yarvis», «Jervis», «Harvis»,
+  «Travis» o «Jar vis», lo reconoce igual (compara cómo suena). Y si Google duda entre varias frases, elige la
+  que tiene «Jarvis». Se ajusta en *Ajustes → Cómo de fácil reacciona a «Jarvis»*.
 - Nuevo botón **Cerrar Jarvis del todo** en Ajustes.
 
 ## 1.3.1

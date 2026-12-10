@@ -554,8 +554,10 @@ class DetectorJarvis:
 
     MUESTRAS = 1280  # trozos de 80 ms a 16 kHz, lo que espera el modelo
     FRECUENCIA = 16000
+    # Según Ajustes → «Cómo de fácil reacciona a Jarvis» (el modelo da de 0 a 1 lo seguro que está)
+    UMBRALES = {"alta": 0.3, "normal": 0.45, "estricta": 0.6}
 
-    def __init__(self, umbral: float = 0.5):
+    def __init__(self, umbral: float = 0.3):
         import numpy
         import openwakeword
         import pyaudio
@@ -723,6 +725,9 @@ class Oido:
             self.rec.adjust_for_ambient_noise(fuente, duration=1)
         self.detector: DetectorJarvis | None = None
         self.error_detector: str | None = None
+        # Entre las frases que duda Google, cuál se queda (jarvis.py elige la que tenga «Jarvis»)
+        self.elegir = lambda frases: frases[0] if frases else None
+        self.umbral = DetectorJarvis.UMBRALES["alta"]
         self.usar_detector(detector_local)
 
     def usar_whisper(self, activar: bool, modelo: str = "small") -> None:
@@ -742,11 +747,17 @@ class Oido:
             self.detector = None
         elif self.detector is None:
             try:
-                self.detector = DetectorJarvis()
+                self.detector = DetectorJarvis(self.umbral)
             except Exception as e:
                 print(f"(No se pudo cargar el detector de «Hey Jarvis»: {e!r})")
                 self.error_detector = ("No he podido preparar la detección de «Hey Jarvis» en el PC; sigo con la "
                                        f"normal. Para arreglarlo, {REINSTALAR}.")
+
+    def umbral_detector(self, nivel: str) -> None:
+        """Lo fácil que salta «Hey Jarvis» en el PC: más bajo, salta aunque no lo digas perfecto."""
+        self.umbral = DetectorJarvis.UMBRALES.get(nivel, DetectorJarvis.UMBRALES["alta"])
+        if self.detector is not None:
+            self.detector.umbral = self.umbral
 
     def esperar_jarvis(self, parar) -> str | None:
         """Escucha en el PC hasta oír «Hey Jarvis»; solo lo que dices después se pasa a texto.
@@ -774,7 +785,12 @@ class Oido:
                 print(f"(Whisper: {e!r}; esta vez con Google)")
         try:
             # Google solo entiende un idioma a la vez: con «castellano y catalán», castellano (mejor Whisper)
-            return self.rec.recognize_google(audio, language="es-ES" if self.idioma == "es-ca" else self.idioma)
+            # Con todas las frases entre las que duda: si la primera no tiene «Jarvis» y otra sí, mejor esa
+            resultado = self.rec.recognize_google(audio, language="es-ES" if self.idioma == "es-ca" else self.idioma,
+                                                  show_all=True)
+            frases = [a.get("transcript", "") for a in resultado.get("alternative", [])] \
+                if isinstance(resultado, dict) else []
+            return self.elegir(frases) or None
         except self.sr.UnknownValueError:
             return None
         except self.sr.RequestError as e:
