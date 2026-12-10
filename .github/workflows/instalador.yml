@@ -1,6 +1,7 @@
 # Compila Jarvis-Instalador.exe (Inno Setup) en Windows.
 # - En cada cambio en main: queda como «artifact» en la pestaña Actions (para probarlo).
-# - Al subir una etiqueta v1.0.0, v1.1.0…: se publica en Releases, donde lo descarga todo el mundo.
+# - Si VERSION tiene un número que aún no está en Releases (o al subir una etiqueta v…), se publica allí, donde
+#   lo descarga todo el mundo. Para sacar una versión nueva: cambia el número de VERSION.
 name: Instalador
 
 on:
@@ -25,7 +26,8 @@ jobs:
       - name: Compilar el instalador
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "1.0.$env:GITHUB_RUN_NUMBER" }
+          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { (Get-Content VERSION -Raw).Trim() }
+          "VERSION_JARVIS=$version" >> $env:GITHUB_ENV
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" instalador\jarvis.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -34,11 +36,14 @@ jobs:
           name: Jarvis-Instalador
           path: dist/Jarvis-Instalador.exe
 
-      - name: Publicar en Releases
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publicar en Releases (si esta versión aún no está)
+        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME dist/Jarvis-Instalador.exe --title "Jarvis $($env:GITHUB_REF_NAME)" `
+          $etiqueta = "v$env:VERSION_JARVIS"
+          gh release view $etiqueta *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "La $etiqueta ya está publicada: no se toca."; exit 0 }
+          gh release create $etiqueta dist/Jarvis-Instalador.exe --target $env:GITHUB_SHA --title "Jarvis $etiqueta" `
             --notes "Descarga **Jarvis-Instalador.exe**, ábrelo y sigue el asistente. Si Windows avisa («Windows protegió su PC»), pulsa «Más información» → «Ejecutar de todas formas»."
