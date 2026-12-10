@@ -5,13 +5,18 @@
 2. Lo fácil y sin herramientas lo contesta la IA de tu PC (Ollama), gratis, si la has activado.
 3. Lo demás va a tu IA principal. Con Claude o ChatGPT con tu plan, el modelo y el esfuerzo se eligen según la
    dificultad (nunca más caros que los que has puesto en los ajustes): así el límite de tu plan dura mucho más.
-Las dos IAs comparten lo último que se ha hablado, para que la conversación siga aunque cambie quién contesta.
+4. Si a tu IA principal se le acaba el uso (el límite del plan o el uso gratis del día), Jarvis sigue solo con
+   otra gratis que tengas (Groq, Gemini o la de tu PC) y vuelve a la tuya pasado un rato.
+Todas comparten lo último que se ha hablado, para que la conversación siga aunque cambie quién contesta.
 """
 
 import json
+import os
 import re
+import shutil
 import time
 import urllib.request
+from pathlib import Path
 
 import cerebros
 from ajustes import normalizar
@@ -99,40 +104,86 @@ def _modelo_descargado(buscado: str, modelos: list[str]) -> bool:
     return buscado in nombres or f"{buscado}:latest" in nombres
 
 
+# ---------- Reservas: si se acaba el uso de una IA, sigue otra ----------
+
+GRATIS = ("groq", "gemini", "ollama")  # en este orden: la más rápida primero, la de tu PC la última
+
+
+def nombre_corto(motor: str) -> str:
+    return "la IA de tu PC" if motor == "ollama" else cerebros.MOTORES[motor]["nombre"].split(" (")[0]
+
+
+def ollama_instalado() -> bool:
+    if shutil.which("ollama"):
+        return True
+    return (Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe").exists()
+
+
+def reservas_posibles(config: dict, claves: dict) -> list[str]:
+    """Las IAs gratis que podrían sustituir a la principal (sin comprobar aún si funcionan)."""
+    if not config.get("reservas_automaticas", True):
+        return []
+    motor = config.get("motor", "claude_code")
+    return [m for m in GRATIS if m != motor and (claves.get(m) if m != "ollama" else ollama_instalado())]
+
+
+def crear_reserva(config: dict, claves: dict, motor: str) -> cerebros.Cerebro:
+    """Una IA gratis lista para contestar; ErrorCerebro si no se puede (sin clave, Ollama cerrado…)."""
+    if motor == "ollama":
+        modelo = (config.get("modelos", {}).get("ollama") or config.get("modelo_local") or "qwen3:8b").strip()
+        modelos = ollama_modelos()
+        if modelos is None or not _modelo_descargado(modelo, modelos):
+            raise cerebros.ErrorCerebro("Ollama no está abierto o le falta el modelo")
+        config = {**config, "modelos": {**config.get("modelos", {}), "ollama": modelo}}
+    return cerebros.crear_principal(config, claves, motor)
+
+
 class CerebroHibrido(cerebros.Cerebro):
-    """Reparte cada pregunta entre la IA de tu PC y tu IA principal (y elige su modelo según la dificultad)."""
+    """Reparte cada pregunta entre la IA de tu PC y tu IA principal (y elige su modelo según la dificultad).
+
+    Si a la principal se le acaba el uso, sigue con una reserva gratis y vuelve a la principal pasado un rato.
+    """
 
     MAX_RECIENTES = 6
+    VOLVER_TRAS = 30 * 60  # segundos con la reserva antes de probar otra vez la principal
 
     def __init__(self, config: dict, principal: cerebros.Cerebro, local: cerebros.Cerebro | None,
-                 elegir_modelo: bool):
+                 elegir_modelo: bool, claves: dict | None = None, reservas: list[str] | None = None):
         super().__init__(config)
         self.principal, self.local, self.elegir_modelo = principal, local, elegir_modelo
+        self.claves = claves or {}
         self.motor = config.get("motor", "claude_code")
         self.modelo_base = getattr(principal, "modelo", "")
         self.esfuerzo_base = getattr(principal, "esfuerzo", "")
-        self.recientes: list[tuple[str, str]] = []  # (pregunta, respuesta) de las dos IAs
-        self.sin_contar_al_principal: list[tuple[str, str]] = []  # lo que contestó la local desde la última vez
-        self.ultima_ruta = ""  # «local», «sonnet · low»… (para el contador de ahorro)
+        self.recientes: list[tuple[str, str]] = []  # (pregunta, respuesta) de todas las IAs
+        self.sin_contar_al_principal: list[tuple[str, str]] = []  # lo que contestó otra IA desde la última vez
+        self.ultima_ruta = ""  # «local», «sonnet · low», «reserva groq»… (para el contador de ahorro)
+        # Reservas
+        self.reservas = list(reservas or [])  # motores gratis que se pueden probar, por orden
+        self.agotadas: dict[str, float] = {}  # motor -> cuándo se le acabó el uso
+        self.reserva: cerebros.Cerebro | None = None
+        self.motor_reserva = ""
+        self.creadas: dict[str, cerebros.Cerebro] = {}
 
     @property
     def modelo(self) -> str:
         return self.modelo_base
 
+    def _todas(self) -> list[cerebros.Cerebro]:
+        return [self.principal, *([self.local] if self.local is not None else []),
+                *(c for c in self.creadas.values() if c is not self.local)]
+
     def reiniciar(self) -> None:
-        self.principal.nuevo_chat()
-        if self.local is not None:
-            self.local.reiniciar()
+        for c in self._todas():
+            c.nuevo_chat() if c is not self.local else c.reiniciar()
         self.recientes, self.sin_contar_al_principal = [], []
 
     def cancelar(self) -> bool:
-        parado = self.principal.cancelar()
-        return (self.local.cancelar() if self.local is not None else False) or parado
+        return any([c.cancelar() for c in self._todas()])
 
     def cerrar(self) -> None:
-        self.principal.cerrar()
-        if self.local is not None:
-            self.local.cerrar()
+        for c in self._todas():
+            c.cerrar()
 
     def preguntar(self, texto: str) -> dict:
         info = analizar(texto)
@@ -140,8 +191,71 @@ class CerebroHibrido(cerebros.Cerebro):
         if self.local is not None and info["nivel"] == "facil" and not info["herramientas"] and not info["actualidad"]:
             salida = self._preguntar_local(texto)
         if salida is None:
-            salida = self._preguntar_principal(texto, info["nivel"])
+            salida = self._preguntar_con_reservas(texto, info["nivel"])
         self.recientes = (self.recientes + [(texto, str(salida.get("respuesta", "")))])[-self.MAX_RECIENTES:]
+        return salida
+
+    def _preguntar_con_reservas(self, texto: str, nivel: str) -> dict:
+        ahora = time.time()
+        if self.reserva is not None and ahora - self.agotadas.get(self.motor, 0) > self.VOLVER_TRAS:
+            print(f"(Pruebo otra vez con {nombre_corto(self.motor)})")
+            self.reserva, self.motor_reserva = None, ""
+        if self.reserva is None:
+            try:
+                return self._preguntar_principal(texto, nivel)
+            except cerebros.SinCupo as e:
+                if not self.reservas:
+                    raise
+                self.agotadas[self.motor] = time.time()
+                aviso = f"Se ha acabado el uso de {nombre_corto(self.motor)} por ahora; sigo con"
+                print(f"({e})")
+        else:
+            aviso = ""
+        while True:
+            if self.reserva is None and not self._siguiente_reserva():
+                raise cerebros.SinCupo("Se ha acabado el uso de todas tus IAs por ahora. Prueba dentro de un rato "
+                                       "o añade otra IA gratis en los ajustes (Groq, Gemini u Ollama).")
+            try:
+                salida = self._preguntar_reserva(texto)
+            except cerebros.SinCupo as e:
+                print(f"({e})")
+                self.agotadas[self.motor_reserva] = time.time()
+                self.reserva, self.motor_reserva = None, ""
+                continue
+            if aviso:
+                respuesta = str(salida.get("respuesta", "")).strip()
+                salida = {**salida, "respuesta": f"{aviso} {nombre_corto(self.motor_reserva)}. {respuesta}".strip()}
+            return salida
+
+    def _siguiente_reserva(self) -> bool:
+        """Elige la siguiente reserva que funcione (y no se haya agotado hace poco)."""
+        ahora = time.time()
+        for motor in self.reservas:
+            if ahora - self.agotadas.get(motor, 0) < self.VOLVER_TRAS:
+                continue
+            if motor not in self.creadas:
+                try:
+                    self.creadas[motor] = crear_reserva(self.config, self.claves, motor)
+                except cerebros.ErrorCerebro as e:
+                    print(f"(Reserva {nombre_corto(motor)}: {e})")
+                    self.agotadas[motor] = ahora  # no se vuelve a probar hasta dentro de un rato
+                    continue
+            self.reserva, self.motor_reserva = self.creadas[motor], motor
+            return True
+        return False
+
+    def _preguntar_reserva(self, texto: str) -> dict:
+        r = self.reserva
+        if not r.tiene_conversacion() and self.recientes:  # chat nuevo: se le cuenta lo último
+            antes = "\n".join(f"Usuario: {q}\nJarvis: {a}" for q, a in self.recientes)
+            pedir = f"[Lo último que se ha hablado:\n{antes}]\n\n{texto}"
+        else:
+            pedir = texto
+        salida = r.preguntar(pedir)
+        r.ultimo_uso = time.time()
+        r.ultimo_intercambio = (texto, str(salida.get("respuesta", "")))
+        self.sin_contar_al_principal.append((texto, str(salida.get("respuesta", ""))))
+        self.ultima_ruta = f"reserva {self.motor_reserva}"
         return salida
 
     def _preguntar_local(self, texto: str) -> dict | None:
@@ -177,6 +291,7 @@ class CerebroHibrido(cerebros.Cerebro):
             antes = "\n".join(f"Usuario: {q}\nJarvis: {r}" for q, r in self.recientes)
             texto = f"[Lo último que se ha hablado:\n{antes}]\n\n{texto}"
         salida = p.preguntar(texto)
+        self.agotadas.pop(self.motor, None)
         p.ultimo_uso = time.time()
         p.ultimo_intercambio = (texto, str(salida.get("respuesta", "")))
         self.sin_contar_al_principal = []
@@ -199,6 +314,7 @@ def envolver(config: dict, claves: dict, principal: cerebros.Cerebro) -> cerebro
         else:
             copia = {**config, "modelos": {**config.get("modelos", {}), "ollama": modelo_local}}
             local = cerebros.CerebroCompatible(copia, "ollama", None, claves, con_herramientas=False)
-    if local is None and not elegir_modelo:
+    reservas = reservas_posibles(config, claves)
+    if local is None and not elegir_modelo and not reservas:
         return principal
-    return CerebroHibrido(config, principal, local, elegir_modelo)
+    return CerebroHibrido(config, principal, local, elegir_modelo, claves, reservas)

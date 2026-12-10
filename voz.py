@@ -573,14 +573,97 @@ class DetectorJarvis:
         return b"".join(grabado)
 
 
-class Oido:
-    """Escucha el micrófono y transcribe con el reconocedor de Google."""
+MODELOS_WHISPER = ("base", "small", "medium", "large-v3-turbo")
 
-    def __init__(self, idioma: str, detector_local: bool = False):
+
+def whisper_instalado() -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec("faster_whisper") is not None
+
+
+class Whisper:
+    """Pasa la voz a texto en tu PC con Whisper (faster-whisper): gratis, sin límite y sin enviar tu voz a nadie.
+
+    El modelo se carga en segundo plano (la primera vez se descarga, ~500 MB el «small»); mientras tanto, o si
+    falla, se sigue con Google. Con una gráfica NVIDIA va en la gráfica; si no, en el procesador.
+    """
+
+    # Frases que Whisper se inventa con ruido o silencio (vienen de subtítulos de vídeos)
+    INVENTADAS = re.compile(r"amara\.org|subt[ií]tulos|suscr[ií]b|gracias por ver|nos vemos en el pr[oó]ximo|"
+                            r"thanks for watching|^\W*(?:m[uú]sica|music|aplausos|risas)?\W*$", re.I)
+
+    def __init__(self, modelo: str = "small"):
+        self.nombre = modelo or "small"
+        self.modelo = None
+        self.dispositivo = ""
+        self.error: str | None = None
+        self.listo = threading.Event()
+        threading.Thread(target=self._cargar, daemon=True).start()
+
+    @staticmethod
+    def _librerias_nvidia() -> None:
+        """Las librerías de CUDA que trae la voz de tu PC (si está instalada) sirven también para Whisper."""
+        if sys.platform != "win32":
+            return
+        for carpeta in (PYTHON_LOCAL.parent.parent / "Lib" / "site-packages" / "torch" / "lib",):
+            if carpeta.is_dir():
+                try:
+                    os.add_dll_directory(str(carpeta))
+                    os.environ["PATH"] = str(carpeta) + os.pathsep + os.environ.get("PATH", "")
+                except OSError:
+                    pass
+
+    def _cargar(self) -> None:
+        try:
+            from faster_whisper import WhisperModel
+        except ImportError:
+            self.error = "Para oírte en el PC falta Whisper: vuelve a ejecutar instalar.bat. Mientras, sigo con Google."
+            self.listo.set()
+            return
+        import numpy as np
+
+        silencio = np.zeros(16000, dtype=np.float32)
+        self._librerias_nvidia()
+        for dispositivo, tipo in (("cuda", "float16"), ("cpu", "int8")):
+            try:
+                modelo = WhisperModel(self.nombre, device=dispositivo, compute_type=tipo,
+                                      cpu_threads=min(8, os.cpu_count() or 4))
+                list(modelo.transcribe(silencio, language="es", beam_size=1)[0])  # comprueba que funciona de verdad
+                self.modelo, self.dispositivo = modelo, dispositivo
+                print(f"(Whisper {self.nombre} listo en {'la gráfica' if dispositivo == 'cuda' else 'el procesador'})")
+                break
+            except Exception as e:
+                print(f"(Whisper en {dispositivo}: {e!r})")
+        if self.modelo is None:
+            self.error = "No he podido preparar Whisper para oírte en el PC; sigo con Google."
+        self.listo.set()
+
+    def transcribir(self, audio, idioma: str) -> str | None:
+        """audio: AudioData de speech_recognition. None si no se entiende nada."""
+        import numpy as np
+
+        datos = np.frombuffer(audio.get_raw_data(convert_rate=16000, convert_width=2), dtype=np.int16)
+        muestras = datos.astype(np.float32) / 32768.0
+        segmentos, _ = self.modelo.transcribe(
+            muestras, language=(idioma or "es").split("-")[0], beam_size=1 if self.dispositivo == "cpu" else 5,
+            vad_filter=True, condition_on_previous_text=False, hotwords="Jarvis")
+        partes = [s.text.strip() for s in segmentos
+                  if s.no_speech_prob < 0.6 and s.avg_logprob > -1.0 and not self.INVENTADAS.search(s.text)]
+        texto = " ".join(p for p in partes if p).strip()
+        return texto or None
+
+
+class Oido:
+    """Escucha el micrófono y pasa a texto con Google o, si lo eliges, con Whisper en tu PC."""
+
+    def __init__(self, idioma: str, detector_local: bool = False, motor: str = "google", modelo_whisper: str = "small"):
         import speech_recognition as sr
 
         self.sr = sr
         self.idioma = idioma
+        self.whisper: Whisper | None = None
+        self.usar_whisper(motor == "whisper", modelo_whisper)
         self.rec = sr.Recognizer()
         self.rec.dynamic_energy_threshold = True
         self.rec.pause_threshold = 0.8
@@ -590,6 +673,12 @@ class Oido:
         self.detector: DetectorJarvis | None = None
         self.error_detector: str | None = None
         self.usar_detector(detector_local)
+
+    def usar_whisper(self, activar: bool, modelo: str = "small") -> None:
+        if not activar:
+            self.whisper = None
+        elif self.whisper is None or self.whisper.nombre != (modelo or "small"):
+            self.whisper = Whisper(modelo)
 
     @property
     def local(self) -> bool:
@@ -609,7 +698,7 @@ class Oido:
                                        "normal. Vuelve a ejecutar instalar.bat para instalar lo que falta.")
 
     def esperar_jarvis(self, parar) -> str | None:
-        """Escucha en el PC hasta oír «Hey Jarvis»; solo lo que dices después se pasa a texto con Google.
+        """Escucha en el PC hasta oír «Hey Jarvis»; solo lo que dices después se pasa a texto.
         Devuelve «jarvis <orden>» (o «jarvis» si no ha dicho nada más), o None si parar() se cumple."""
         audio = self.detector.esperar(parar)
         if audio is None:
@@ -626,6 +715,12 @@ class Oido:
         return self._texto(audio)
 
     def _texto(self, audio) -> str | None:
+        w = self.whisper
+        if w is not None and w.modelo is not None:
+            try:
+                return w.transcribir(audio, self.idioma)
+            except Exception as e:
+                print(f"(Whisper: {e!r}; esta vez con Google)")
         try:
             return self.rec.recognize_google(audio, language=self.idioma)
         except self.sr.UnknownValueError:

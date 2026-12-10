@@ -224,10 +224,25 @@ class App:
         return respondido and self.respuesta_confirmacion
 
     # ------------------------------------------------------------------- voz
+    def _avisar_whisper(self) -> None:
+        """Cuando Whisper acabe de cargar, avisa si no ha podido (y se sigue con Google)."""
+        w = self.oido.whisper if self.oido is not None else None
+        if w is None:
+            return
+
+        def esperar():
+            w.listo.wait()
+            if w.error and self.oido is not None and self.oido.whisper is w:
+                self.mensaje("sistema", w.error)
+
+        threading.Thread(target=esperar, daemon=True).start()
+
     def bucle_voz(self) -> None:
         voz.preparar_hilo()
         try:
-            self.oido = voz.Oido(self.config.get("idioma", "es-ES"), self.config.get("detector_local", False))
+            self.oido = voz.Oido(self.config.get("idioma", "es-ES"), self.config.get("detector_local", False),
+                                 self.config.get("oido_motor", "google"), self.config.get("modelo_whisper", "small"))
+            self._avisar_whisper()
         except Exception as e:
             print(f"Micrófono no disponible: {e!r}")
             self.poner_estado("esperando")
@@ -439,6 +454,9 @@ class Api:
             "detector_local": c.get("detector_local", False),
             "modelo_segun_dificultad": c.get("modelo_segun_dificultad", True), "ia_local": c.get("ia_local", False),
             "modelo_local": c.get("modelo_local", "qwen3:8b"), "ollama": self._estado_ollama(),
+            "reservas_automaticas": c.get("reservas_automaticas", True),
+            "oido_motor": c.get("oido_motor", "google"), "modelo_whisper": c.get("modelo_whisper", "small"),
+            "whisper_instalado": voz.whisper_instalado(),
             "rutinas": c.get("rutinas", {}), "memoria": c.get("memoria", []), "tema": c.get("tema", "azul"),
             "voz_motor": c.get("voz_motor", "elevenlabs"), "voz_microsoft": c.get("voz_microsoft", voz.VOZ_POR_DEFECTO),
             "voz_grave": c.get("voz_grave", False), "voz_elevenlabs": c.get("voz_elevenlabs") or voz.VOZ_JARVIS,
@@ -527,6 +545,10 @@ class Api:
         a.config["modelo_segun_dificultad"] = bool(datos.get("modelo_segun_dificultad", True))
         a.config["ia_local"] = bool(datos.get("ia_local", False))
         a.config["modelo_local"] = (datos.get("modelo_local") or "").strip() or "qwen3:8b"
+        a.config["reservas_automaticas"] = bool(datos.get("reservas_automaticas", True))
+        a.config["oido_motor"] = "whisper" if datos.get("oido_motor") == "whisper" else "google"
+        if datos.get("modelo_whisper") in voz.MODELOS_WHISPER:
+            a.config["modelo_whisper"] = datos["modelo_whisper"]
         if datos.get("tema") in ("azul", "rojo"):
             a.config["tema"] = datos["tema"]
         a.config.update(self._ajustes_voz(datos))
@@ -543,6 +565,10 @@ class Api:
         if a.oido is not None:
             a.oido.idioma = a.config["idioma"]
             a.oido.usar_detector(a.config["detector_local"])
+            anterior = a.oido.whisper
+            a.oido.usar_whisper(a.config["oido_motor"] == "whisper", a.config.get("modelo_whisper", "small"))
+            if a.oido.whisper is not anterior:
+                a._avisar_whisper()
             if a.oido.error_detector:
                 a.mensaje("sistema", a.oido.error_detector)
         with a.ocupado:

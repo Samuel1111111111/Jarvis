@@ -315,6 +315,16 @@ function alCambiarIaLocal() {
     "el navegador o pensar mucho, tu IA principal. Con una tarjeta de 8 GB va bien qwen3:8b." + estadoOllama;
 }
 
+function alCambiarOido() {
+  const whisper = $("oido-motor").value === "whisper";
+  $("modelo-whisper").hidden = !whisper;
+  $("ayuda-oido").textContent = !whisper
+    ? "Tu voz se envía a Google para pasarla a texto. Gratis, pero con internet."
+    : datosAjustes.whisper_instalado
+      ? "Tu voz no sale del PC. La primera vez descarga el modelo (de 150 MB a 1,6 GB según el que elijas) y al encender tarda unos segundos en cargarse; mientras, usa Google."
+      : "Whisper no está instalado: ejecuta instalar.bat y elige «todo gratis» o di que sí a «oírte en tu PC». Mientras, usa Google.";
+}
+
 function alCambiarVoz() {
   const motor = $("voz-motor").value;
   $("grupo-voz-microsoft").hidden = motor !== "microsoft";
@@ -409,6 +419,10 @@ async function abrirAjustes() {
   $("nuevo-chat-tema").checked = datosAjustes.nuevo_chat_al_cambiar_tema;
   $("detector-local").checked = datosAjustes.detector_local;
   $("modelo-auto").checked = datosAjustes.modelo_segun_dificultad;
+  $("reservas").checked = datosAjustes.reservas_automaticas;
+  $("oido-motor").value = datosAjustes.oido_motor || "google";
+  $("modelo-whisper").value = datosAjustes.modelo_whisper || "small";
+  alCambiarOido();
   $("ia-local").checked = datosAjustes.ia_local;
   $("modelo-local").value = datosAjustes.modelo_local || "qwen3:8b";
   alCambiarIaLocal();
@@ -473,6 +487,8 @@ async function guardarAjustes() {
     usar_chrome: $("usar-chrome").checked, idioma: $("idioma").value, atajos,
     esfuerzo: $("esfuerzo").value, control_pc: $("control-pc").checked, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
     detector_local: $("detector-local").checked, modelo_segun_dificultad: $("modelo-auto").checked,
+    reservas_automaticas: $("reservas").checked,
+    oido_motor: $("oido-motor").value, modelo_whisper: $("modelo-whisper").value,
     ia_local: $("ia-local").checked, modelo_local: $("modelo-local").value.trim(), rutinas, memoria, tema: $("tema").value, ...datosVoz(),
     clave_playwright: $("clave-playwright").value, clave_brave: $("clave-brave").value,
   });
@@ -524,6 +540,7 @@ function conectarBotones() {
   $("anadir-rutina").onclick = () => filaRutina().focus();
   $("voz-motor").onchange = alCambiarVoz;
   $("ia-local").onchange = alCambiarIaLocal;
+  $("oido-motor").onchange = alCambiarOido;
   $("modelo-local").oninput = alCambiarIaLocal;
   $("buscar-voces").onclick = buscarVoces;
   $("probar-voz").onclick = probarVoz;

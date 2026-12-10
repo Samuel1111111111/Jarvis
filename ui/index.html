@@ -181,6 +181,12 @@
       </label>
       <input type="text" id="modelo-local" autocomplete="off" aria-label="Modelo de Ollama para lo fácil" placeholder="qwen3:8b">
       <p class="ayuda" id="ayuda-ia-local"></p>
+      <label class="interruptor">
+        <input type="checkbox" id="reservas">
+        <span></span>
+        Si se acaba el uso de mi IA, seguir con otra gratis
+      </label>
+      <p class="ayuda">Usa las IAs gratis que tengas configuradas (Groq, Gemini u Ollama) hasta que vuelva a haber uso; a la media hora prueba otra vez con la tuya.</p>
     </fieldset>
 
     <fieldset>
@@ -198,7 +204,7 @@
         <span></span>
         Detectar «Hey Jarvis» en el PC, sin internet (beta)
       </label>
-      <p class="ayuda">Más rápido y privado: no se envía nada hasta que dices «Hey Jarvis», pronunciado en inglés («jei yárvis»). Lo que dices después sí se pasa a texto con Google. Si no te reconoce bien, apágalo y vuelve a «Jarvis» a secas.</p>
+      <p class="ayuda">Más rápido y privado: no se envía nada hasta que dices «Hey Jarvis», pronunciado en inglés («jei yárvis»). Lo que dices después se pasa a texto como elijas en «Cómo te oye». Si no te reconoce bien, apágalo y vuelve a «Jarvis» a secas.</p>
     </fieldset>
 
     <fieldset id="grupo-pc">
@@ -241,6 +247,21 @@
         <option value="ca-ES">Català</option>
         <option value="en-US">English</option>
       </select>
+    </fieldset>
+
+    <fieldset>
+      <legend>Cómo te oye</legend>
+      <select id="oido-motor">
+        <option value="google">Google: rápido y sin instalar nada (con internet)</option>
+        <option value="whisper">Whisper en tu PC: gratis, sin límite y privado</option>
+      </select>
+      <select id="modelo-whisper" aria-label="Modelo de Whisper">
+        <option value="base">Ligero (para PCs lentos)</option>
+        <option value="small">Normal (recomendado)</option>
+        <option value="medium">Preciso (mejor con gráfica)</option>
+        <option value="large-v3-turbo">El mejor (con gráfica NVIDIA)</option>
+      </select>
+      <p class="ayuda" id="ayuda-oido"></p>
     </fieldset>
 
     <fieldset>

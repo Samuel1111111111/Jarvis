@@ -76,6 +76,14 @@ class ErrorCerebro(Exception):
     """Error que se le puede decir al usuario en voz alta."""
 
 
+class SinCupo(ErrorCerebro):
+    """Se ha acabado el uso (del plan o gratis) por ahora: se puede seguir con otra IA (ver enrutador.py)."""
+
+
+def _error(texto: str) -> ErrorCerebro:
+    return SinCupo(texto) if "límite de uso" in texto or "uso gratis" in texto else ErrorCerebro(texto)
+
+
 TEXTO_CONTROL_PC = """
 
 CONTROL DE TODO EL PC:
@@ -327,7 +335,7 @@ class CerebroClaudeCode(Cerebro):
             raise ErrorCerebro("Claude Code ha dado un error. Mira el registro para más detalles.")
         if datos.get("is_error") or not datos.get("structured_output"):
             print(f"(Error de claude: {datos.get('api_error_status')} {datos.get('result') or datos.get('subtype')})")
-            raise ErrorCerebro(_explicar_error_claude(datos))
+            raise _error(_explicar_error_claude(datos))
         return datos
 
     def clasificar_tema(self, pregunta: str) -> bool:
@@ -543,7 +551,7 @@ class CerebroCodex(Cerebro):
         if mensaje is None:
             detalle = fallo or (errores or salida).strip()[-500:]
             print(f"(Error de codex: {detalle})")
-            raise ErrorCerebro(_explicar_error_codex(detalle))
+            raise _error(_explicar_error_codex(detalle))
         return _leer_json(mensaje), sesion
 
     def clasificar_tema(self, pregunta: str) -> bool:
@@ -685,9 +693,9 @@ def _traducir_error(motor: str, e: Exception) -> ErrorCerebro:
         return ErrorCerebro(f"{nombre} no tiene ese modelo. Elige otro en los ajustes.")
     if isinstance(e, openai.RateLimitError):
         if motor in ("groq", "gemini"):
-            return ErrorCerebro(f"Has gastado el uso gratis de {nombre.split(' (')[0]} por ahora; se renueva cada día. "
-                                "Mientras, puedes elegir otra IA gratis en los ajustes.")
-        return ErrorCerebro(f"{nombre} dice que has llegado al límite de uso o que no te queda saldo.")
+            return SinCupo(f"Has gastado el uso gratis de {nombre.split(' (')[0]} por ahora; se renueva cada día. "
+                           "Mientras, puedes elegir otra IA gratis en los ajustes.")
+        return SinCupo(f"{nombre} dice que has llegado al límite de uso o que no te queda saldo.")
     if isinstance(e, openai.APIStatusError):
         return ErrorCerebro(f"{nombre} ha dado un error ({e.status_code}).")
     return ErrorCerebro(f"Error con {nombre}.")
