@@ -1,0 +1,44 @@
+# Compila Jarvis-Instalador.exe (Inno Setup) en Windows.
+# - En cada cambio en main: queda como «artifact» en la pestaña Actions (para probarlo).
+# - Al subir una etiqueta v1.0.0, v1.1.0…: se publica en Releases, donde lo descarga todo el mundo.
+name: Instalador
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["docs/**", "README.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compilar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Compilar el instalador
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "1.0.$env:GITHUB_RUN_NUMBER" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" instalador\jarvis.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-Instalador
+          path: dist/Jarvis-Instalador.exe
+
+      - name: Publicar en Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME dist/Jarvis-Instalador.exe --title "Jarvis $($env:GITHUB_REF_NAME)" `
+            --notes "Descarga **Jarvis-Instalador.exe**, ábrelo y sigue el asistente. Si Windows avisa («Windows protegió su PC»), pulsa «Más información» → «Ejecutar de todas formas»."

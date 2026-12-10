@@ -1,279 +1,400 @@
-﻿# Instalador de Jarvis: deja todo listo y lo arranca.
+﻿# Instalador de Jarvis. Dos formas de usarlo:
+#  - Jarvis-Instalador.exe (ver instalador/jarvis.iss): el asistente pregunta todo y llama a este script paso a
+#    paso: -Paso python | librerias | ajustes | claude | codex | navegador | ollama | whisper | voz
+#  - instalar.bat: sin parámetros, pregunta todo aquí en la consola.
+param(
+    [string]$Paso = "",
+    [string]$Motor = "",
+    [string]$ModeloPc = "",
+    [string]$Opciones = "",       # separadas por comas: ia_local, sin_chrome, chrome_claude
+    [string]$ArchivoClaves = ""   # archivo con «motor=clave» en cada línea; se borra nada más leerlo
+)
 $ErrorActionPreference = "Stop"
 $carpeta = $PSScriptRoot
 Set-Location $carpeta
-Write-Host "=== Instalando Jarvis ===" -ForegroundColor Cyan
+$py = "$carpeta\.venv\Scripts\python.exe"
+$conAsistente = [bool]$Paso
 
-# 1. Python y librerías
-if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
-    Write-Host "Falta Python. Instala Python 3.12 marcando 'Add python.exe to PATH' y vuelve a abrir este instalador." -ForegroundColor Yellow
-    Start-Process "https://www.python.org/downloads/"
-    Read-Host "Pulsa Enter para salir"; exit 1
+# ---------------------------------------------------------------- ayudas
+
+function Avisar([string]$texto, [string]$color = "Gray") { Write-Host $texto -ForegroundColor $color }
+
+function ActualizarPath {
+    $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
+                [Environment]::GetEnvironmentVariable("Path", "User") + ";" +
+                "$env:USERPROFILE\.local\bin;$env:LOCALAPPDATA\Programs\Ollama;$env:APPDATA\npm"
 }
-if (-not (Test-Path ".venv")) { py -3 -m venv .venv }
-Write-Host "Instalando librerías (tarda un poco la primera vez)..."
-& .venv\Scripts\python.exe -m pip install --upgrade pip --quiet
-& .venv\Scripts\python.exe -m pip install -r requirements.txt --quiet
-if ($LASTEXITCODE -ne 0) { Read-Host "Error instalando librerías. Pulsa Enter para salir"; exit 1 }
 
-# Pequeñas ayudas para guardar los ajustes y las claves (las claves se guardan solo en este PC)
+function Hay([string]$programa) { return [bool](Get-Command $programa -ErrorAction SilentlyContinue) }
+
+function Winget([string]$id) {
+    if (-not (Hay winget)) { return $false }
+    $ErrorActionPreference = "Continue"
+    winget install -e --id $id --scope user --silent --accept-source-agreements --accept-package-agreements | Out-Host
+    if ($LASTEXITCODE -ne 0) {  # algunos paquetes no se instalan «solo para el usuario»
+        winget install -e --id $id --silent --accept-source-agreements --accept-package-agreements | Out-Host
+    }
+    ActualizarPath
+    return $true
+}
+
+function Descargar([string]$url, [string]$destino) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $ProgressPreference = "SilentlyContinue"  # con la barra de progreso, Invoke-WebRequest va lentísimo
+    Invoke-WebRequest -Uri $url -OutFile $destino -UseBasicParsing
+}
+
 function Guardar([string]$codigo) {
-    & .venv\Scripts\python.exe -c "import ajustes as a; c = a.cargar(); $codigo; a.guardar(c)"
+    & $py -c "import ajustes as a; c = a.cargar(); $codigo; a.guardar(c)"
 }
+
+function GuardarClave([string]$motor, [string]$clave) {
+    $env:JARVIS_CLAVE = $clave.Trim()
+    & $py -c "import json, os, ajustes as a; f = a.ARCHIVO_CLAVES; c = json.loads(f.read_text(encoding='utf-8')) if f.exists() else {}; c['$motor'] = os.environ['JARVIS_CLAVE']; a.guardar_claves(c)"
+    Remove-Item Env:JARVIS_CLAVE
+}
+
 function PedirClave([string]$motor, [string]$nombre, [string]$web) {
-    Write-Host "Clave gratis de ${nombre}: entra con tu cuenta en la página que se abre, crea una clave y pégala aquí." -ForegroundColor Yellow
+    Avisar "Clave gratis de ${nombre}: entra con tu cuenta en la página que se abre, crea una clave y pégala aquí." Yellow
     Start-Process $web
     $clave = Read-Host "Clave de $nombre (Enter para saltar; puedes ponerla luego en Ajustes)"
     if (-not $clave.Trim()) { return $false }
-    $env:JARVIS_CLAVE = $clave.Trim()
-    & .venv\Scripts\python.exe -c "import json, os, ajustes as a; f = a.ARCHIVO_CLAVES; c = json.loads(f.read_text(encoding='utf-8')) if f.exists() else {}; c['$motor'] = os.environ['JARVIS_CLAVE']; a.guardar_claves(c)"
-    Remove-Item Env:JARVIS_CLAVE
+    GuardarClave $motor $clave
     return $true
 }
+
 function MemoriaGrafica {
     # MB de memoria de la tarjeta NVIDIA (0 si no hay)
-    if (-not (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) { return 0 }
+    if (-not (Hay nvidia-smi)) { return 0 }
     $mb = (nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | Select-Object -First 1)
     if ($mb) { return [int]$mb.Trim() } else { return 0 }
 }
-function InstalarOllama([string]$modelo) {
-    if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
-        Write-Host "Instalando Ollama (la IA de tu PC)..." -ForegroundColor Cyan
-        winget install -e --id Ollama.Ollama --accept-source-agreements --accept-package-agreements | Out-Host
-        $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
-        $env:Path = "$env:LOCALAPPDATA\Programs\Ollama;$env:Path"
+
+function ModeloSegunGrafica { if ((MemoriaGrafica) -ge 7000) { return "qwen3:8b" } else { return "qwen3:4b" } }
+
+# ---------------------------------------------------------------- pasos
+
+function Lanzador {
+    # El «py» de Python (aunque acabe de instalarse y aún no esté en el PATH de esta ventana)
+    foreach ($ruta in @((Get-Command py -ErrorAction SilentlyContinue).Source,
+                        "$env:LOCALAPPDATA\Programs\Python\Launcher\py.exe", "$env:WINDIR\py.exe")) {
+        if ($ruta -and (Test-Path $ruta)) { return $ruta }
     }
-    if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
-        Write-Host "No he podido instalar Ollama. Instálalo desde la página que se abre y vuelve a ejecutar este instalador." -ForegroundColor Yellow
-        Start-Process "https://ollama.com/download"
-        return $false
+    return $null
+}
+
+function PasoPython {
+    if (Lanzador) { Avisar "Python ya está instalado."; return }
+    Avisar "Instalando Python 3.12..." Cyan
+    Winget "Python.Python.3.12" | Out-Null
+    if (-not (Lanzador)) {
+        Avisar "Descargando Python de python.org..."
+        $instalador = "$env:TEMP\python-3.12.10-amd64.exe"
+        Descargar "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe" $instalador
+        Start-Process $instalador -ArgumentList "/quiet InstallAllUsers=0 PrependPath=1 Include_launcher=1 InstallLauncherAllUsers=0" -Wait
+        ActualizarPath
     }
+    if (-not (Lanzador)) { throw "No he podido instalar Python. Instálalo desde python.org y vuelve a intentarlo." }
+}
+
+function PasoLibrerias {
+    $lanzador = Lanzador
+    if (-not $lanzador) { throw "Falta Python." }
+    if (-not (Test-Path $py)) { & $lanzador -3 -m venv .venv }
+    Avisar "Instalando librerías (tarda un poco la primera vez)..."
+    $ErrorActionPreference = "Continue"  # pip escribe avisos por stderr: no son errores
+    & $py -m pip install --upgrade pip --quiet
+    & $py -m pip install -r requirements.txt --quiet
+    if ($LASTEXITCODE -ne 0) { throw "Error instalando librerías." }
+}
+
+function PasoAjustes {
+    # Lo elegido en el asistente: motor, IA del PC y claves
+    $lista = $Opciones -split ","
+    $codigo = "c['motor'] = '$Motor'"
+    if ($lista -contains "ia_local" -or $Motor -eq "ollama") {
+        $modelo = if ($ModeloPc) { $ModeloPc } else { ModeloSegunGrafica }
+        if ($lista -contains "ia_local") { $codigo += "; c['ia_local'] = True; c['modelo_local'] = '$modelo'" }
+        if ($Motor -eq "ollama") { $codigo += "; c['modelos']['ollama'] = '$modelo'" }
+    }
+    if ($lista -contains "sin_chrome") { $codigo += "; c['usar_chrome'] = False" }
+    Guardar $codigo
+    if ($ArchivoClaves -and (Test-Path $ArchivoClaves)) {
+        foreach ($linea in Get-Content $ArchivoClaves -Encoding UTF8) {
+            $motorClave, $clave = $linea -split "=", 2
+            if ($motorClave -and $clave -and $clave.Trim()) { GuardarClave $motorClave.Trim() $clave }
+        }
+        Remove-Item $ArchivoClaves -Force
+    }
+}
+
+function PasoClaude([bool]$configurarChrome) {
+    ActualizarPath
+    if (-not (Hay claude)) {
+        Avisar "Instalando Claude Code (Jarvis lo usa por detrás con tu cuenta)..." Cyan
+        Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
+        ActualizarPath
+    }
+    $estado = claude auth status --json | ConvertFrom-Json
+    if (-not $estado.loggedIn) {
+        Avisar "Inicia sesión con tu cuenta de Claude en el navegador que se abre." Yellow
+        claude auth login --claudeai
+    }
+    if ($configurarChrome) {
+        Avisar ""
+        Avisar "Se abre Claude conectado a Chrome para dar permisos a la extensión (solo esta vez):" Yellow
+        Avisar " - Ten Chrome abierto con la extensión Claude in Chrome (misma cuenta de Claude)."
+        Avisar " - Escribe:  abre google.com en Chrome   y acepta lo que te pida."
+        Avisar " - Cuando se abra Google, escribe  /exit"
+        Read-Host "Pulsa Enter para empezar"
+        claude --chrome
+    }
+}
+
+function PasoNode {
+    if (-not (Hay npm)) { Winget "OpenJS.NodeJS.LTS" | Out-Null }
+    return (Hay npm)
+}
+
+function PasoCodex {
+    # ChatGPT con tu plan: Jarvis usa Codex (el programa de OpenAI) por detrás, con tu cuenta. Necesita Node.js.
+    if (-not (PasoNode)) { throw "No he podido instalar Node.js. Instálalo desde https://nodejs.org y vuelve a intentarlo." }
+    Avisar "Instalando Codex (Jarvis lo usa por detrás con tu cuenta de ChatGPT)..." Cyan
+    $ErrorActionPreference = "Continue"  # npm y «Not logged in» escriben por stderr
+    npm install -g @openai/codex@latest
+    ActualizarPath
+    codex login status *> $null
+    if ($LASTEXITCODE -ne 0) {
+        Avisar "Inicia sesión con tu cuenta de ChatGPT en el navegador que se abre (Sign in with ChatGPT)." Yellow
+        codex login
+    }
+}
+
+function PasoNavegador {
+    # Con ChatGPT, Gemini, Groq u Ollama, Jarvis maneja Chrome con Playwright MCP, que necesita Node.js
+    Avisar "Preparando Chrome para Jarvis (Node.js y Playwright)..."
+    if (-not (PasoNode) -or -not (Hay npx)) {
+        throw "No he podido instalar Node.js: Jarvis funcionará, pero sin usar Chrome. Instálalo desde https://nodejs.org."
+    }
+    $ErrorActionPreference = "Continue"
+    npx -y @playwright/mcp@latest --version | Out-Null  # se descarga ya, para que la primera orden vaya rápida
+}
+
+function PasoOllama([string]$modelo) {
+    if (-not $modelo) { $modelo = ModeloSegunGrafica }
+    ActualizarPath
+    if (-not (Hay ollama)) {
+        Avisar "Instalando Ollama (la IA de tu PC)..." Cyan
+        Winget "Ollama.Ollama" | Out-Null
+        if (-not (Hay ollama)) {
+            $instalador = "$env:TEMP\OllamaSetup.exe"
+            Descargar "https://ollama.com/download/OllamaSetup.exe" $instalador
+            Start-Process $instalador -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+            ActualizarPath
+        }
+    }
+    if (-not (Hay ollama)) { throw "No he podido instalar Ollama. Instálalo desde https://ollama.com/download." }
     try { Invoke-RestMethod "http://localhost:11434/api/tags" -TimeoutSec 3 | Out-Null }
     catch {  # Ollama instalado pero cerrado: se abre (luego se abre solo al encender el PC)
         $app = "$env:LOCALAPPDATA\Programs\Ollama\ollama app.exe"
         if (Test-Path $app) { Start-Process $app } else { Start-Process ollama -ArgumentList "serve" -WindowStyle Hidden }
         Start-Sleep -Seconds 5
     }
-    Write-Host "Descargando el modelo $modelo (unos GB, solo esta vez)..."
+    Avisar "Descargando el modelo $modelo (unos GB, solo esta vez)..."
     $ErrorActionPreference = "Continue"
     ollama pull $modelo | Out-Host
-    $bien = $LASTEXITCODE -eq 0
-    $ErrorActionPreference = "Stop"
-    if (-not $bien) { Write-Host "No se ha podido descargar. Abre Ollama y escribe en una terminal: ollama pull $modelo" -ForegroundColor Yellow }
-    return $bien
+    if ($LASTEXITCODE -ne 0) { throw "No se ha podido descargar $modelo. Abre Ollama y escribe en una terminal: ollama pull $modelo" }
 }
 
-# 2. ¿Qué quieres hacer?
+function PasoWhisper {
+    Avisar "Instalando Whisper..."
+    $ErrorActionPreference = "Continue"
+    & $py -m pip install faster-whisper --quiet
+    if ($LASTEXITCODE -ne 0) { throw "No se ha podido instalar Whisper; Jarvis te oirá con Google." }
+    # «small» va bien incluso compartiendo la gráfica con la IA y la voz del PC; en Ajustes hay otros
+    Guardar "c['oido_motor'] = 'whisper'; c['modelo_whisper'] = 'small'"
+}
+
+function PasoVoz {
+    # La voz de Jarvis en tu PC, con Chatterbox. Va en su propio Python (.voz_local) porque sus librerías son
+    # muy pesadas y piden versiones concretas.
+    $ErrorActionPreference = "Continue"  # pip y la descarga escriben avisos por stderr: no son errores
+    if (-not (Test-Path ".voz_local")) { & (Lanzador) -3 -m venv .voz_local }
+    $pyLocal = "$carpeta\.voz_local\Scripts\python.exe"
+    & $pyLocal -m pip install --upgrade pip --quiet
+    $menor = [int](& $pyLocal -c "import sys; print(sys.version_info[1])")
+    if ((MemoriaGrafica) -gt 0) {
+        Avisar "Instalando PyTorch para tu tarjeta NVIDIA (unos 3 GB)..."
+        if ($menor -ge 14) { & $pyLocal -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128 }
+        else { & $pyLocal -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124 }
+    }
+    Avisar "Instalando Chatterbox..."
+    & $pyLocal -m pip install chatterbox-tts==0.1.7
+    if ($LASTEXITCODE -ne 0) { throw "No se ha podido instalar la voz del PC; Jarvis hablará con las otras voces." }
+    Avisar "Descargando el modelo de voz (unos 3 GB, solo esta vez)..."
+    & $pyLocal voz_local.py --preparar
+    if ($LASTEXITCODE -ne 0) { throw "No se ha podido descargar el modelo de voz; Jarvis hablará con las otras voces." }
+    Guardar "c['voz_motor'] = 'local'"
+}
+
+function AccesosDirectos {
+    # Escritorio (abre la ventana) e inicio de Windows (arranca escondido junto al reloj)
+    $shell = New-Object -ComObject WScript.Shell
+    $accesos = @(
+        @{ ruta = "$([Environment]::GetFolderPath('Desktop'))\Jarvis.lnk"; args = "`"$carpeta\jarvis.py`"" },
+        @{ ruta = "$([Environment]::GetFolderPath('Startup'))\Jarvis.lnk"; args = "`"$carpeta\jarvis.py`" --oculto" }
+    )
+    foreach ($a in $accesos) {
+        $acceso = $shell.CreateShortcut($a.ruta)
+        $acceso.TargetPath = "$carpeta\.venv\Scripts\pythonw.exe"
+        $acceso.Arguments = $a.args
+        $acceso.WorkingDirectory = $carpeta
+        $acceso.Description = "Jarvis, asistente de voz"
+        $acceso.Save()
+    }
+}
+
+# ---------------------------------------------------------------- con el asistente (.exe): un paso y fuera
+
+if ($conAsistente) {
+    try {
+        switch ($Paso) {
+            "python"    { PasoPython }
+            "librerias" { PasoLibrerias }
+            "ajustes"   { PasoAjustes }
+            "claude"    { PasoClaude (($Opciones -split ",") -contains "chrome_claude") }
+            "codex"     { PasoCodex }
+            "navegador" { PasoNavegador }
+            "ollama"    { PasoOllama $ModeloPc }
+            "whisper"   { PasoWhisper }
+            "voz"       { PasoVoz }
+            default     { throw "Paso desconocido: $Paso" }
+        }
+        Avisar "Hecho: $Paso" Green
+        exit 0
+    }
+    catch {
+        Avisar "ERROR en el paso ${Paso}: $($_.Exception.Message)" Red
+        if ($Paso -in @("claude", "codex")) { Read-Host "Pulsa Enter para seguir" }
+        exit 1
+    }
+}
+
+# ---------------------------------------------------------------- sin asistente (instalar.bat): preguntando aquí
+
+Avisar "=== Instalando Jarvis ===" Cyan
+try { PasoPython; PasoLibrerias }
+catch { Avisar $_.Exception.Message Yellow; Read-Host "Pulsa Enter para salir"; exit 1 }
+
 $vram = MemoriaGrafica
-$modeloPc = if ($vram -ge 7000) { "qwen3:8b" } else { "qwen3:4b" }
-Write-Host ""
-Write-Host "¿Qué quieres hacer? (todo se puede cambiar luego en Ajustes)" -ForegroundColor Cyan
-Write-Host "  1) Usar mi plan de pago (Claude o ChatGPT). Jarvis gasta lo justo: lo sencillo va con un modelo más ligero."
-Write-Host "  2) Mixto: mi plan de pago y, para lo fácil, una IA gratis en mi PC (así el límite del plan dura mucho más)."
-Write-Host "  3) Todo gratis: sin pagar nada (IA en tu PC + Groq o Gemini con claves gratis + oírte y hablar en tu PC)."
-Write-Host "  4) Elegir yo la IA de una lista."
+$modeloPc = ModeloSegunGrafica
+Avisar ""
+Avisar "¿Qué quieres hacer? (todo se puede cambiar luego en Ajustes)" Cyan
+Avisar "  1) Usar mi plan de pago (Claude o ChatGPT). Jarvis gasta lo justo: lo sencillo va con un modelo más ligero."
+Avisar "  2) Mixto: mi plan de pago y, para lo fácil, una IA gratis en mi PC (así el límite del plan dura mucho más)."
+Avisar "  3) Todo gratis: sin pagar nada (IA en tu PC + Groq o Gemini con claves gratis + oírte y hablar en tu PC)."
+Avisar "  4) Elegir yo la IA de una lista."
 $modo = Read-Host "Escribe 1, 2, 3 o 4"
 if ($modo -notin @("1", "2", "3", "4")) { $modo = "1" }
+$iaLocal = $false
 
 if ($modo -eq "4") {
-    Write-Host ""
-    Write-Host "¿Qué inteligencia quieres que use Jarvis?" -ForegroundColor Cyan
-    Write-Host "  De pago:"
-    Write-Host "    1) Claude con tu plan Pro o Max (recomendado)"
-    Write-Host "    2) ChatGPT con tu plan Plus, Pro, Business, Edu o Enterprise"
-    Write-Host "    3) ChatGPT con clave de la API de OpenAI (pago por uso)"
-    Write-Host "  Gratis:"
-    Write-Host "    4) Groq (clave gratis; la opción gratis con más uso al día)"
-    Write-Host "    5) Gemini (clave gratis de Google; pocas peticiones al día)"
-    Write-Host "    6) Ollama (en tu PC, sin límites; va mejor con un PC potente)"
+    Avisar ""
+    Avisar "¿Qué inteligencia quieres que use Jarvis?" Cyan
+    Avisar "  De pago:"
+    Avisar "    1) Claude con tu plan Pro o Max (recomendado)"
+    Avisar "    2) ChatGPT con tu plan Plus, Pro, Business, Edu o Enterprise"
+    Avisar "    3) ChatGPT con clave de la API de OpenAI (pago por uso)"
+    Avisar "  Gratis:"
+    Avisar "    4) Groq (clave gratis; la opción gratis con más uso al día)"
+    Avisar "    5) Gemini (clave gratis de Google; pocas peticiones al día)"
+    Avisar "    6) Ollama (en tu PC, sin límites; va mejor con un PC potente)"
     $opcion = Read-Host "Escribe un número del 1 al 6"
     $motor = @{ "1" = "claude_code"; "2" = "codex"; "3" = "openai"; "4" = "groq"; "5" = "gemini"; "6" = "ollama" }[$opcion]
     if (-not $motor) { $motor = "claude_code" }
+    if ($motor -eq "groq") { PedirClave "groq" "Groq" "https://console.groq.com/keys" | Out-Null }
+    elseif ($motor -eq "gemini") { PedirClave "gemini" "Gemini" "https://aistudio.google.com/apikey" | Out-Null }
+    elseif ($motor -eq "openai") {
+        Avisar "Crea una clave en la página que se abre y pégala en Jarvis > Ajustes." Yellow
+        Start-Process "https://platform.openai.com/api-keys"
+    }
+    elseif ($motor -eq "ollama") {
+        Avisar "Elige un modelo de https://ollama.com/library que sepa usar herramientas (para que maneje el navegador y el PC)."
+        Avisar "Por ejemplo: qwen3:4b para PCs normales, o qwen3:8b si tienes una tarjeta de 8 GB."
+        $elegido = Read-Host "Nombre del modelo a descargar (Enter para $modeloPc)"
+        if ($elegido) { $modeloPc = $elegido }
+    }
 }
 elseif ($modo -eq "3") {
-    Write-Host ""
-    Write-Host "Modo gratis. Lo mejor es Groq (rápido y listo) como IA principal, Gemini de reserva y la IA de tu PC" -ForegroundColor Cyan
-    Write-Host "para lo fácil y para cuando se acabe el uso gratis del día de las otras." -ForegroundColor Cyan
+    Avisar ""
+    Avisar "Modo gratis. Lo mejor es Groq (rápido y listo) como IA principal, Gemini de reserva y la IA de tu PC" Cyan
+    Avisar "para lo fácil y para cuando se acabe el uso gratis del día de las otras." Cyan
     $conGroq = PedirClave "groq" "Groq" "https://console.groq.com/keys"
     $conGemini = PedirClave "gemini" "Gemini" "https://aistudio.google.com/apikey"
     $motor = if ($conGroq) { "groq" } elseif ($conGemini) { "gemini" } else { "ollama" }
-    if (InstalarOllama $modeloPc) {
-        Guardar "c['ia_local'] = True; c['modelo_local'] = '$modeloPc'; c['modelos']['ollama'] = '$modeloPc'"
-    }
+    $iaLocal = $true
 }
 else {
     $plan = Read-Host "¿Qué plan tienes? 1) Claude  2) ChatGPT"
     $motor = if ($plan -eq "2") { "codex" } else { "claude_code" }
     if ($modo -eq "2") {
-        if ($vram -eq 0) {
-            Write-Host "No veo tarjeta NVIDIA: la IA del PC irá lenta. Pruebo con un modelo pequeño ($modeloPc)." -ForegroundColor Yellow
-        }
-        if (InstalarOllama $modeloPc) { Guardar "c['ia_local'] = True; c['modelo_local'] = '$modeloPc'" }
+        if ($vram -eq 0) { Avisar "No veo tarjeta NVIDIA: la IA del PC irá lenta. Pruebo con un modelo pequeño ($modeloPc)." Yellow }
+        $iaLocal = $true
     }
     $reserva = Read-Host "¿Quieres una IA gratis de reserva para cuando se acabe el límite de tu plan? (s/n)"
     if ($reserva -like "s*") { PedirClave "groq" "Groq" "https://console.groq.com/keys" | Out-Null }
 }
-Guardar "c['motor'] = '$motor'"
 
-if ($motor -eq "claude_code") {
-    $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
-    if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
-        Write-Host "Instalando Claude Code (Jarvis lo usa por detrás con tu cuenta)..." -ForegroundColor Cyan
-        Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
-        $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
-    }
-    $estado = claude auth status --json | ConvertFrom-Json
-    if (-not $estado.loggedIn) {
-        Write-Host "Inicia sesión con tu cuenta de Claude en el navegador que se abre." -ForegroundColor Yellow
-        claude auth login --claudeai
-    }
-    $usarChrome = Read-Host "¿Tienes la extensión Claude in Chrome y quieres que Jarvis la use? (s/n)"
-    if ($usarChrome -like "s*") {
-        Write-Host ""
-        Write-Host "Se abre Claude conectado a Chrome para dar permisos a la extensión (solo esta vez):" -ForegroundColor Yellow
-        Write-Host " - Ten Chrome abierto con la extensión (misma cuenta de Claude)."
-        Write-Host " - Escribe:  abre google.com en Chrome   y acepta lo que te pida."
-        Write-Host " - Cuando se abra Google, escribe  /exit"
-        Read-Host "Pulsa Enter para empezar"
-        claude --chrome
-    } else {
-        Guardar "c['usar_chrome'] = False"
-    }
+$Motor = $motor; $ModeloPc = $modeloPc
+$Opciones = if ($iaLocal) { "ia_local" } else { "" }
+if ($iaLocal -or $motor -eq "ollama") {
+    try { PasoOllama $modeloPc } catch { Avisar $_.Exception.Message Yellow; $Opciones = "" }
 }
-elseif ($motor -eq "codex") {
-    # ChatGPT con tu plan: Jarvis usa Codex (el programa de OpenAI) por detrás, con tu cuenta. Necesita Node.js.
-    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-        winget install -e --id OpenJS.NodeJS.LTS --accept-source-agreements --accept-package-agreements
-        $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
-    }
-    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-        Write-Host "No he podido instalar Node.js. Instálalo desde https://nodejs.org y vuelve a abrir este instalador." -ForegroundColor Yellow
-        Read-Host "Pulsa Enter para salir"; exit 1
-    }
-    Write-Host "Instalando Codex (Jarvis lo usa por detrás con tu cuenta de ChatGPT)..." -ForegroundColor Cyan
-    npm install -g @openai/codex@latest
-    $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
-    # «Not logged in» sale por stderr: con Stop, PowerShell 5 lo tomaría como un error y pararía
-    $ErrorActionPreference = "Continue"
-    codex login status *> $null
-    $sesion = $LASTEXITCODE
-    $ErrorActionPreference = "Stop"
-    if ($sesion -ne 0) {
-        Write-Host "Inicia sesión con tu cuenta de ChatGPT en el navegador que se abre (Sign in with ChatGPT)." -ForegroundColor Yellow
-        codex login
-    }
-}
-elseif ($motor -eq "openai") {
-    Write-Host "Crea una clave en la página que se abre y pégala en Jarvis > Ajustes." -ForegroundColor Yellow
-    Start-Process "https://platform.openai.com/api-keys"
-}
-elseif ($motor -eq "groq" -and $modo -eq "4") {
-    Write-Host "Groq no pide tarjeta: entra con Google o con tu correo y pulsa «Create API Key»." -ForegroundColor Yellow
-    PedirClave "groq" "Groq" "https://console.groq.com/keys" | Out-Null
-}
-elseif ($motor -eq "gemini" -and $modo -eq "4") {
-    PedirClave "gemini" "Gemini" "https://aistudio.google.com/apikey" | Out-Null
-}
-elseif ($motor -eq "ollama" -and $modo -eq "4") {
-    Write-Host "Elige un modelo de https://ollama.com/library que sepa usar herramientas (para que maneje el navegador y el PC)."
-    Write-Host "Por ejemplo: qwen3:4b para PCs normales, o qwen3:8b si tienes una tarjeta de 8 GB."
-    $modelo = Read-Host "Nombre del modelo a descargar (Enter para $modeloPc)"
-    if (-not $modelo) { $modelo = $modeloPc }
-    if (-not (InstalarOllama $modelo)) { Read-Host "Pulsa Enter para salir"; exit 0 }
-    Guardar "c['modelos']['ollama'] = '$modelo'"
-}
+PasoAjustes
 
-# Con ChatGPT, Gemini u Ollama, Jarvis maneja Chrome con Playwright MCP, que necesita Node.js
-if ($motor -ne "claude_code") {
-    Write-Host "Preparando Chrome para Jarvis (Node.js y Playwright)..."
-    if (-not (Get-Command npx -ErrorAction SilentlyContinue)) {
-        winget install -e --id OpenJS.NodeJS.LTS --accept-source-agreements --accept-package-agreements
-        $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+try {
+    if ($motor -eq "claude_code") {
+        $usarChrome = Read-Host "¿Tienes la extensión Claude in Chrome y quieres que Jarvis la use? (s/n)"
+        if ($usarChrome -notlike "s*") { Guardar "c['usar_chrome'] = False" }
+        PasoClaude ($usarChrome -like "s*")
     }
-    if (Get-Command npx -ErrorAction SilentlyContinue) {
-        npx -y @playwright/mcp@latest --version | Out-Null  # se descarga ya, para que la primera orden vaya rápida
-        Write-Host "Opcional: para que Jarvis use TU Chrome con tus sesiones iniciadas, instala la extensión Playwright"
-        Write-Host "(se abre la página), pulsa su icono y pega el token en Jarvis > Ajustes. Si no, Jarvis abre su propio Chrome."
+    elseif ($motor -eq "codex") { PasoCodex }
+    if ($motor -ne "claude_code") {
+        PasoNavegador
+        Avisar "Opcional: para que Jarvis use TU Chrome con tus sesiones iniciadas, instala la extensión Playwright"
+        Avisar "(se abre la página), pulsa su icono y pega el token en Jarvis > Ajustes. Si no, Jarvis abre su propio Chrome."
         Start-Process "https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm"
     }
-    else {
-        Write-Host "No he podido instalar Node.js: Jarvis funcionará, pero sin usar Chrome." -ForegroundColor Yellow
-        Write-Host "Instálalo desde https://nodejs.org y vuelve a ejecutar este instalador." -ForegroundColor Yellow
-    }
 }
+catch { Avisar $_.Exception.Message Yellow }
 
-# 3. Oírte en tu PC con Whisper (opcional): gratis, sin límite y sin enviar tu voz a Google
-Write-Host ""
-if ($modo -eq "3") { $oido = "s" }
-else { $oido = Read-Host "¿Quieres que te oiga en tu PC con Whisper? Gratis, sin límite y privado (unos 500 MB) (s/n)" }
+# Oírte en tu PC con Whisper (opcional): gratis, sin límite y sin enviar tu voz a Google
+Avisar ""
+$oido = if ($modo -eq "3") { "s" } else { Read-Host "¿Quieres que te oiga en tu PC con Whisper? Gratis, sin límite y privado (unos 500 MB) (s/n)" }
 if ($oido -like "s*") {
-    $ErrorActionPreference = "Continue"
-    Write-Host "Instalando Whisper..."
-    & .venv\Scripts\python.exe -m pip install faster-whisper --quiet
-    if ($LASTEXITCODE -eq 0) {
-        # «small» va bien incluso compartiendo la gráfica con la IA y la voz del PC; en Ajustes hay otros
-        Guardar "c['oido_motor'] = 'whisper'; c['modelo_whisper'] = 'small'"
-        Write-Host "Listo. La primera vez que arranques Jarvis descargará el modelo; mientras, te oye con Google." -ForegroundColor Green
-    }
-    else { Write-Host "No se ha podido instalar Whisper; Jarvis te oirá con Google." -ForegroundColor Yellow }
-    $ErrorActionPreference = "Stop"
+    try { PasoWhisper; Avisar "Listo. La primera vez que arranques Jarvis descargará el modelo; mientras, te oye con Google." Green }
+    catch { Avisar $_.Exception.Message Yellow }
 }
 
-# 4. La voz de Jarvis en tu PC (opcional): ilimitada y sin internet, con Chatterbox. Va en su propio Python
-#    (.voz_local) porque sus librerías son muy pesadas y piden versiones concretas.
-$gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "NVIDIA" } | Select-Object -First 1
-Write-Host ""
-Write-Host "¿Instalar la voz de Jarvis en tu PC? Habla sin límite y sin internet (ocupa unos 5 GB)." -ForegroundColor Cyan
-if ($gpu) { Write-Host "Tienes $($gpu.Name): irá rápida." }
-else { Write-Host "No veo tarjeta NVIDIA: funcionará, pero tardará unos segundos en cada frase." -ForegroundColor Yellow }
-if ($modo -eq "3") { Write-Host "En el modo gratis es lo recomendado (si no, habla con las voces de Microsoft, también gratis)." }
+# La voz de Jarvis en tu PC (opcional): ilimitada y sin internet
+Avisar ""
+Avisar "¿Instalar la voz de Jarvis en tu PC? Habla sin límite y sin internet (ocupa unos 5 GB)." Cyan
+if ($vram -gt 0) { Avisar "Tienes tarjeta NVIDIA: irá rápida." }
+else { Avisar "No veo tarjeta NVIDIA: funcionará, pero tardará unos segundos en cada frase." Yellow }
+if ($modo -eq "3") { Avisar "En el modo gratis es lo recomendado (si no, habla con las voces de Microsoft, también gratis)." }
 $vozLocal = Read-Host "Instalarla (s/n)"
 if ($vozLocal -like "s*") {
-    $ErrorActionPreference = "Continue"  # pip y la descarga escriben avisos por stderr: no son errores
-    if (-not (Test-Path ".voz_local")) { py -3 -m venv .voz_local }
-    $pyLocal = "$carpeta\.voz_local\Scripts\python.exe"
-    & $pyLocal -m pip install --upgrade pip --quiet
-    $menor = [int](& $pyLocal -c "import sys; print(sys.version_info[1])")
-    if ($gpu) {
-        Write-Host "Instalando PyTorch para tu tarjeta NVIDIA (unos 3 GB)..."
-        if ($menor -ge 14) { & $pyLocal -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128 }
-        else { & $pyLocal -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124 }
+    try {
+        PasoVoz
+        Avisar "Voz instalada. Para copiar la voz de Jarvis, la primera vez necesita tu clave de ElevenLabs:" Green
+        Avisar "pégala en Jarvis > Ajustes > Voz de Jarvis. Después ya no gasta nada de ElevenLabs." Green
     }
-    Write-Host "Instalando Chatterbox..."
-    & $pyLocal -m pip install chatterbox-tts==0.1.7
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "Descargando el modelo de voz (unos 3 GB, solo esta vez)..."
-        & $pyLocal voz_local.py --preparar
-    }
-    if ($LASTEXITCODE -eq 0) {
-        Guardar "c['voz_motor'] = 'local'"
-        Write-Host "Voz instalada. Para copiar la voz de Jarvis, la primera vez necesita tu clave de ElevenLabs:" -ForegroundColor Green
-        Write-Host "pégala en Jarvis > Ajustes > Voz de Jarvis. Después ya no gasta nada de ElevenLabs." -ForegroundColor Green
-    }
-    else {
-        Write-Host "No se ha podido instalar la voz del PC; Jarvis hablará con las otras voces." -ForegroundColor Yellow
-    }
-    $ErrorActionPreference = "Stop"
+    catch { Avisar $_.Exception.Message Yellow }
 }
 
-# 5. Accesos directos: escritorio (abre la ventana) e inicio de Windows (arranca escondido junto al reloj)
-$shell = New-Object -ComObject WScript.Shell
-$accesos = @(
-    @{ ruta = "$([Environment]::GetFolderPath('Desktop'))\Jarvis.lnk"; args = "`"$carpeta\jarvis.py`"" },
-    @{ ruta = "$([Environment]::GetFolderPath('Startup'))\Jarvis.lnk"; args = "`"$carpeta\jarvis.py`" --oculto" }
-)
-foreach ($a in $accesos) {
-    $acceso = $shell.CreateShortcut($a.ruta)
-    $acceso.TargetPath = "$carpeta\.venv\Scripts\pythonw.exe"
-    $acceso.Arguments = $a.args
-    $acceso.WorkingDirectory = $carpeta
-    $acceso.Description = "Jarvis, asistente de voz"
-    $acceso.Save()
-}
-
-# 6. Arrancar
+AccesosDirectos
 Start-Process "$carpeta\.venv\Scripts\pythonw.exe" -ArgumentList "`"$carpeta\jarvis.py`"" -WorkingDirectory $carpeta
-Write-Host ""
-Write-Host "Listo. Jarvis está abierto y se iniciará solo al encender el PC (icono junto al reloj)." -ForegroundColor Green
-Write-Host "Pon tus atajos (como el Moodle) en Jarvis > Ajustes."
+Avisar ""
+Avisar "Listo. Jarvis está abierto y se iniciará solo al encender el PC (icono junto al reloj)." Green
+Avisar "Pon tus atajos (como el Moodle) en Jarvis > Ajustes."
 Read-Host "Pulsa Enter para cerrar"

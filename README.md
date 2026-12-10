@@ -34,18 +34,27 @@ Le hablas y hace cosas en tu PC:
 
 ## Instalar
 
-1. Instala **Python 3.12** desde https://www.python.org/downloads/ y marca **«Add python.exe to PATH»**.
-2. Descarga este proyecto (botón verde **Code → Download ZIP**) y descomprímelo en una carpeta fija,
-   por ejemplo `C:\jarvis`. No la muevas después.
-3. Doble clic en **`instalar.bat`**. Te pregunta **qué quieres hacer** y te guía:
+1. Descarga **[Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Instalador.exe)**
+   (también en [Releases](https://github.com/Samuel1111111111/Jarvis/releases)).
+2. Ábrelo y sigue el asistente. Te pregunta **qué quieres hacer**:
    1. **Usar tu plan de pago** (Claude o ChatGPT).
    2. **Mixto**: tu plan de pago y, para lo fácil, una IA gratis en tu PC (el límite del plan dura mucho más).
    3. **Todo gratis**: sin pagar nada (ver [El modo gratis](#el-modo-gratis)).
    4. **Elegir tú la IA** de una lista.
 
-   También te ofrece oírte con Whisper y la voz de Jarvis en tu PC (las dos gratis y sin límite).
+   Luego te pide las claves gratis que hagan falta (con un botón que abre la página para conseguirlas) y qué
+   extras quieres: la IA de tu PC, oírte con Whisper y la voz de Jarvis en tu PC. Instala solo lo necesario,
+   **Python incluido**, sin pedir permisos de administrador.
 
-Al terminar, Jarvis se abre y queda un acceso directo en el escritorio.
+Al terminar, Jarvis se abre y queda en el menú Inicio (y, si quieres, en el escritorio y al encender el PC).
+Para quitarlo: *Configuración de Windows → Aplicaciones → Jarvis → Desinstalar*.
+
+**Windows protegió su PC**: el instalador no está firmado (firmarlo cuesta dinero cada año), así que Windows
+avisa la primera vez. Pulsa **Más información → Ejecutar de todas formas**. El código está entero aquí, y el
+`.exe` lo compila GitHub a partir de él ([`instalador/jarvis.iss`](instalador/jarvis.iss)).
+
+**Sin el .exe**: descarga el proyecto (**Code → Download ZIP**), descomprímelo en una carpeta fija (por ejemplo
+`C:\jarvis`) y haz doble clic en **`instalar.bat`**: pregunta lo mismo, pero en una ventana de texto.
 
 ## Qué IA elegir
 
@@ -401,6 +410,7 @@ Botón de la rueda (arriba a la derecha):
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, PowerShell. |
 | `voz.py` | Hablar (la voz de Jarvis en tu PC, ElevenLabs, voces de Microsoft con [edge-tts](https://github.com/rany2/edge-tts) o Windows), escuchar (micrófono, con Google o con Whisper en tu PC) y detectar «Hey Jarvis» en el PC (openWakeWord). |
 | `voz_local.py` | La voz de Jarvis en tu PC con Chatterbox. Funciona con su propio Python (`.voz_local`) y Jarvis le pasa las frases. |
+| `instalar.ps1` | El instalador por pasos: lo usan el asistente (`instalador/jarvis.iss`, Inno Setup) e `instalar.bat`. |
 | `ui/` | La interfaz (HTML, CSS y JavaScript, mostrada con pywebview). |
 
 Para probarlo sin micrófono ni ventana: `.venv\Scripts\python jarvis.py --texto`
