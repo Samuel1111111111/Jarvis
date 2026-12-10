@@ -2,6 +2,7 @@ SpeechRecognition>=3.10
 PyAudio>=0.2.14
 pyttsx3>=2.98
 pyautogui>=0.9.54
+mss>=9.0  # capturas de cada pantalla (varias pantallas)
 pyperclip>=1.8
 pystray>=0.19
 Pillow>=10

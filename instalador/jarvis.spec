@@ -33,6 +33,7 @@ ocultos = [
       ["pynput.keyboard._xorg", "pynput.mouse._xorg", "pynput._util.xorg", "pynput._util.xorg_keysyms"]),
     *collect_submodules("mcp", filter=lambda nombre: not nombre.startswith("mcp.cli")),
     *collect_submodules("webview.platforms"),
+    *collect_submodules("mss"),  # elige cómo hacer capturas según el sistema al usarse
     "av", "scipy", "sklearn.linear_model", "sklearn.pipeline", "sklearn.preprocessing", "mouseinfo",  # los sustitutos
 ]
 

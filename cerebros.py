@@ -140,7 +140,7 @@ TEXTO_CONTROL_PC = """
 CONTROL DE TODO EL PC:
 Tienes herramientas para ver la pantalla y usar el ratón y el teclado como el usuario: elementos,
 captura_pantalla, zoom, clic, mover_raton, escribir, tecla, desplazar, arrastrar, ventanas, activar_ventana,
-esperar, y ejecutar_comando (Jarvis le pide permiso al usuario antes de ejecutar).
+pantallas, esperar, y ejecutar_comando (Jarvis le pide permiso al usuario antes de ejecutar).
 Úsalas para hacer cosas DENTRO de programas: escribir en Word, cambiar un ajuste de {sistema}, mandar un mensaje
 en Discord o WhatsApp, rellenar algo, etc.{aviso_sistema}
 
@@ -159,6 +159,8 @@ Sé rápido y gasta poco. Cada llamada a una herramienta tarda; cada captura cue
 - clic, tecla, desplazar, mover_raton y esperar ya te devuelven una captura de cómo ha quedado: no pidas
   otra. Si vas a encadenar varias acciones seguras, pon ver=false en las de en medio.
 - Para leer letra pequeña, zoom en esa zona en lugar de otra captura entera.
+- Si la captura dice «Pantalla 1 de 2» y no ves lo que buscas, está en otra: captura_pantalla(pantalla=2).
+  Las coordenadas son siempre las de la última pantalla que has capturado.
 - No repitas comprobaciones que no hacen falta. Cuando acabes, contesta corto.
 - No toques la ventana de Jarvis (la del núcleo).
 - Antes de algo que no se puede deshacer (enviar, borrar, comprar, publicar, cerrar sin guardar),

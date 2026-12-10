@@ -40,20 +40,27 @@ ANCHO_CAPTURA = 1280  # las capturas se reducen a este ancho: más rápidas y ga
 PUERTO_JARVIS = 47653
 SIN_VENTANA = plataforma.SIN_VENTANA
 
+# La pantalla que se está viendo: su esquina (en coordenadas del ratón) y cuánto se ha reducido la captura.
+# Las coordenadas que usa la IA son siempre las de la última captura de esa pantalla.
+esquina = (0, 0)
 _ancho_real = pyautogui.size()[0]
-escala = _ancho_real / ANCHO_CAPTURA if _ancho_real > ANCHO_CAPTURA else 1.0  # pantalla real / captura
+escala = _ancho_real / ANCHO_CAPTURA if _ancho_real > ANCHO_CAPTURA else 1.0  # coordenadas del ratón / captura
+pantalla_actual = 1  # 1 = la principal (ver pantallas())
 
 servidor = MCPServer(
     "escritorio",
     instructions="Control del PC del usuario. Para gastar poco: busca botones con elementos (texto) antes que "
-                 "con capturas, y usa ver=false cuando encadenes acciones. Las coordenadas son las de las capturas.",
+                 "con capturas, y usa ver=false cuando encadenes acciones. Las coordenadas son las de las capturas "
+                 "de la pantalla que estás viendo. Si hay varias pantallas, pantallas() las lista y "
+                 "captura_pantalla(pantalla=N) cambia a otra.",
 )
 
 Resultado = str | list  # texto, o [texto, captura] si ver=True
 
 
 def _real(x: int, y: int) -> tuple[int, int]:
-    return round(x * escala), round(y * escala)
+    """De coordenadas de la captura a coordenadas del ratón (en la pantalla que se está viendo)."""
+    return esquina[0] + round(x * escala), esquina[1] + round(y * escala)
 
 
 def _esperar_cambios() -> None:
@@ -66,19 +73,84 @@ def _jpeg(imagen) -> Image:
     return Image(data=datos.getvalue(), format="jpeg")
 
 
-def _pantalla():
-    """Captura de la pantalla al tamaño de las coordenadas del ratón (en un Mac con Retina la captura sale al
-    doble de píxeles que los puntos con los que se mueve el ratón)."""
-    imagen = plataforma.captura()
-    ancho = pyautogui.size()[0]
-    if imagen.width != ancho:
-        imagen = imagen.resize((ancho, round(imagen.height * ancho / imagen.width)))
+def _mss():
+    import mss
+
+    return mss.MSS() if hasattr(mss, "MSS") else mss.mss()
+
+
+def _monitores() -> list[dict]:
+    """Las pantallas, en coordenadas del ratón: {"x", "y", "ancho", "alto", "principal"}. La principal, primero.
+    (Windows: píxeles reales, porque este programa sigue el escalado de cada pantalla; Mac: puntos; Linux: píxeles.)"""
+    lista = []
+    if not plataforma.wayland():  # en Wayland no se ve más que la pantalla entera, junta
+        try:
+            with _mss() as m:
+                lista = [{"x": d["left"], "y": d["top"], "ancho": d["width"], "alto": d["height"],
+                          "es_principal": d.get("is_primary")} for d in m.monitors[1:]]
+        except Exception as e:
+            print(f"(Pantallas: {e!r})", file=sys.stderr)
+    if not lista:
+        ancho, alto = pyautogui.size()
+        return [{"x": 0, "y": 0, "ancho": ancho, "alto": alto, "principal": True}]
+    con_marca = any(d["es_principal"] for d in lista)  # el sistema dice cuál es; si no, la de la esquina (0, 0)
+    for d in lista:
+        d["principal"] = bool(d.pop("es_principal")) if con_marca else (d["x"] == 0 and d["y"] == 0)
+    lista.sort(key=lambda d: (not d["principal"], d["x"], d["y"]))  # la principal, la 1; luego de izquierda a derecha
+    return lista
+
+
+def _monitor(n: int) -> dict:
+    lista = _monitores()
+    return lista[min(max(n, 1), len(lista)) - 1]
+
+
+def _escalado(d: dict) -> int:
+    """El escalado que tiene puesto esa pantalla (100 %, 125 %, 150 %, 200 % en un Retina…)."""
+    try:
+        if plataforma.ES_WINDOWS:
+            import ctypes
+            from ctypes import wintypes
+
+            punto = wintypes.POINT(d["x"] + d["ancho"] // 2, d["y"] + d["alto"] // 2)
+            monitor = ctypes.windll.user32.MonitorFromPoint(punto, 2)
+            dpi_x, dpi_y = ctypes.c_uint(), ctypes.c_uint()
+            ctypes.windll.shcore.GetDpiForMonitor(monitor, 0, ctypes.byref(dpi_x), ctypes.byref(dpi_y))
+            return round(dpi_x.value * 100 / 96)
+        if plataforma.ES_MAC:
+            return round(_grabar(d).width * 100 / d["ancho"])  # píxeles de verdad por cada punto
+    except Exception:
+        pass
+    return 100
+
+
+def _grabar(d: dict):
+    """La pantalla d a su resolución real (en un Retina, al doble de píxeles que de puntos)."""
+    if len(_monitores()) == 1:
+        return plataforma.captura()
+    from PIL import Image as Imagen
+
+    with _mss() as m:
+        foto = m.grab({"left": d["x"], "top": d["y"], "width": d["ancho"], "height": d["alto"]})
+        return Imagen.frombytes("RGB", foto.size, foto.bgra, "raw", "BGRX")
+
+
+def _pantalla(d: dict):
+    """Captura de la pantalla d al tamaño de las coordenadas del ratón."""
+    imagen = _grabar(d)
+    if imagen.width != d["ancho"]:
+        imagen = imagen.resize((d["ancho"], round(imagen.height * d["ancho"] / imagen.width)))
     return imagen
 
 
-def _captura() -> Image:
-    global escala
-    imagen = _pantalla()
+def _captura(pantalla: int = 0) -> Image:
+    """Captura de la pantalla que se está viendo (o de la que se pida) y prepara las coordenadas."""
+    global escala, esquina, pantalla_actual
+    if pantalla:
+        pantalla_actual = pantalla
+    d = _monitor(pantalla_actual)
+    imagen = _pantalla(d)
+    esquina = (d["x"], d["y"])
     escala = imagen.width / ANCHO_CAPTURA if imagen.width > ANCHO_CAPTURA else 1.0
     if escala != 1.0:
         imagen = imagen.resize((ANCHO_CAPTURA, round(imagen.height / escala)))
@@ -94,10 +166,38 @@ def _hecho(ver: bool, texto: str = "Hecho.") -> Resultado:
 
 
 @servidor.tool(structured_output=False)
-def captura_pantalla() -> Image:
-    """Captura de la pantalla principal. Las coordenadas de las demás herramientas se refieren a esta imagen.
+def pantallas() -> str:
+    """Las pantallas conectadas: tamaño, dónde está cada una y su escalado. La 1 es la principal."""
+    lista = _monitores()
+    raton = pyautogui.position()
+    lineas = []
+    for n, d in enumerate(lista, 1):
+        donde = "principal" if d["principal"] else (
+            "a la izquierda" if d["x"] < 0 else "a la derecha" if d["x"] > 0 else "arriba" if d["y"] < 0 else "abajo")
+        extra = []
+        if n == pantalla_actual:
+            extra.append("la que estás viendo")
+        if d["x"] <= raton[0] < d["x"] + d["ancho"] and d["y"] <= raton[1] < d["y"] + d["alto"]:
+            extra.append("el ratón está aquí")
+        lineas.append(f"Pantalla {n} ({donde}): {d['ancho']}×{d['alto']}, escalado {_escalado(d)} %"
+                      + (f" — {', '.join(extra)}" if extra else ""))
+    if len(lista) == 1:
+        lineas.append("Solo hay una pantalla.")
+    else:
+        lineas.append("Para ver otra: captura_pantalla(pantalla=N). Las coordenadas siguen la última captura.")
+    return "\n".join(lineas)
+
+
+@servidor.tool(structured_output=False)
+def captura_pantalla(pantalla: int = 0) -> Image | list:
+    """Captura de la pantalla que estás viendo (la principal al empezar). Las coordenadas de las demás
+    herramientas se refieren a esta imagen. Con varias pantallas: pantalla=2, 3… cambia a otra (ver pantallas()).
     Las acciones ya devuelven una captura al terminar: no la pidas otra vez justo después."""
-    return _captura()
+    imagen = _captura(pantalla)
+    total = len(_monitores())
+    if total > 1:
+        return [f"Pantalla {pantalla_actual} de {total}.", imagen]
+    return imagen
 
 
 @servidor.tool(structured_output=False)
@@ -105,9 +205,10 @@ def zoom(x: int, y: int, ancho: int = 400, alto: int = 250) -> Image:
     """Amplía una zona (centrada en x, y; tamaño en coordenadas de la captura) a resolución real, para leer
     letra pequeña. Las coordenadas para hacer clic siguen siendo las de la captura normal."""
     ancho, alto = max(50, min(ancho, ANCHO_CAPTURA)), max(50, min(alto, 900))
-    rx, ry = _real(max(0, x - ancho // 2), max(0, y - alto // 2))
-    completa = plataforma.captura()
-    f = completa.width / pyautogui.size()[0]  # 2 en un Retina: ahí la zona sale con todo su detalle
+    d = _monitor(pantalla_actual)
+    completa = _grabar(d)
+    f = completa.width / d["ancho"]  # 2 en un Retina: ahí la zona sale con todo su detalle
+    rx, ry = max(0, x - ancho // 2) * escala, max(0, y - alto // 2) * escala  # dentro de esta pantalla
     return _jpeg(completa.crop((round(rx * f), round(ry * f), round((rx + ancho * escala) * f),
                                 round((ry + alto * escala) * f))))
 
@@ -147,6 +248,7 @@ def elementos(buscar: str = "", ventana: str = "") -> str:
         if raiz is None:
             return f"No hay ninguna ventana con «{ventana}» en el título."
         buscar = buscar.lower().strip()
+        d = _monitor(pantalla_actual)  # solo los de la pantalla que se está viendo
         lineas, vistos, inicio = [], set(), time.time()
         for control, _ in auto.WalkControl(raiz, maxDepth=30):
             if time.time() - inicio > 4 or len(lineas) >= 120:
@@ -164,8 +266,11 @@ def elementos(buscar: str = "", ventana: str = "") -> str:
                 r = control.BoundingRectangle
                 if r.right <= r.left or r.bottom <= r.top or control.IsOffscreen:
                     continue
-                x = round((r.left + r.right) / 2 / escala)
-                y = round((r.top + r.bottom) / 2 / escala)
+                cx, cy = (r.left + r.right) / 2, (r.top + r.bottom) / 2
+                if not (d["x"] <= cx < d["x"] + d["ancho"] and d["y"] <= cy < d["y"] + d["alto"]):
+                    continue  # está en otra pantalla: con captura_pantalla(pantalla=N) se ve
+                x = round((cx - esquina[0]) / escala)
+                y = round((cy - esquina[1]) / escala)
                 if (tipo, nombre, x, y) in vistos:
                     continue
                 vistos.add((tipo, nombre, x, y))

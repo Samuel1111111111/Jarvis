@@ -500,6 +500,7 @@ async function abrirAjustes() {
   $("detector-local").checked = datosAjustes.detector_local;
   $("sensibilidad-jarvis").value = datosAjustes.sensibilidad_jarvis || "alta";
   $("actualizar-solo").checked = datosAjustes.actualizar_solo !== false;
+  $("interrumpir-hablando").checked = datosAjustes.interrumpir_hablando !== false;
   $("version-actual").textContent = `Versión ${datosAjustes.version}`;
   $("estado-actualizacion").textContent = "";
   if (datosAjustes.actualizar_pide_clave)
@@ -584,7 +585,7 @@ async function guardarAjustes() {
     tecla_dictado: $("tecla-dictado").value,
     ...(datosAjustes.abrir_al_encender == null ? {} : { abrir_al_encender: $("abrir-al-encender").checked }),
     detector_local: $("detector-local").checked, sensibilidad_jarvis: $("sensibilidad-jarvis").value,
-    actualizar_solo: $("actualizar-solo").checked,
+    actualizar_solo: $("actualizar-solo").checked, interrumpir_hablando: $("interrumpir-hablando").checked,
     modelo_segun_dificultad: $("modelo-auto").checked,
     reservas_automaticas: $("reservas").checked,
     oido_motor: $("oido-motor").value, modelo_whisper: $("modelo-whisper").value,

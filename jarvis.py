@@ -63,6 +63,29 @@ COLORES_ICONO = {"esperando": (79, 216, 255), "escuchando": (61, 255, 176), "pen
                  "dictando": (190, 140, 255)}
 
 
+# «Para» y compañía: para cortarle mientras habla sin decir «Jarvis» (en castellano y en catalán)
+PARAR_VOZ = {"para", "parar", "pare", "calla", "callate", "callese", "silencio", "basta", "stop", "prou", "callat",
+             "calla't", "atura", "aturat", "atura't", "espera", "dejalo", "deixa-ho", "deixa", "shh", "chis", "chitón"}
+RELLENO_PARAR = {"ya", "ja", "esta", "vale", "por", "favor", "porfa", "eh", "oye", "un", "momento", "si", "jarvis",
+                 "de", "hablar", "parlar", "ok"}
+
+
+def es_eco(oido: str, dicho: str) -> bool:
+    """¿Lo que ha oído el micrófono es su propia voz saliendo por los altavoces? (casi todo coincide)"""
+    a, b = set(normalizar(oido).split()), set(normalizar(dicho).split())
+    return bool(a) and len(a & b) / len(a) >= 0.6
+
+
+def es_parar(texto: str) -> bool:
+    """«Para», «calla», «prou»… dicho solo (no «para abrir Chrome», que es otra cosa)."""
+    palabras = normalizar(texto).replace(",", " ").replace(".", " ").replace("!", " ").replace("¡", " ").split()
+    if not palabras or len(palabras) > 5:
+        return False
+    nucleo = {"ya esta", "ja esta"} & {" ".join(palabras)}  # «ya está» a secas también
+    return (bool(nucleo) or any(p in PARAR_VOZ for p in palabras)) and \
+        all(p in PARAR_VOZ or p in RELLENO_PARAR for p in palabras)
+
+
 def es_despedida(texto: str) -> bool:
     t = normalizar(texto)
     return any(p in t for p in ("adios", "gracias jarvis", "eso es todo", "nada mas", "fins ara", "adeu"))
@@ -109,6 +132,8 @@ class App:
         self.ultima_actividad = time.time()  # para actualizarse solo cuando no lo estás usando
         self.actualizacion: dict | None = None  # la versión nueva, si la hay (ver actualizar.py)
         self.actualizando = False
+        self.interrumpido = False  # le has cortado mientras trabajaba o hablaba
+        self.orden_interrupcion: str | None = None  # lo que le has pedido al cortarle («Jarvis, mejor abre…»)
         self.escritor = dictado.Escritor()
         self.respuesta_confirmacion = False
         self.ventana = None
@@ -165,7 +190,7 @@ class App:
         """catalan: si la frase va en catalán (None: se mira la propia frase)."""
         self.n_hablado = self.n_orden  # si aún no ha sonado «Un momento», ya no hace falta
         self.mensaje("jarvis", texto)
-        if MODO_TEXTO:
+        if MODO_TEXTO or self.interrumpido:  # cortado: lo que quedaba por decir solo se escribe
             return
         self.poner_estado("hablando")
         voz.decir(texto, self.config, self.claves, catalan)
@@ -378,6 +403,52 @@ class App:
             self.atender(nombre)
             self.poner_estado("esperando")
 
+    # ---------- Interrumpirle mientras trabaja o habla ----------
+
+    def vigilar_interrupciones_activo(self) -> bool:
+        return (self.config.get("interrumpir_hablando", True) and self.oido is not None and not MODO_TEXTO
+                and hasattr(self.oido, "vigilar"))
+
+    def vigilar_interrupciones(self):
+        """Escucha en paralelo mientras atiende una orden. Devuelve la función que deja de escuchar."""
+        self.interrumpido, self.orden_interrupcion = False, None
+        if not self.vigilar_interrupciones_activo():
+            return lambda: None
+        fin = threading.Event()
+
+        def vigilar():
+            try:
+                self.oido.vigilar(lambda: not (fin.is_set() or self.saliendo or self.interrumpido or self.pausado),
+                                  self.interrupcion)
+            except Exception as e:
+                print(f"(Escuchar mientras habla: {e!r})")
+
+        hilo = threading.Thread(target=vigilar, daemon=True)
+        hilo.start()
+
+        def acabar():
+            fin.set()
+            hilo.join(timeout=3)  # que suelte el micrófono antes de volver a escuchar
+
+        return acabar
+
+    def interrupcion(self, texto: str) -> bool:
+        """Lo que se oye mientras trabaja o habla. True si le estás cortando."""
+        dicho = voz.diciendo
+        if dicho and es_eco(texto, dicho):
+            return False  # es su propia voz por los altavoces
+        orden = despertar.quitar_palabra_clave(texto, self.config["palabras_clave"], "normal")
+        if orden is None and not es_parar(texto):
+            return False  # hablas con otra persona, o es ruido
+        if orden is not None and (not orden.strip() or es_parar(orden)):
+            orden = ""  # «Jarvis», «Jarvis, para»: solo parar
+        print(f"  (interrumpido: «{texto}»)")
+        self.interrumpido, self.orden_interrupcion = True, orden or None
+        self.emitir({"tipo": "oido", "texto": texto})
+        voz.callar()
+        self.parar()  # lo que estuviera haciendo la IA también
+        return True
+
     def quitar_jarvis(self, texto: str) -> str | None:
         """Lo que va después de «Jarvis» (aunque Google lo haya escrito mal), o None si no lo ha dicho."""
         return despertar.quitar_palabra_clave(texto, self.config["palabras_clave"], self.nivel_jarvis())
@@ -489,10 +560,19 @@ class App:
                     self.hablar("Hasta luego.")
                     self.nuevo_chat("despedida")
                     break
-                self.atender(orden, nueva_interaccion=nueva)
+                acabar_vigilancia = self.vigilar_interrupciones()
+                try:
+                    self.atender(orden, nueva_interaccion=nueva)
+                finally:
+                    acabar_vigilancia()
                 nueva = False
                 if self.dictando:  # «Jarvis, dicta»: sigue el bucle del dictado
                     break
+                if self.interrumpido:
+                    self.interrumpido = False
+                    if self.orden_interrupcion:  # «Jarvis, mejor abre YouTube»: se hace ya
+                        orden, nueva = self.orden_interrupcion, True
+                        continue
                 self.poner_estado("escuchando")
                 orden = self.oido.escuchar(espera=self.config.get("segundos_conversacion", 8))
                 if orden:
@@ -748,6 +828,7 @@ class Api:
         return self._app.alternar_pausa()
 
     def parar(self):
+        voz.callar()  # el botón Parar también le corta la voz
         threading.Thread(target=self._app.parar, daemon=True).start()
 
     def nuevo_chat(self):
@@ -792,6 +873,7 @@ class Api:
             "detector_local": c.get("detector_local", False),
             "sensibilidad_jarvis": self._app.nivel_jarvis(),
             "actualizar_solo": c.get("actualizar_solo", True), "version": actualizar.version_actual(),
+            "interrumpir_hablando": c.get("interrumpir_hablando", True),
             "actualizar_pide_clave": plataforma.ES_LINUX,
             "modelo_segun_dificultad": c.get("modelo_segun_dificultad", True), "ia_local": c.get("ia_local", False),
             "modelo_local": c.get("modelo_local", "qwen3:8b"), "ollama": self._estado_ollama(),
@@ -916,6 +998,7 @@ class Api:
             a.tecla_dictado.cambiar(a.config["tecla_dictado"])
         a.config["detector_local"] = bool(datos.get("detector_local", False))
         a.config["actualizar_solo"] = bool(datos.get("actualizar_solo", True))
+        a.config["interrumpir_hablando"] = bool(datos.get("interrumpir_hablando", True))
         if datos.get("sensibilidad_jarvis") in despertar.NIVELES:
             a.config["sensibilidad_jarvis"] = datos["sensibilidad_jarvis"]
             if a.oido is not None:

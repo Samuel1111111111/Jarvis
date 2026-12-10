@@ -224,6 +224,11 @@ Con una tarjeta de 8 GB que comparten la IA, Whisper y la voz, a veces va algo m
 - Di **«Jarvis»** y lo que quieras en la misma frase. Oirás un pitido cuando te haya oído.
 - Después de contestar sigue escuchando unos segundos: puedes seguir hablando **sin repetir «Jarvis»**.
   Di «adiós» o «eso es todo» para cortar.
+- **Córtale cuando quieras**: mientras habla o trabaja, di **«Jarvis, para»**, **«calla»**, **«basta»** o
+  **«prou»** y se calla al momento; o **«Jarvis, mejor abre YouTube»** y deja lo que hacía para hacer lo nuevo.
+  No se confunde con su propia voz por los altavoces (con auriculares, aún mejor).
+- Te entiende **con tu acento**: «Yarvis», «Sharvis» (Argentina), «Jalvis» (Caribe), «Jarvi» (Andalucía),
+  «Xàrvis» (catalán), «Jahvis» (inglés)… Ver [Ajustes](#ajustes).
 - Si prefieres, también puedes **escribirle** abajo a la derecha. El botón del **micrófono** es opcional: solo sirve
   para hablarle una vez sin decir «Jarvis».
 - La **X** solo esconde la ventana: Jarvis sigue escuchando. Para cerrarlo del todo, clic derecho en el icono
@@ -438,8 +443,9 @@ Botón de la rueda (arriba a la derecha):
   lo abra Jarvis: cierra Chrome y di «Jarvis, abre Chrome». Las marcas que la extensión pone en sus pestañas
   no se pueden quitar desde fuera.
 - **Cómo de fácil reacciona a «Jarvis»**: el reconocimiento de voz a veces escribe «Yarvis», «Jervis»,
-  «Harvis», «Travis» o «Jar vis». Jarvis compara **cómo suena**, no cómo se escribe, y si Google duda entre
-  varias frases se queda con la que tiene «Jarvis».
+  «Harvis», «Travis» o «Jar vis», y cada acento lo dice a su manera («Sharvis», «Jalvis», «Jarvi», «Xàrvis»,
+  «Jahvis»). Jarvis compara **cómo suena**, teniendo en cuenta lo que cambian los acentos (la j, la r, la s
+  final, las vocales), y si Google duda entre varias frases se queda con la que tiene «Jarvis».
   - **Fácil** (por defecto): aunque lo digas o te entienda mal.
   - **Normal**: solo si suena casi igual.
   - **Solo si lo entiende bien**: por si se activa cuando no le hablas.
@@ -543,8 +549,11 @@ Botón de la rueda (arriba a la derecha):
 - **Ollama no responde**: comprueba que Ollama está abierto y que has descargado un modelo (`ollama pull qwen3:4b`).
 - **Con Ollama solo contesta, no hace cosas**: ese modelo no sabe usar herramientas. Prueba con `qwen3`
   o `llama3.1`. Los modelos pequeños se lían con tareas largas: para eso, mejor Claude, ChatGPT o Gemini.
-- **Hace clics donde no es**: si usas escalado de pantalla raro o varias pantallas, Jarvis solo ve la pantalla
-  principal. Para pararlo, botón *Parar* o ratón a la esquina de arriba a la izquierda.
+- **Hace clics donde no es**: Jarvis tiene en cuenta el escalado de cada pantalla (125 %, 150 %, Retina…) y
+  ve todas las pantallas, pero empieza por la principal: si lo que quieres está en otra, díselo («en la pantalla
+  de la izquierda»). Para pararlo, botón *Parar* o ratón a la esquina de arriba a la izquierda.
+- **Se corta solo mientras habla**: con los altavoces muy altos, a veces se oye a sí mismo. Baja el volumen, usa
+  auriculares o apaga *Ajustes → Cortarle con la voz mientras habla o trabaja*.
 - **No te entiende**: debajo del núcleo ves lo que ha oído. Habla más cerca del micro.
 - **Se activa cuando no le hablas** (alguien dice algo que suena a «Jarvis»): en *Ajustes → Cómo de fácil
   reacciona a «Jarvis»*, elige *Normal* o *Solo si lo entiende bien*.
@@ -580,7 +589,7 @@ Botón de la rueda (arriba a la derecha):
 |---|---|
 | `jarvis.py` | La app: ventana, icono junto al reloj, escucha y órdenes. |
 | `cerebros.py` | Conexión con Claude (vía Claude Code), ChatGPT (vía Codex o con clave), Groq, Gemini y Ollama. |
-| `escritorio_mcp.py` | Herramientas para usar el PC: botones de la ventana, captura, zoom, ratón, teclado y archivos. |
+| `escritorio_mcp.py` | Herramientas para usar el PC: botones de la ventana, captura de cada pantalla (varias pantallas y su escalado, con [mss](https://github.com/BoboTiG/python-mss)), zoom, ratón, teclado y archivos. |
 | `web_mcp.py` | Buscar en internet y leer páginas (para las IA que no son Claude). |
 | `herramientas.py` | Conecta las IA que no son Claude con las herramientas (PC, web y Chrome con Playwright MCP). |
 | `rapido.py` | Lo que hace sin IA (la hora, el volumen, abrir cosas) y saber si cambias de tema. |

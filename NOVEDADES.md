@@ -3,6 +3,17 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.5.0
+
+- **Córtale mientras habla**: «Jarvis, para», «calla», «basta» o «prou» y se calla al momento; «Jarvis, mejor
+  abre YouTube» y deja lo que hacía para hacer lo nuevo. No se confunde con su propia voz por los altavoces.
+  El botón *Parar* también le corta la voz. Se puede apagar en Ajustes.
+- **Te entiende con tu acento**: «Sharvis» (Argentina), «Jalvis» (Caribe), «Jarvi» (Andalucía), «Xàrvis»
+  (catalán), «Jahvis» (inglés), «Jorvis», «Járavis»… Tiene en cuenta cómo cambia cada acento la j, la r, la s
+  final y las vocales, sin confundirlo con palabras parecidas («Javi», «jarabe», «Davis»).
+- **Varias pantallas y escalado real**: la IA ve todas tus pantallas (no solo la principal) y tiene en cuenta el
+  escalado de cada una (125 %, 150 %, Retina), así que los clics caen donde deben.
+
 ## 1.4.0
 
 - **Jarvis para Mac y Linux**: ahora hay una app para cada sistema, con Python dentro (no hay que instalar nada

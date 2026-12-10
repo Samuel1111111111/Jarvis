@@ -1,11 +1,19 @@
 """
-Saber si has dicho «Jarvis», aunque el reconocimiento de voz lo escriba mal: «yarvis», «harvis», «jervis»,
-«travis», «jarvi», «jar vis», «charvis»… Se compara cómo suena, no cómo se escribe.
+Saber si has dicho «Jarvis», aunque el reconocimiento de voz lo escriba mal o tu acento lo cambie: «yarvis»,
+«harvis», «jervis», «travis», «jarvi», «jar vis», «sharvis», «jalvis», «yarbi»… Se compara cómo suena, no cómo
+se escribe, y teniendo en cuenta cómo cambian los acentos:
+- la j se dice de muchas formas: j de «jamón», y/ll («yarvis»), sh/ll argentina («sharvis»), x catalana
+  («xarvis»), j inglesa («dyarvis», «charvis»), h inglesa («harvis»), g («garvis»);
+- la r se la comen el inglés británico y algunos acentos («jahvis», «javis»), o se vuelve l («jalvis», Caribe);
+- la s final se aspira o se pierde («jarvi», «jarvih», Andalucía, Canarias, Caribe) o suena sh («jarvish»);
+- las vocales cambian con el acento («jervis», «jorvis», «yirvis») o se añaden («jarvisi», «járavis»);
+- la v y la b suenan igual en castellano; en catalán e inglés, a veces f o p.
 
 Tres niveles (Ajustes → «Cómo de fácil reacciona a Jarvis»):
 - "alta": como "normal" y, si es lo primero que dices, también palabras algo más lejanas («harveys», «yerbis»).
-- "normal": la lista de palabras clave y lo que suena casi igual (una letra de diferencia).
-- "estricta": solo la lista de palabras clave (para el dictado, donde un falso «Jarvis» corta el texto).
+- "normal": la lista de palabras clave y lo que suena casi igual.
+- "estricta": solo la lista de palabras clave y lo que suena igual (para el dictado, donde un falso «Jarvis»
+  corta el texto).
 """
 
 import re
@@ -13,19 +21,22 @@ import re
 from ajustes import normalizar
 
 NIVELES = ("alta", "normal", "estricta")
-SALUDOS = {"hey", "ey", "ei", "eh", "oye", "oiga", "hola", "ok", "okay", "vale", "escolta", "ep", "hi", "hello"}
+SALUDOS = {"hey", "ey", "ei", "eh", "oye", "oiga", "hola", "ok", "okay", "vale", "escolta", "ep", "hi", "hello",
+           "che", "oi", "ola", "mira", "eu"}
+LIMITE = {"normal": 0.9, "alta": 0.9}  # lo lejos que puede sonar (ver _distancia)
+LIMITE_AL_PRINCIPIO = 1.5  # "alta", si es lo primero que dices
 
 
 def sonido(palabra: str) -> str:
-    """Una «clave de sonido» en castellano/catalán: jarvis, yarvis, harvis, charvis y xarvis -> JARBIS."""
+    """Una «clave de sonido»: jarvis, yarvis, harvis, charvis, sharvis y xarvis -> JARBIS."""
     p = re.sub(r"[^a-zñç]", "", normalizar(palabra))
     if not p:
         return ""
     reglas = [
         (r"^h(?=[aeiou])", "j"),       # harvis: la h inglesa suena como j
         (r"^tr(?=a)", "j"),            # travis: lo que más sale cuando Google cree oír un nombre inglés
-        (r"ll", "y"), (r"ch|sh|x|dj|dy|zh", "j"),
-        (r"g(?=[ei])", "j"), (r"^y(?=[aeiou])", "j"), (r"j", "j"),
+        (r"ll", "y"), (r"tch|ch|sh|x|dj|dy|dg|zh|tx", "j"),
+        (r"g(?=[ei])", "j"), (r"^y(?=[aeiou])", "j"),
         (r"ph", "f"), (r"qu", "k"), (r"c(?=[ei])", "s"), (r"[cq]", "k"), (r"z|ç", "s"),
         (r"[vw]", "b"), (r"h", ""), (r"y(?![aeiou])", "i"), (r"ñ", "n"),
     ]
@@ -36,31 +47,68 @@ def sonido(palabra: str) -> str:
 
 
 JARVIS = sonido("jarvis")  # JARBIS
+VOCALES = set("AEIOU")
+# Sonidos que los acentos confunden entre sí, y lo poco que cuesta cambiar uno por otro (lo normal es 1)
+PARECIDOS = [
+    ("RL", 0.4),        # r/l: Caribe, y quien no distingue la r
+    ("JY", 0.3),        # yeísmo y j/y inglesa
+    ("JG", 0.5), ("JK", 0.7), ("JS", 0.8),  # garvis, karvis; la s que suena sh: jarvish
+    ("BPF", 0.5),       # v/b/f/p
+    ("DT", 0.5), ("NM", 0.5), ("SI", 1.0),
+]
 
 
-def _distancia(a: str, b: str) -> int:
-    """Cuántas letras hay que cambiar, quitar o poner para pasar de una a otra (Levenshtein)."""
-    anterior = list(range(len(b) + 1))
+def _cambio(a: str, b: str) -> float:
+    if a == b:
+        return 0.0
+    if a in VOCALES and b in VOCALES:
+        # La a (la que lleva el acento) cambia mucho según quién habla: «jervis», «jorvis». La i, menos
+        return 0.6 if b == "I" else 0.4
+    for grupo, coste in PARECIDOS:
+        if a in grupo and b in grupo:
+            return coste
+    return 1.0
+
+
+def _quitar(letra: str, final: bool) -> float:
+    """Lo que cuesta que sobre o falte esta letra."""
+    if letra in VOCALES:
+        return 0.3 if final else 0.6  # «jarvisi», «yarvise»; «járavis»
+    if letra == "R":
+        return 0.4  # «jahvis», «javis»: la r que se come el inglés británico
+    if letra == "S" and final:
+        return 0.4  # «jarvi»: la s final aspirada
+    return 1.0
+
+
+def _distancia(a: str, b: str) -> float:
+    """Lo lejos que suenan dos claves: como Levenshtein, pero con lo que cambian los acentos más barato."""
+    anterior = [0.0]
+    for j, cb in enumerate(b, 1):
+        anterior.append(anterior[-1] + _quitar(cb, j == len(b)))
     for i, ca in enumerate(a, 1):
-        actual = [i]
+        actual = [anterior[0] + _quitar(ca, i == len(a))]
         for j, cb in enumerate(b, 1):
-            actual.append(min(anterior[j] + 1, actual[j - 1] + 1, anterior[j - 1] + (ca != cb)))
+            actual.append(min(anterior[j] + _quitar(ca, i == len(a)),
+                              actual[j - 1] + _quitar(cb, j == len(b)),
+                              anterior[j - 1] + _cambio(ca, cb)))
         anterior = actual
     return anterior[-1]
 
 
 def parece_jarvis(trozo: str, nivel: str = "normal", al_principio: bool = False) -> bool:
     """¿Este trozo (una palabra, o dos juntas: «jar vis») suena a «Jarvis»?"""
-    if nivel == "estricta":
-        return sonido(trozo) == JARVIS
     s = sonido(trozo)
-    if not 4 <= len(s) <= 8:
+    if nivel == "estricta":
+        return s == JARVIS
+    if not 5 <= len(s) <= 8:  # con menos, ya es otra palabra: «javi», «xavi», «ya vi»
         return False
     d = _distancia(s, JARVIS)
-    if d <= 1:
+    if d <= LIMITE.get(nivel, 0.9):
         return True
     # Más lejos solo si va al principio de la frase y empieza y acaba como «Jarvis» (j… …s): «harveys», «yerbis»
-    return nivel == "alta" and al_principio and d == 2 and s[0] == "J" and s[-1] == "S"
+    return (nivel == "alta" and al_principio and d <= LIMITE_AL_PRINCIPIO and s[0] in "JY"
+            and s[-1] in "SJ")
 
 
 def quitar_palabra_clave(texto: str, claves: list[str], nivel: str = "normal") -> str | None:

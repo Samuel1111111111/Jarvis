@@ -246,10 +246,24 @@ def pitido() -> None:
 _BACKENDS_AUDIO = None  # los de siempre (las pruebas ponen el «nulo», sin altavoces)
 
 
-def reproducir(ruta: Path) -> None:
-    """Reproduce un mp3 o wav y espera a que acabe (Mac y Linux; Windows lo hace voz.py)."""
+def _esperar_proceso(proceso: subprocess.Popen, parar) -> None:
+    """Espera a que acabe el reproductor; si parar() se cumple antes (le han interrumpido), lo corta."""
+    while proceso.poll() is None:
+        if parar is not None and parar():
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+            return
+        threading.Event().wait(0.05)
+
+
+def reproducir(ruta: Path, parar=None) -> None:
+    """Reproduce un mp3 o wav y espera a que acabe (Mac y Linux; Windows lo hace voz.py).
+    parar: función que, si devuelve True, corta el audio a media frase (para interrumpir a Jarvis)."""
     if ES_MAC and shutil.which("afplay"):
-        subprocess.run(["afplay", str(ruta)], check=True)
+        _esperar_proceso(subprocess.Popen(["afplay", str(ruta)]), parar)
         return
     try:
         import miniaudio  # decodifica el mp3 y suena por PipeWire/PulseAudio/ALSA o CoreAudio, sin programas aparte
@@ -262,13 +276,17 @@ def reproducir(ruta: Path) -> None:
         next(flujo)  # así empieza el generador
         with miniaudio.PlaybackDevice(**({"backends": _BACKENDS_AUDIO} if _BACKENDS_AUDIO else {})) as dispositivo:
             dispositivo.start(flujo)
-            acabado.wait(timeout=info.duration + 5)
+            limite = info.duration + 5
+            while not acabado.wait(0.05) and limite > 0:
+                limite -= 0.05
+                if parar is not None and parar():
+                    return  # al salir del with, el dispositivo se para
             threading.Event().wait(0.3)  # que suene el último trozo
         return
     for orden in (["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"], ["mpg123", "-q"],
                   ["gst-play-1.0", "--quiet"], ["paplay"]):
         if shutil.which(orden[0]):
-            subprocess.run([*orden, str(ruta)], check=True)
+            _esperar_proceso(subprocess.Popen([*orden, str(ruta)]), parar)
             return
     raise RuntimeError("no hay ningún reproductor de audio")
 

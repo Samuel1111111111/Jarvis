@@ -111,11 +111,35 @@ def hablar_en_catalan(texto: str, config: dict) -> bool:
 
 
 _turno = threading.RLock()  # una frase cada vez: «Un momento» y la respuesta no se pisan
+_callar = threading.Event()  # le han interrumpido: se corta lo que está diciendo
+diciendo = ""  # lo que está diciendo ahora (para no confundir su propia voz, por los altavoces, con la tuya)
+_motor_windows = None  # la voz de Windows que está sonando (para poder cortarla)
+
+
+def callar() -> None:
+    """Corta en seco lo que está diciendo (le han interrumpido)."""
+    _callar.set()
+    motor = _motor_windows
+    if motor is not None:
+        try:
+            motor.stop()
+        except Exception:
+            pass
+
+
+def callado() -> bool:
+    return _callar.is_set()
 
 
 def decir(texto: str, config: dict | None = None, claves: dict | None = None, catalan: bool | None = None) -> None:
+    global diciendo
     with _turno:
-        _decir(texto, config, claves, catalan)
+        _callar.clear()
+        diciendo = texto
+        try:
+            _decir(texto, config, claves, catalan)
+        finally:
+            diciendo = ""
 
 
 def _decir(texto: str, config: dict | None, claves: dict | None, catalan: bool | None) -> None:
@@ -136,6 +160,8 @@ def _decir(texto: str, config: dict | None, claves: dict | None, catalan: bool |
     elif not catalan and config.get("idioma") == "es-ca" and config.get("voz_microsoft", "").startswith("ca-"):
         config = {**config, "voz_microsoft": VOZ_POR_DEFECTO}  # en castellano, con voz castellana
     for m in cadena:
+        if _callar.is_set():
+            return
         if m != "windows" and time.time() < _descanso.get(m, 0):
             continue  # falló hace poco: ni se intenta, para no hacer esperar en cada frase
         try:
@@ -180,6 +206,8 @@ def decir_con(motor: str, texto: str, config: dict, claves: dict, espera: float 
     guardar = len(texto) <= 60
     if not (guardar and ruta.exists() and ruta.stat().st_size > 0):
         generar(ruta)
+    if _callar.is_set():  # le han interrumpido mientras se preparaba el audio
+        return
     try:
         _reproducir(ruta)
     finally:
@@ -488,6 +516,8 @@ def _decir_local(texto: str, config: dict, claves: dict, espera: float) -> None:
             except ErrorVoz:
                 pass
             return
+        if _callar.is_set():  # interrumpido: el resto ya no se dice
+            continue
         try:
             _reproducir(cosa)
         finally:
@@ -504,7 +534,7 @@ def _reproducir(ruta: Path) -> None:
     if os.name != "nt":
         with _bloqueo_audio:  # una frase detrás de otra, nunca dos a la vez
             try:
-                plataforma.reproducir(ruta)
+                plataforma.reproducir(ruta, parar=_callar.is_set)
             except Exception as e:
                 raise ErrorVoz(f"No he podido reproducir el audio: {e}")
         return
@@ -524,12 +554,19 @@ def _reproducir(ruta: Path) -> None:
         tipo = "waveaudio" if ruta.suffix == ".wav" else "mpegvideo"
         orden(f'open "{ruta}" type {tipo} alias {alias}')
         try:
-            orden(f"play {alias} wait")
+            orden(f"play {alias}")
+            modo = ctypes.create_unicode_buffer(32)
+            while not _callar.is_set():  # suena hasta que acaba o le interrumpen
+                mci(f"status {alias} mode", modo, 32, 0)
+                if modo.value != "playing":
+                    break
+                time.sleep(0.05)
         finally:
             mci(f"close {alias}", None, 0, 0)
 
 
 def _decir_windows(texto: str, velocidad: int = 185) -> None:
+    global _motor_windows
     try:
         import pyttsx3
 
@@ -542,11 +579,16 @@ def _decir_windows(texto: str, velocidad: int = 185) -> None:
                 motor.setProperty("voice", voz.id)
                 break
         motor.setProperty("rate", velocidad)
+        _motor_windows = motor
+        if _callar.is_set():
+            return
         motor.say(texto)
         motor.runAndWait()
         motor.stop()
     except Exception as e:
         print(f"(No se pudo usar la voz: {e})")
+    finally:
+        _motor_windows = None
 
 
 class DetectorJarvis:
@@ -775,6 +817,31 @@ class Oido:
             except self.sr.WaitTimeoutError:
                 return None
         return self._texto(audio)
+
+    def vigilar(self, seguir, al_oir) -> None:
+        """Mientras Jarvis trabaja o habla, escucha por si le interrumpes («Jarvis, para», «calla», «Jarvis, mejor
+        abre YouTube»). Abre el micrófono otra vez, en paralelo.
+        seguir(): False para acabar. al_oir(texto) -> True si era una interrupción (entonces deja de vigilar)."""
+        if self.local:  # con «Hey Jarvis» en el PC: su modelo no se confunde con la voz de Jarvis por los altavoces
+            texto = self.esperar_jarvis(lambda: not seguir())
+            if texto and seguir():
+                al_oir(texto)
+            return
+        rec = self.sr.Recognizer()
+        rec.dynamic_energy_threshold = True  # se adapta solo al volumen de su propia voz por los altavoces
+        rec.energy_threshold = max(self.rec.energy_threshold, 300)
+        rec.pause_threshold = 0.5
+        with self.sr.Microphone() as fuente:
+            while seguir():
+                try:
+                    audio = rec.listen(fuente, timeout=1, phrase_time_limit=5)
+                except self.sr.WaitTimeoutError:
+                    continue
+                if not seguir():
+                    return
+                texto = self._texto(audio)
+                if texto and seguir() and al_oir(texto):
+                    return
 
     def _texto(self, audio) -> str | None:
         w = self.whisper
