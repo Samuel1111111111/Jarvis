@@ -437,6 +437,8 @@ async function abrirAjustes() {
   $("resumen-manana").checked = datosAjustes.resumen_al_encender;
   $("memoria-auto").checked = datosAjustes.memoria_automatica;
   ponerContadorAhorro(datosAjustes.ahorro);
+  $("ultimo-gasto").textContent = datosAjustes.ultimo_gasto
+    ? datosAjustes.ultimo_gasto + " Cada tarea queda apuntada en uso_ia.csv (se abre con Excel)." : "";
   $("modelo-whisper").value = datosAjustes.modelo_whisper || "small";
   alCambiarOido();
   $("ia-local").checked = datosAjustes.ia_local;

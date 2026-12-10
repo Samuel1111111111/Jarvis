@@ -356,9 +356,21 @@ def toca_resumen_al_encender(config: dict) -> bool:
     return True
 
 
+_GASTO = re.compile(r"^(?:cuanto|que) (?:has|ha|hemos) gastado(?: (?:en )?(?:la ultima (?:tarea|orden)|eso|esto))?$|"
+                    r"^(?:cuanto|que) (?:ha )?gast(?:o|ado) (?:la ultima (?:tarea|orden)|eso)$")
+
+
+def orden_gasto(config: dict, orden: str) -> str | None:
+    if not _GASTO.match(_limpiar(orden)):
+        return None
+    import cerebros
+
+    return cerebros.gasto_dicho(cerebros.ULTIMO_GASTO)
+
+
 def orden_sin_ia(config: dict, orden: str) -> str | None:
     """Recordatorios, el tiempo y el resumen: lo que Jarvis contesta solo. None si hay que preguntar a la IA."""
-    for funcion in (orden_recordatorio, orden_resumen, orden_tiempo):
+    for funcion in (orden_recordatorio, orden_resumen, orden_tiempo, orden_gasto):
         respuesta = funcion(config, orden)
         if respuesta:
             return respuesta

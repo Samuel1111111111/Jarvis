@@ -486,6 +486,7 @@ class Api:
             "whisper_instalado": voz.whisper_instalado(),
             "ciudad": c.get("ciudad", ""), "resumen_al_encender": c.get("resumen_al_encender", True),
             "memoria_automatica": c.get("memoria_automatica", True), "ahorro": extras.ahorro_de_hoy(c),
+            "ultimo_gasto": cerebros.gasto_dicho(cerebros.ULTIMO_GASTO) if cerebros.ULTIMO_GASTO else "",
             "rutinas": c.get("rutinas", {}), "memoria": c.get("memoria", []), "tema": c.get("tema", "azul"),
             "voz_motor": c.get("voz_motor", "elevenlabs"), "voz_microsoft": c.get("voz_microsoft", voz.VOZ_POR_DEFECTO),
             "voz_grave": c.get("voz_grave", False), "voz_elevenlabs": c.get("voz_elevenlabs") or voz.VOZ_JARVIS,

@@ -279,6 +279,54 @@ class Cerebro:
         return respuesta
 
 
+# ---------- Cuánto gasta cada orden (para comparar) ----------
+
+ARCHIVO_USO = BASE / "uso_ia.csv"
+ULTIMO_GASTO: dict | None = None
+_COLUMNAS_USO = ["fecha", "motor", "modelo", "esfuerzo", "pasos", "segundos", "tokens_leidos", "de_cache",
+                 "tokens_escritos", "coste_api_usd", "orden"]
+
+
+def apuntar_uso(motor: str, modelo: str, esfuerzo: str, orden: str, datos: dict) -> dict | None:
+    """Apunta en uso_ia.csv lo que ha gastado una orden (lo que dice Claude Code al terminar)."""
+    global ULTIMO_GASTO
+    u = datos.get("usage") or {}
+    if not u:
+        return None
+    cache = int(u.get("cache_read_input_tokens") or 0)
+    fila = {"fecha": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "motor": motor, "modelo": modelo,
+            "esfuerzo": esfuerzo, "pasos": datos.get("num_turns") or "",
+            "segundos": round((datos.get("duration_ms") or 0) / 1000),
+            "tokens_leidos": int(u.get("input_tokens") or 0) + int(u.get("cache_creation_input_tokens") or 0) + cache,
+            "de_cache": cache, "tokens_escritos": int(u.get("output_tokens") or 0),
+            "coste_api_usd": round(float(datos.get("total_cost_usd") or 0), 4),
+            "orden": " ".join(orden.split())[:100]}
+    ULTIMO_GASTO = fila
+    try:
+        import csv
+
+        nuevo = not ARCHIVO_USO.exists()
+        with ARCHIVO_USO.open("a", newline="", encoding="utf-8-sig") as f:
+            escritor = csv.DictWriter(f, fieldnames=_COLUMNAS_USO, delimiter=";")
+            if nuevo:
+                escritor.writeheader()
+            escritor.writerow(fila)
+    except OSError as e:
+        print(f"(No se ha podido apuntar el gasto: {e})")
+    return fila
+
+
+def gasto_dicho(fila: dict | None) -> str:
+    if not fila:
+        return "Todavía no he hecho ninguna tarea con Claude desde que me encendiste."
+    leidos, escritos = fila["tokens_leidos"], fila["tokens_escritos"]
+    cache = round(100 * fila["de_cache"] / leidos) if leidos else 0
+    pasos = f" en {fila['pasos']} pasos" if fila["pasos"] else ""
+    miles = lambda n: f"{n:,}".replace(",", ".")  # 107.420, como se escribe en español
+    return (f"La última tarea{pasos} gastó {miles(leidos)} tokens leídos (el {cache} % de caché) y "
+            f"{miles(escritos)} escritos, con {fila['modelo']}.")
+
+
 class CerebroClaudeCode(Cerebro):
     """Claude con tu plan Pro, a través de Claude Code (sin API de pago)."""
 
@@ -379,6 +427,7 @@ class CerebroClaudeCode(Cerebro):
             orden += ["--name", f"Jarvis: {titulo}"]
         datos = self._ejecutar(orden, f"[Fecha y hora del PC: {_hora()}]\n{texto}")
         self.sesion = datos.get("session_id") or self.sesion
+        apuntar_uso("claude_code", self.modelo, self.esfuerzo, texto, datos)
         return datos["structured_output"]
 
 

@@ -102,6 +102,11 @@ que pueda con ella.
 En *Ajustes → Ahorro* ves cuántas órdenes de hoy han ido sin IA, con la IA de tu PC, con un modelo más ligero o
 con tu IA al completo.
 
+**Cuánto gasta cada tarea** (con Claude): pregunta «Jarvis, **¿cuánto has gastado?**» o mira *Ajustes → Ahorro*.
+Cada tarea queda apuntada en `uso_ia.csv` (se abre con Excel): pasos, tokens leídos (y cuántos de caché, que
+cuestan mucho menos), tokens escritos, modelo y lo que costaría con la API. Sirve para comparar con Claude a secas:
+haz la misma tarea de las dos formas y mira también el porcentaje de uso en claude.ai (*Ajustes → Uso*).
+
 ### El modo gratis
 
 Elige **«Todo gratis»** en `instalar.bat`. Te pide las claves gratis de Groq y Gemini (no piden tarjeta) y
