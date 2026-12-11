@@ -70,7 +70,7 @@ function moverApp({ t, nivel, estado: e }) {
     z: Math.sin(t * 1.7) * 14 * habla * nivel,
   };
   for (const k of ["x", "y", "z"]) inclinacion[k] += (objetivo[k] - inclinacion[k]) * .06;
-  const valor = `rotateX(${inclinacion.x.toFixed(2)}deg) rotateY(${inclinacion.y.toFixed(2)}deg) translateZ(${inclinacion.z.toFixed(1)}px)`;
+  const valor = `perspective(1500px) rotateX(${inclinacion.x.toFixed(2)}deg) rotateY(${inclinacion.y.toFixed(2)}deg) translateZ(${inclinacion.z.toFixed(1)}px)`;
   if (valor !== ultimaInclinacion) { tablero.style.transform = valor; ultimaInclinacion = valor; }
 }
 

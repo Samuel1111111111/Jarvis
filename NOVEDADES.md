@@ -3,6 +3,11 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.6.1
+
+- Arreglado: en la 1.6.0 no se podía escribir en la conversación ni pulsar los atajos (los paneles girados en
+  3D no recibían los clics).
+
 ## 1.6.0
 
 - **El núcleo, en 3D como en la peli**: ahora es una esfera de luz hecha de puntos, con anillos que giran a su

@@ -400,17 +400,19 @@ body[data-sistema="mac"] .barra { padding-left: 84px; }
    Los paneles de los lados se inclinan hacia ti, como pantallas holográficas alrededor de la bola,
    y la ventana entera sigue un poco al ratón y se balancea mientras Jarvis habla (app.js, moverApp). */
 body { perspective: 1500px; perspective-origin: 50% 45%; }
-.tablero { transform-style: preserve-3d; will-change: transform; transition: filter .4s; }
+/* Sin preserve-3d: con él, los paneles girados quedan «detrás» del tablero y no reciben los clics.
+   Cada panel lleva su propia perspectiva (perspective() dentro del transform). */
+.tablero { will-change: transform; transition: filter .4s; }
 .izquierda, .derecha {
   background: linear-gradient(180deg, color-mix(in srgb, var(--acento) 4%, transparent), transparent 40%);
   transition: box-shadow .6s, border-color .6s, transform .6s;
 }
-.izquierda { transform-origin: left center; transform: rotateY(9deg); animation: entrar-izquierda 1.1s cubic-bezier(.2, .8, .2, 1) both; }
-.derecha { transform-origin: right center; transform: rotateY(-9deg); animation: entrar-derecha 1.1s .12s cubic-bezier(.2, .8, .2, 1) both; }
-.centro { transform: translateZ(40px); animation: entrar-centro 1.2s cubic-bezier(.2, .8, .2, 1) both; }
-@keyframes entrar-izquierda { from { transform: rotateY(75deg) translateX(-60px); opacity: 0; } }
-@keyframes entrar-derecha { from { transform: rotateY(-75deg) translateX(60px); opacity: 0; } }
-@keyframes entrar-centro { from { transform: translateZ(-300px); opacity: 0; } }
+.izquierda { transform-origin: left center; transform: perspective(1500px) rotateY(9deg); animation: entrar-izquierda 1.1s cubic-bezier(.2, .8, .2, 1) both; }
+.derecha { transform-origin: right center; transform: perspective(1500px) rotateY(-9deg); animation: entrar-derecha 1.1s .12s cubic-bezier(.2, .8, .2, 1) both; }
+.centro { animation: entrar-centro 1.2s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes entrar-izquierda { from { transform: perspective(1500px) rotateY(75deg) translateX(-60px); opacity: 0; } }
+@keyframes entrar-derecha { from { transform: perspective(1500px) rotateY(-75deg) translateX(60px); opacity: 0; } }
+@keyframes entrar-centro { from { transform: scale(.7); opacity: 0; } }
 
 /* Mientras habla, los bordes de los paneles laten con la voz */
 body[data-estado="hablando"] .izquierda,
