@@ -3,6 +3,19 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.11.0
+
+- **Entiende mejor «Hola, Jarvis».** Cuando Google escribe un nombre inglés sin la s («Hola Harvey»,
+  «oye Jervi»), justo después de un saludo cuenta como «Jarvis».
+- **Diccionario más completo.** Además de las listas de palabras, Jarvis lleva los diccionarios del corrector de
+  LibreOffice en castellano y catalán. Conocen todas las formas de cada verbo, también con pronombres pegados
+  («pónmelo», «búscamelo», «quítamela», «obriu-lo», «recorda'm»). Antes, esas palabras contaban como inventadas,
+  y a veces Jarvis elegía otra frase que no era la que habías dicho.
+  - El de catalán solo se carga si hablas en catalán (ocupa unos 170 MB de memoria).
+- **Whisper ya no tira frases cortas** como «Hola, Jarvis»: antes bastaba con que dudara un poco para
+  descartarlas.
+- Si tienes tarjeta NVIDIA y usas Google, *Ajustes → Cómo te oye* te propone Whisper con el modelo «El mejor».
+
 ## 1.10.0
 
 - **Detectar «Jarvis» en el PC ahora entiende «Jarvis» a secas**, dicho en castellano, en catalán o en inglés.

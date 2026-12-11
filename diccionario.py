@@ -1,15 +1,19 @@
 """Los diccionarios de castellano y catalán: para elegir lo que de verdad has dicho cuando el reconocimiento
 de voz duda, saber en qué lengua hablas y corregir lo que se parece a tus atajos y rutinas.
 
-Las listas (diccionarios/es.txt.gz y ca.txt.gz) traen unas 250.000 palabras en castellano y 135.000 en
-catalán con lo frecuente que es cada una (de wordfreq, CC BY-SA 4.0: ver diccionarios/LEEME.md).
-Se cargan la primera vez que hacen falta, en medio segundo, y se quedan en memoria.
+Dos capas (ver diccionarios/LEEME.md):
+- las listas de wordfreq (es.txt.gz y ca.txt.gz): unas 250.000 palabras en castellano y 135.000 en catalán, con
+  lo frecuente que es cada una;
+- los diccionarios del corrector de LibreOffice (es_ES.zip y ca.zip): saben si una palabra existe aunque sea rara
+  o lleve pronombres pegados («pónmelo», «apágalo», «obriu-lo», «recorda'm»), que en las listas no salen.
+Se cargan al encender Jarvis, por detrás, y se quedan en memoria.
 """
 
 import gzip
 import re
 import threading
 import unicodedata
+from functools import lru_cache
 from pathlib import Path
 
 import plataforma
@@ -19,14 +23,22 @@ CARPETA = plataforma.BASE / "diccionarios"  # en la app empaquetada, dentro de e
 LENGUAS = ("es", "ca")
 DESCONOCIDA = 0.0     # lo que vale una palabra que no está en el diccionario
 SIN_ACENTO = 0.6      # lo que se resta si solo está bien escrita con otros acentos (Google a veces se los come)
+CORRECTA = 2.5        # una palabra que no sale en las listas pero que el corrector da por buena: existe, aunque rara
+CORRECTORES = {"es": "es_ES.zip", "ca": "ca.zip"}
 
 _bloqueo = threading.Lock()
 _frecuencias: dict[str, dict[str, float]] = {}
 _sin_acentos: dict[str, dict[str, float]] = {}
+_correctores: dict[str, object] = {}  # lengua -> diccionario de LibreOffice (spylls), o None si no se puede
+# Con qué lenguas se usa el corrector: el catalán ocupa unos 170 MB de memoria, así que solo si hablas en catalán
+correctores_activos: set[str] = {"es", "ca"}
+_bloqueo_corrector = threading.Lock()
 
 # Lo que el catalán pega delante con apóstrofo (l'ordinador, d'aquí, m'agrada) o detrás (recorda'm, posa'l)
 _ELISION = re.compile(r"^([ldmtsn])'(.+)$")
 _ENCLITICO = re.compile(r"^(.+?)'(m|n|l|ls|hi|ns|t|s)$")
+# Lo que el castellano pega detrás del verbo: búscamelo, quítamela, dáselas, poniéndomelo, decírselo
+_PRONOMBRES_ES = re.compile(r"^(.{2,}?(?:a|e|i|ar|er|ir|ndo|d))((?:me|te|se|nos|os)?(?:lo|la|los|las|le|les|me|te|se|nos|os))$")
 _PALABRA = re.compile(r"[a-záéíóúàèìòùïüñç·'’\-]+", re.IGNORECASE)
 
 
@@ -56,9 +68,43 @@ def _cargar(lengua: str) -> dict[str, float]:
     return _frecuencias[lengua]
 
 
-def precargar() -> None:
-    """Carga los dos diccionarios sin hacer esperar (en un hilo aparte)."""
-    threading.Thread(target=lambda: [_cargar(l) for l in LENGUAS], daemon=True).start()
+def _corrector(lengua: str):
+    """El diccionario de LibreOffice de esa lengua (tarda 1-2 s la primera vez), o None si no está."""
+    with _bloqueo_corrector:
+        if lengua not in _correctores:
+            try:
+                from spylls.hunspell import Dictionary
+
+                _correctores[lengua] = Dictionary.from_zip(str(CARPETA / CORRECTORES[lengua]))
+            except Exception as e:  # sin spylls (instalación vieja) o sin el archivo: solo las listas
+                print(f"(Sin corrector de {lengua}: {e!r})")
+                _correctores[lengua] = None
+    return _correctores[lengua]
+
+
+@lru_cache(maxsize=50000)
+def existe(palabra: str, lengua: str) -> bool:
+    """¿El corrector de LibreOffice da la palabra por buena en esa lengua?"""
+    if lengua not in correctores_activos:
+        return False
+    corrector = _corrector(lengua)
+    if corrector is None or not palabra or len(palabra) > 40:
+        return False
+    try:
+        return bool(corrector.lookup(palabra))
+    except Exception:
+        return False
+
+
+def precargar(idioma: str = "es-ca") -> None:
+    """Carga los diccionarios sin hacer esperar (en un hilo aparte). idioma: el de Ajustes («es-ES», «ca-ES»,
+    «es-ca»…): el corrector solo se carga para las lenguas en que hablas."""
+    idioma = (idioma or "").lower()
+    activas = set(LENGUAS) if idioma == "es-ca" else {idioma[:2]} & set(LENGUAS)
+    correctores_activos.clear()
+    correctores_activos.update(activas)
+    threading.Thread(target=lambda: [_cargar(l) for l in LENGUAS] + [_corrector(l) for l in activas],
+                     daemon=True).start()
 
 
 def palabras(texto: str) -> list[str]:
@@ -66,7 +112,22 @@ def palabras(texto: str) -> list[str]:
 
 
 def frecuencia(palabra: str, lengua: str) -> float:
-    """Lo común que es la palabra en esa lengua (escala zipf: 7 «de», 5 «ordenador», 3 rara, 0 no existe)."""
+    """Lo común que es la palabra en esa lengua (escala zipf: 7 «de», 5 «ordenador», 3 rara, 0 no existe).
+    Si las listas no la tienen (o la tienen como rarísima) pero el corrector la da por buena, vale CORRECTA."""
+    z = _en_listas(palabra, lengua)
+    if z < CORRECTA and (_verbo_con_pronombres(palabra, lengua) or existe(palabra, lengua)):
+        return CORRECTA
+    return z
+
+
+def _verbo_con_pronombres(palabra: str, lengua: str) -> bool:
+    """«búscamelo», «quítamela»: un verbo común con pronombres detrás (el corrector no los tiene todos)."""
+    if lengua != "es" or not (m := _PRONOMBRES_ES.match(palabra)):
+        return False
+    return _sin_acentos[lengua].get(_quitar_acentos(m.group(1)), 0) >= 3  # búsca(melo) -> busca
+
+
+def _en_listas(palabra: str, lengua: str) -> float:
     d = _cargar(lengua)
     if palabra in d:
         return d[palabra]

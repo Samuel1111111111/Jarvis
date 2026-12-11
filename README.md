@@ -345,7 +345,9 @@ de una frase a otra:
 ### Cómo acierta las palabras
 
 Jarvis lleva dentro los diccionarios completos de castellano (unas 248.000 palabras) y de catalán (unas 136.000),
-con lo común que es cada palabra. Funcionan sin internet. Con ellos:
+con lo común que es cada palabra. Además lleva los del corrector de LibreOffice, que conocen todas las formas de
+cada verbo, también con pronombres pegados («pónmelo», «búscamelo», «obriu-lo», «recorda'm»). Funcionan sin
+internet. Con ellos:
 
 - **Elige la frase con sentido.** Cuando el reconocimiento duda entre varias frases («obre el mudel de chars as
   locals» u «obre el Moodle de xarxes locals»), se queda con la que está hecha de palabras de verdad en ese
@@ -359,6 +361,10 @@ con lo común que es cada palabra. Funcionan sin internet. Con ellos:
 
 Cuantos más atajos y rutinas tengas, mejor te entiende: por ejemplo, si creas el atajo «moodle», ya no lo
 confundirá.
+
+Los diccionarios solo eligen entre lo que ha entendido el reconocimiento de voz. Si con Google sigue
+confundiendo palabras y tienes tarjeta NVIDIA, prueba *Ajustes → Cómo te oye → Whisper*, con el modelo
+«El mejor»: entiende mejor el catalán y los nombres.
 
 ## La pantalla principal
 
@@ -732,8 +738,10 @@ sessió iniciada (Moodle, Gmail…), fa servir programes, gestiona els fitxers, 
 
 MIT. Puedes usarlo, cambiarlo y compartirlo.
 
-Los diccionarios de `diccionarios/` salen de [wordfreq](https://github.com/rspeer/wordfreq), de Robyn Speer, y
-tienen la licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Más detalles en
+Las listas de palabras de `diccionarios/` (`es.txt.gz` y `ca.txt.gz`) salen de
+[wordfreq](https://github.com/rspeer/wordfreq), de Robyn Speer, y tienen la licencia
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Los correctores (`es_ES.zip` y `ca.zip`) son los
+de LibreOffice (RLA-ES y Softcatalà), con sus licencias libres. Más detalles en
 [diccionarios/LEEME.md](diccionarios/LEEME.md).
 
 El modelo `modelos/jarvis_es.onnx` es de Jarvis (MIT). Cómo se entrenó, en [modelos/LEEME.md](modelos/LEEME.md).

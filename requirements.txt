@@ -16,3 +16,4 @@ pypdf>=5.0
 ddgs>=9.0
 openwakeword==0.4.0  # «Hey Jarvis» en el PC (trae el modelo dentro)
 edge-tts>=7.0  # voces de Microsoft (gratis)
+spylls>=0.1.7  # los diccionarios de LibreOffice: todas las formas de cada palabra (ver diccionarios/LEEME.md)

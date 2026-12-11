@@ -20,6 +20,7 @@ edge-tts>=7.0
 pynput>=1.7  # las teclas rápidas
 miniaudio>=1.59  # el audio en Linux
 faster-whisper>=1.0  # oírte en el PC (en Windows se instala aparte, si quieres)
+spylls>=0.1.7  # los diccionarios de LibreOffice (todas las formas de cada palabra)
 python-xlib>=0.33; sys_platform == "linux"
 pyobjc-framework-Quartz>=10; sys_platform == "darwin"
 # openwakeword (el «Hey Jarvis» del PC) se instala sin sus dependencias (en Linux pediría tflite, que no hay

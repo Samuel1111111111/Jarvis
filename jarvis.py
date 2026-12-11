@@ -977,7 +977,7 @@ class Api:
             "voz_motor": c.get("voz_motor", "elevenlabs"), "voz_microsoft": c.get("voz_microsoft", voz.VOZ_POR_DEFECTO),
             "voz_grave": c.get("voz_grave", False), "voz_elevenlabs": c.get("voz_elevenlabs") or voz.VOZ_JARVIS,
             "voz_elevenlabs_nombre": c.get("voz_elevenlabs_nombre") or "Jarvis", "voces_microsoft": voz.VOCES_MICROSOFT,
-            "voz_local_instalada": voz.voz_local_instalada(),
+            "voz_local_instalada": voz.voz_local_instalada(), "nvidia": voz.hay_nvidia(),
             "tiene_clave": {m: bool(claves.get(m)) for m in self.CLAVES},
             # Cómo acaba cada clave guardada, para saber cuál es sin enseñarla entera
             "final_clave": {m: claves[m].strip()[-4:] for m in self.CLAVES if len((claves.get(m) or "").strip()) > 8},
@@ -1163,6 +1163,7 @@ class Api:
         threading.Thread(target=voz.preparar_voz_local, args=(a.config, a.claves), daemon=True).start()
         if a.oido is not None:
             a.oido.idioma = a.config["idioma"]
+            diccionario.precargar(a.config["idioma"])
             a.preparar_oido()  # tus atajos y rutinas nuevos, a su vocabulario
             a.oido.usar_detector(a.config["detector_local"])
             anterior = a.oido.whisper

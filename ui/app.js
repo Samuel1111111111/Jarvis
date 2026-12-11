@@ -584,7 +584,9 @@ function alCambiarOido() {
   const whisper = $("oido-motor").value === "whisper";
   $("modelo-whisper").hidden = !whisper;
   $("ayuda-oido").textContent = !whisper
-    ? "Tu voz se envía a Google para pasarla a texto. Gratis, pero con internet."
+    ? (datosAjustes.nvidia && datosAjustes.whisper_instalado
+      ? "Tu voz se envía a Google para pasarla a texto. Tienes tarjeta NVIDIA: con Whisper y el modelo «El mejor» te entenderá mejor, sobre todo en catalán y con nombres, y sin internet. Si te contesta lento, elige el modelo «Normal»."
+      : "Tu voz se envía a Google para pasarla a texto. Gratis, pero con internet.")
     : datosAjustes.whisper_instalado
       ? "Tu voz no sale del PC. La primera vez descarga el modelo (de 150 MB a 1,6 GB según el que elijas) y al encender tarda unos segundos en cargarse; mientras, usa Google."
       : (datosAjustes.sistema || "windows") === "windows"

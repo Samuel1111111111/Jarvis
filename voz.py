@@ -1088,8 +1088,11 @@ class Whisper:
         return elegido["texto"]
 
     def _limpiar(self, segmentos) -> str | None:
+        # Se tira si parece silencio (como hace Whisper: poco seguro de que hay voz Y de lo que ha escrito) o si es
+        # un disparate. Antes bastaba una de las dos, y se perdían frases cortas como «Hola, Jarvis».
         partes = [s.text.strip() for s in segmentos
-                  if s.no_speech_prob < 0.6 and s.avg_logprob > -1.0 and not self.INVENTADAS.search(s.text)]
+                  if not (s.no_speech_prob > 0.6 and s.avg_logprob < -1.0) and s.avg_logprob > -1.6
+                  and not self.INVENTADAS.search(s.text)]
         texto = " ".join(p for p in partes if p).strip()
         return texto or None
 
@@ -1124,7 +1127,7 @@ class Oido:
         # Tus atajos, rutinas y programas: se reconocen mejor y se corrigen hacia ellas («mudel» → «moodle»)
         self.vocabulario: set[str] = set()
         self.ultimo_idioma = ""  # «es» o «ca»: en cuál le hablaste la última vez (con castellano y catalán)
-        diccionario.precargar()
+        diccionario.precargar(idioma)
         self.nivel_detector = "alta"
         self.usar_detector(detector_local)
 

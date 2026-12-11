@@ -96,14 +96,18 @@ def _distancia(a: str, b: str) -> float:
     return anterior[-1]
 
 
-def parece_jarvis(trozo: str, nivel: str = "normal", al_principio: bool = False) -> bool:
-    """¿Este trozo (una palabra, o dos juntas: «jar vis») suena a «Jarvis»?"""
+def parece_jarvis(trozo: str, nivel: str = "normal", al_principio: bool = False, tras_saludo: bool = False) -> bool:
+    """¿Este trozo (una palabra, o dos juntas: «jar vis») suena a «Jarvis»? tras_saludo: va justo después de
+    «hola», «oye»… al principio de la frase (ahí casi seguro que es el nombre)."""
     s = sonido(trozo)
     if nivel == "estricta":
         return s == JARVIS
     if not 5 <= len(s) <= 8:  # con menos, ya es otra palabra: «javi», «xavi», «ya vi»
         return False
     d = _distancia(s, JARVIS)
+    if tras_saludo and s[-1] in VOCALES:
+        # Tras «hola», Google escribe a veces un nombre inglés sin la s: «Hola Harvey», «oye Jervi»
+        d = min(d, _distancia(s + "S", JARVIS))
     if d <= LIMITE.get(nivel, 0.9):
         return True
     # Más lejos solo si va al principio de la frase y empieza y acaba como «Jarvis» (j… …s): «harveys», «yerbis»
@@ -129,11 +133,12 @@ def quitar_palabra_clave(texto: str, claves: list[str], nivel: str = "normal") -
     for i, palabra in enumerate(limpias):
         delante = [p for p in limpias[:i] if p not in SALUDOS]
         al_principio = not delante
+        tras_saludo = al_principio and i > 0
         if i + 1 < len(limpias) and parece_jarvis(palabra + limpias[i + 1], nivel, al_principio) \
                 and not parece_jarvis(palabra, nivel, al_principio):
             if len(palabra) <= 4:  # «jar vis», no dos palabras normales que juntas se parezcan
                 return " ".join(palabras[i + 2:]).strip(" ,.")
-        if parece_jarvis(palabra, nivel, al_principio):
+        if parece_jarvis(palabra, nivel, al_principio, tras_saludo):
             return " ".join(palabras[i + 1:]).strip(" ,.")
     return None
 
