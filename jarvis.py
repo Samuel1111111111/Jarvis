@@ -457,6 +457,14 @@ class App:
         """Lo que va después de «Jarvis» (aunque Google lo haya escrito mal), o None si no lo ha dicho."""
         return despertar.quitar_palabra_clave(texto, self.config["palabras_clave"], self.nivel_jarvis())
 
+    def _es_para_jarvis(self, texto: str):
+        """False si no dice «Jarvis»; "solo" si es solo «Jarvis» (o «hola Jarvis»): la orden puede venir en la
+        frase siguiente; True si lleva la orden."""
+        orden = self.quitar_jarvis(texto)
+        if orden is None:
+            return False
+        return "solo" if not orden or normalizar(orden) in ("hola", "hey", "oye") else True
+
     def nivel_jarvis(self) -> str:
         nivel = self.config.get("sensibilidad_jarvis", "alta")
         return nivel if nivel in despertar.NIVELES else "alta"
@@ -539,8 +547,14 @@ class App:
                 # «Hey Jarvis» se detecta en el PC: no sale nada a internet hasta oírlo
                 texto = self.oido.esperar_jarvis(lambda: self.pausado or self.saliendo or not self.oido.local
                                                  or time.time() < self.escucha_manual_hasta or self.dictando)
-            else:
+            elif manual or self.oido.local or not hasattr(self.oido, "esperar_frase_para_jarvis"):
                 texto = self.oido.escuchar(espera=8 if self.oido.local else None)
+            else:
+                # Sin parar de escuchar mientras pasa a texto lo anterior: así no se pierde el «Jarvis»
+                texto = self.oido.esperar_frase_para_jarvis(
+                    lambda: (self.pausado or self.saliendo or self.dictando or self.oido.local
+                             or time.time() < self.escucha_manual_hasta),
+                    self._es_para_jarvis, lambda t: self.emitir({"tipo": "oido", "texto": t}))
             if not texto or self.pausado:
                 continue
             if self.dictando:  # ha empezado a dictar (con la tecla) mientras escuchaba

@@ -645,23 +645,41 @@ def _decir_windows(texto: str, velocidad: int = 185) -> None:
 
 
 class DetectorJarvis:
-    """Oye «Hey Jarvis» con un modelo pequeño que funciona en el PC, sin internet."""
+    """Oye «Jarvis» con modelos pequeños que funcionan en el PC, sin internet (openWakeWord):
+    - «hey_jarvis», el oficial de openWakeWord: «Hey Jarvis» pronunciado en inglés;
+    - «jarvis_es», entrenado para Jarvis (ver modelos/LEEME.md): «Jarvis» a secas y dicho en castellano («járvis»,
+      con la j de jamón), en catalán o en inglés. Los de otros proyectos solo entienden la pronunciación inglesa."""
 
     MUESTRAS = 1280  # trozos de 80 ms a 16 kHz, lo que espera el modelo
     FRECUENCIA = 16000
-    # Según Ajustes → «Cómo de fácil reacciona a Jarvis» (el modelo da de 0 a 1 lo seguro que está)
-    UMBRALES = {"alta": 0.3, "normal": 0.45, "estricta": 0.6}
+    PROPIO = BASE / "modelos" / "jarvis_es.onnx"
+    # Según Ajustes → «Cómo de fácil reacciona a Jarvis» (cada modelo da de 0 a 1 lo seguro que está)
+    UMBRALES = {"alta": {"hey_jarvis": 0.3, "jarvis_es": 0.5},
+                "normal": {"hey_jarvis": 0.45, "jarvis_es": 0.7},
+                "estricta": {"hey_jarvis": 0.6, "jarvis_es": 0.85}}
 
-    def __init__(self, umbral: float = 0.3):
+    def __init__(self, nivel: str = "alta"):
         import numpy
         import openwakeword
         import pyaudio
         from openwakeword.model import Model
 
         self.np, self.pyaudio = numpy, pyaudio
-        self.modelo = Model(wakeword_model_paths=[openwakeword.models["hey_jarvis"]["model_path"]])
+        rutas = [openwakeword.models["hey_jarvis"]["model_path"]]
+        if self.PROPIO.exists():
+            rutas.append(str(self.PROPIO))
+        self.modelo = Model(wakeword_model_paths=rutas)
         self.pa = pyaudio.PyAudio()
-        self.umbral = umbral
+        self.nivel = nivel
+
+    def salta(self, predicciones: dict) -> bool:
+        """¿Algún modelo está bastante seguro de haber oído «Jarvis»?"""
+        umbrales = self.UMBRALES.get(self.nivel, self.UMBRALES["alta"])
+        for nombre, valor in predicciones.items():
+            clave = "hey_jarvis" if nombre.startswith("hey_jarvis") else "jarvis_es"
+            if valor >= umbrales[clave]:
+                return True
+        return False
 
     def _volumen(self, x) -> float:
         return float(self.np.sqrt(self.np.mean(x.astype(self.np.float32) ** 2)))
@@ -678,7 +696,7 @@ class DetectorJarvis:
             while not parar():
                 x = np.frombuffer(flujo.read(self.MUESTRAS, exception_on_overflow=False), dtype=np.int16)
                 volumenes = (volumenes + [self._volumen(x)])[-60:]
-                if max(self.modelo.predict(x).values(), default=0) >= self.umbral:
+                if self.salta(self.modelo.predict(x)):
                     ruido = float(np.median(volumenes)) if volumenes else 0.0
                     audio = self._grabar_orden(flujo, umbral_voz=max(ruido * 2.5, 300.0))
                     self.modelo.reset()
@@ -827,6 +845,8 @@ class Oido:
 
     vocabulario: set[str] | frozenset = frozenset()
     ultimo_idioma = ""
+    umbral_base = 300.0
+    _a_texto = threading.Semaphore(3)
 
     def __init__(self, idioma: str, detector_local: bool = False, motor: str = "google", modelo_whisper: str = "small"):
         import speech_recognition as sr
@@ -841,6 +861,8 @@ class Oido:
         self.mic = sr.Microphone()
         with self.mic as fuente:
             self.rec.adjust_for_ambient_noise(fuente, duration=1)
+        self.umbral_base = self.rec.energy_threshold  # el ruido de tu habitación al encender
+        self._a_texto = threading.Semaphore(1 if motor == "whisper" else 3)  # cuántas frases se pasan a la vez
         self.detector: DetectorJarvis | None = None
         self.error_detector: str | None = None
         # Entre las frases que duda Google, cuál se queda (jarvis.py elige la que tenga «Jarvis»)
@@ -849,7 +871,7 @@ class Oido:
         self.vocabulario: set[str] = set()
         self.ultimo_idioma = ""  # «es» o «ca»: en cuál le hablaste la última vez (con castellano y catalán)
         diccionario.precargar()
-        self.umbral = DetectorJarvis.UMBRALES["alta"]
+        self.nivel_detector = "alta"
         self.usar_detector(detector_local)
 
     def usar_whisper(self, activar: bool, modelo: str = "small") -> None:
@@ -869,17 +891,17 @@ class Oido:
             self.detector = None
         elif self.detector is None:
             try:
-                self.detector = DetectorJarvis(self.umbral)
+                self.detector = DetectorJarvis(self.nivel_detector)
             except Exception as e:
                 print(f"(No se pudo cargar el detector de «Hey Jarvis»: {e!r})")
                 self.error_detector = ("No he podido preparar la detección de «Hey Jarvis» en el PC; sigo con la "
                                        f"normal. Para arreglarlo, {REINSTALAR}.")
 
     def umbral_detector(self, nivel: str) -> None:
-        """Lo fácil que salta «Hey Jarvis» en el PC: más bajo, salta aunque no lo digas perfecto."""
-        self.umbral = DetectorJarvis.UMBRALES.get(nivel, DetectorJarvis.UMBRALES["alta"])
+        """Lo fácil que salta «Jarvis» en el PC: más fácil, salta aunque no lo digas perfecto."""
+        self.nivel_detector = nivel if nivel in DetectorJarvis.UMBRALES else "alta"
         if self.detector is not None:
-            self.detector.umbral = self.umbral
+            self.detector.nivel = self.nivel_detector
 
     def esperar_jarvis(self, parar) -> str | None:
         """Escucha en el PC hasta oír «Hey Jarvis»; solo lo que dices después se pasa a texto.
@@ -890,7 +912,62 @@ class Oido:
         texto = self._texto(self.sr.AudioData(audio, DetectorJarvis.FRECUENCIA, 2)) if audio else None
         return f"jarvis {texto}" if texto else "jarvis"
 
+    def _no_ensordecer(self) -> None:
+        """El umbral de volumen se adapta solo, pero con la voz de Jarvis por los altavoces o con música sube y sube
+        hasta que ya no te oye si no gritas: no se le deja pasar de unas veces el ruido de tu habitación."""
+        techo = max(self.umbral_base * 3, 600)
+        if self.rec.energy_threshold > techo:
+            self.rec.energy_threshold = techo
+
+    def esperar_frase_para_jarvis(self, parar, es_para_jarvis, al_oir=lambda texto: None) -> str | None:
+        """Mientras espera «Jarvis»: graba frase tras frase sin dejar de escuchar mientras la anterior se pasa a texto.
+        Antes, lo que dijeras mientras Google (o Whisper) pensaba se perdía, y era justo cuando decías «Jarvis».
+        Devuelve la primera frase que es para Jarvis (si solo dijiste «Jarvis» y seguiste hablando, con lo siguiente
+        pegado: «Jarvis… abre YouTube»), o None si parar() se cumple. Las demás frases van a al_oir."""
+        pendientes: list[dict] = []  # en el orden en que las dijiste
+
+        def pasar_a_texto(frase: dict, audio) -> None:
+            with self._a_texto:
+                try:
+                    frase["texto"] = self._texto(audio)
+                except Exception as e:
+                    print(f"(Oído: {e!r})")
+            frase["listo"].set()
+
+        def siguiente_lista() -> str | None:
+            while pendientes and pendientes[0]["listo"].is_set():
+                texto = pendientes.pop(0)["texto"]
+                if not texto:
+                    continue
+                if not es_para_jarvis(texto):
+                    al_oir(texto)
+                    continue
+                if es_para_jarvis(texto) == "solo" and pendientes:  # «Jarvis» y luego la orden, en otra frase
+                    pendientes[0]["listo"].wait(8)
+                    resto = pendientes.pop(0)["texto"]
+                    if resto:
+                        texto = f"{texto} {resto}"
+                return texto
+            return None
+
+        with self.mic as fuente:
+            while True:
+                texto = siguiente_lista()
+                if texto:
+                    return texto
+                if parar():
+                    return None
+                self._no_ensordecer()
+                try:
+                    audio = self.rec.listen(fuente, timeout=0.5, phrase_time_limit=7)
+                except self.sr.WaitTimeoutError:
+                    continue
+                frase = {"texto": None, "listo": threading.Event()}
+                pendientes.append(frase)
+                threading.Thread(target=pasar_a_texto, args=(frase, audio), daemon=True).start()
+
     def escuchar(self, espera: float | None = None, limite: float = 10) -> str | None:
+        self._no_ensordecer()
         with self.mic as fuente:
             try:
                 audio = self.rec.listen(fuente, timeout=espera, phrase_time_limit=limite)
