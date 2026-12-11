@@ -2,7 +2,7 @@
 
 Voces: la de Jarvis en tu PC (Chatterbox, ilimitada; ver voz_local.py), ElevenLabs (con clave), Microsoft
 (las voces neuronales de Edge, gratis) o la del sistema (sin internet: Windows, macOS o espeak en Linux). Si una falla, se usa la siguiente.
-Opcional: detectar «Hey Jarvis» dentro del PC (openWakeWord), sin enviar nada a internet hasta oírlo.
+Opcional: detectar «Jarvis» dentro del PC (openWakeWord y un modelo propio), sin enviar nada a internet hasta oírlo.
 """
 
 import hashlib
@@ -883,10 +883,12 @@ class DetectorJarvis:
     MUESTRAS = 1280  # trozos de 80 ms a 16 kHz, lo que espera el modelo
     FRECUENCIA = 16000
     PROPIO = BASE / "modelos" / "jarvis_es.onnx"
-    # Según Ajustes → «Cómo de fácil reacciona a Jarvis» (cada modelo da de 0 a 1 lo seguro que está)
-    UMBRALES = {"alta": {"hey_jarvis": 0.3, "jarvis_es": 0.5},
-                "normal": {"hey_jarvis": 0.45, "jarvis_es": 0.7},
-                "estricta": {"hey_jarvis": 0.6, "jarvis_es": 0.85}}
+    # Según Ajustes → «Cómo de fácil reacciona a Jarvis»: (umbral, veces seguidas). Cada modelo da cada 80 ms de
+    # 0 a 1 lo seguro que está. Los de jarvis_es salen de probarlo con voces que no oyó al entrenar (modelos/LEEME.md)
+    UMBRALES = {"alta": {"hey_jarvis": (0.3, 1), "jarvis_es": (0.9, 2)},
+                "normal": {"hey_jarvis": (0.45, 1), "jarvis_es": (0.98, 2)},
+                "estricta": {"hey_jarvis": (0.6, 1), "jarvis_es": (0.995, 3)}}
+    ANTES = 2.5  # segundos que guarda de lo último que has dicho, para comprobar que era «Jarvis»
 
     def __init__(self, nivel: str = "alta"):
         import numpy
@@ -901,36 +903,58 @@ class DetectorJarvis:
         self.modelo = Model(wakeword_model_paths=rutas)
         self.pa = pyaudio.PyAudio()
         self.nivel = nivel
+        self._seguidas: dict[str, int] = {}
+        self.comprobar = False  # lo ha oído el modelo propio: hay que comprobar con el texto que era «Jarvis»
 
-    def salta(self, predicciones: dict) -> bool:
-        """¿Algún modelo está bastante seguro de haber oído «Jarvis»?"""
+    def salta(self, predicciones: dict) -> str | None:
+        """¿Algún modelo está bastante seguro de haber oído «Jarvis»? Devuelve cuál («hey_jarvis» o «jarvis_es»)."""
         umbrales = self.UMBRALES.get(self.nivel, self.UMBRALES["alta"])
         for nombre, valor in predicciones.items():
             clave = "hey_jarvis" if nombre.startswith("hey_jarvis") else "jarvis_es"
-            if valor >= umbrales[clave]:
-                return True
-        return False
+            umbral, veces = umbrales[clave]
+            self._seguidas[clave] = self._seguidas.get(clave, 0) + 1 if valor >= umbral else 0
+            if self._seguidas[clave] >= veces:
+                return clave
+        return None
+
+    def reiniciar(self) -> None:
+        """Olvida lo oído. reset() de openWakeWord solo borra las predicciones, no el audio que tiene en memoria:
+        sin esto, al volver a escuchar, el «Jarvis» de antes lo hacía saltar otra vez él solo."""
+        silencio = self.np.zeros(self.MUESTRAS, dtype=self.np.int16)
+        for _ in range(30):  # 2,4 s de silencio: más de lo que mira el modelo
+            self.modelo.predict(silencio)
+        self.modelo.reset()
+        self._seguidas.clear()
 
     def _volumen(self, x) -> float:
         return float(self.np.sqrt(self.np.mean(x.astype(self.np.float32) ** 2)))
 
     def esperar(self, parar) -> bytes | None:
-        """Espera a oír «Hey Jarvis». Devuelve el audio de lo que dice justo después (b"" si se calla),
+        """Espera a oír «Jarvis» o «Hey Jarvis». Devuelve el audio de lo que dice justo después (b"" si se calla;
+        si hay que comprobar el «Jarvis», con los últimos segundos delante),
         o None si parar() se cumple antes."""
         np = self.np
         flujo = self.pa.open(format=self.pyaudio.paInt16, channels=1, rate=self.FRECUENCIA, input=True,
                              frames_per_buffer=self.MUESTRAS)
         try:
-            self.modelo.reset()
+            self.reiniciar()
             volumenes: list[float] = []  # de los últimos segundos: para saber qué es silencio en esta habitación
+            previo: list[bytes] = []  # lo último que ha oído (ANTES segundos)
+            cabe = int(self.ANTES * self.FRECUENCIA / self.MUESTRAS)
             while not parar():
-                x = np.frombuffer(flujo.read(self.MUESTRAS, exception_on_overflow=False), dtype=np.int16)
+                datos = flujo.read(self.MUESTRAS, exception_on_overflow=False)
+                x = np.frombuffer(datos, dtype=np.int16)
+                previo = (previo + [datos])[-cabe:]
                 volumenes = (volumenes + [self._volumen(x)])[-60:]
-                if self.salta(self.modelo.predict(x)):
+                cual = self.salta(self.modelo.predict(x))
+                if cual:
                     ruido = float(np.median(volumenes)) if volumenes else 0.0
                     audio = self._grabar_orden(flujo, umbral_voz=max(ruido * 2.5, 300.0))
-                    self.modelo.reset()
-                    return audio
+                    self.reiniciar()
+                    # «Hey Jarvis» casi nunca salta en falso. El propio, con nombres parecidos («Travis», «Javier»)
+                    # sí puede: se pasa a texto también el «Jarvis» y se comprueba que lo has dicho
+                    self.comprobar = cual == "jarvis_es"
+                    return b"".join(previo) + audio if self.comprobar else audio
             return None
         finally:
             flujo.stop_stream()
@@ -938,7 +962,7 @@ class DetectorJarvis:
 
     def _grabar_orden(self, flujo, umbral_voz: float, espera: float = 1.5, pausa: float = 0.8,
                       limite: float = 10) -> bytes:
-        """Graba lo que dice después de «Hey Jarvis», hasta que hace una pausa."""
+        """Graba lo que dice después de «Jarvis», hasta que hace una pausa."""
         np = self.np
         trozo_s = self.MUESTRAS / self.FRECUENCIA
         grabado, hablando, silencio, tiempo = [], False, 0.0, 0.0
@@ -955,7 +979,7 @@ class DetectorJarvis:
                 if silencio >= pausa:
                     break
             elif tiempo >= espera:
-                break  # solo ha dicho «Hey Jarvis»
+                break  # solo ha dicho «Jarvis»
         return b"".join(grabado)
 
 
@@ -1112,7 +1136,7 @@ class Oido:
 
     @property
     def local(self) -> bool:
-        """¿Espera «Hey Jarvis» dentro del PC?"""
+        """¿Espera «Jarvis» dentro del PC?"""
         return self.detector is not None
 
     def usar_detector(self, activar: bool) -> None:
@@ -1123,8 +1147,8 @@ class Oido:
             try:
                 self.detector = DetectorJarvis(self.nivel_detector)
             except Exception as e:
-                print(f"(No se pudo cargar el detector de «Hey Jarvis»: {e!r})")
-                self.error_detector = ("No he podido preparar la detección de «Hey Jarvis» en el PC; sigo con la "
+                print(f"(No se pudo cargar el detector de «Jarvis»: {e!r})")
+                self.error_detector = ("No he podido preparar la detección de «Jarvis» en el PC; sigo con la "
                                        f"normal. Para arreglarlo, {REINSTALAR}.")
 
     def umbral_detector(self, nivel: str) -> None:
@@ -1134,12 +1158,16 @@ class Oido:
             self.detector.nivel = self.nivel_detector
 
     def esperar_jarvis(self, parar) -> str | None:
-        """Escucha en el PC hasta oír «Hey Jarvis»; solo lo que dices después se pasa a texto.
-        Devuelve «jarvis <orden>» (o «jarvis» si no ha dicho nada más), o None si parar() se cumple."""
+        """Escucha en el PC hasta oír «Jarvis» o «Hey Jarvis»; hasta entonces no se envía nada.
+        Con «Hey Jarvis» solo se pasa a texto lo que dices después: devuelve «jarvis <orden>» (o «jarvis»).
+        Con «Jarvis» se pasa a texto también el «Jarvis», para comprobarlo: devuelve el texto tal cual (la app
+        busca en él «Jarvis» y, si no está, no hace caso). None si parar() se cumple."""
         audio = self.detector.esperar(parar)
         if audio is None:
             return None
         texto = self._texto(self.sr.AudioData(audio, DetectorJarvis.FRECUENCIA, 2)) if audio else None
+        if self.detector.comprobar:
+            return texto or ""  # va con el «Jarvis»: si no lo has dicho, la app no le hace caso
         return f"jarvis {texto}" if texto else "jarvis"
 
     def _no_ensordecer(self) -> None:

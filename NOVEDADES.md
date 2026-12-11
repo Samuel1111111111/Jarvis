@@ -3,6 +3,19 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.10.0
+
+- **Detectar «Jarvis» en el PC ahora entiende «Jarvis» a secas**, dicho en castellano, en catalán o en inglés.
+  Antes había que decir «Hey Jarvis» en inglés: dicho en castellano, lo oía entre 1 y 4 veces de cada 100.
+  - Lleva un modelo propio entrenado para Jarvis: con voces que no oyó al entrenar, acierta el 96 % de las veces
+    en castellano y el 90 % en catalán.
+  - Para no activarse con «Travis» o «Javier», cuando cree oír «Jarvis» pasa a texto esos últimos segundos y
+    comprueba que lo has dicho.
+  - *Cómo de fácil reacciona a «Jarvis»* también ajusta lo seguro que tiene que estar.
+  - Cómo se entrenó y cómo se probó: [modelos/LEEME.md](modelos/LEEME.md).
+- Arreglado: después de oír «Jarvis», el detector del PC podía volver a saltar solo, porque se quedaba con el
+  «Jarvis» anterior en memoria.
+
 ## 1.9.1
 
 - **La voz de Jarvis en tu PC usa de verdad tu tarjeta NVIDIA.** A veces se instalaba la versión de PyTorch

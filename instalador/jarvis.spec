@@ -18,7 +18,7 @@ RAIZ = Path(SPECPATH).parent  # noqa: F821 (lo pone PyInstaller)
 ES_MAC = sys.platform == "darwin"
 VERSION = (RAIZ / "VERSION").read_text().strip()
 
-datos = [(str(RAIZ / "ui"), "ui"), (str(RAIZ / "diccionarios"), "diccionarios"), (str(RAIZ / "config.json"), "."),
+datos = [(str(RAIZ / "ui"), "ui"), (str(RAIZ / "diccionarios"), "diccionarios"), (str(RAIZ / "modelos"), "modelos"), (str(RAIZ / "config.json"), "."),
          (str(RAIZ / "VERSION"), ".")]
 for paquete in ("openwakeword", "faster_whisper", "speech_recognition", "webview", "edge_tts", "certifi"):
     datos += collect_data_files(paquete)

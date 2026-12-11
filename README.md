@@ -63,7 +63,7 @@ te avisa, te pone música… Con tu plan de Claude o de ChatGPT, o **totalmente 
 - **Memoria**: «Jarvis, recuerda que la clase de Xarxes es los martes» y lo tendrá en cuenta siempre.
 - **Recordatorios y temporizadores**: «Jarvis, avísame en 10 minutos de sacar la pizza».
 - **Resumen del día**: «Jarvis, buenos días» y te dice la hora, el tiempo y tus recordatorios de hoy.
-- Opcional: detecta **«Hey Jarvis»** dentro del PC, sin enviar nada a internet hasta oírlo.
+- Opcional: detecta **«Jarvis»** dentro del PC (en castellano, catalán o inglés), sin enviar nada a internet hasta oírlo.
 - **Tecla para hablarle** sin decir «Jarvis» (Ctrl + Alt + J), aunque la ventana esté escondida.
 - **Dictado**: «Jarvis, dicta» y todo lo que digas se escribe donde tengas el cursor (Word, el correo, el Moodle,
   WhatsApp…), en castellano o en catalán, sin gastar IA. También con la tecla Ctrl + Alt + D.
@@ -491,11 +491,13 @@ Botón de la rueda (arriba a la derecha):
   comprueba que es exactamente la publicada en GitHub (su huella SHA-256) y la instala cuando llevas 5 minutos
   sin usarlo; luego se vuelve a abrir solo. En Linux sale el botón **Actualizar** arriba (pide tu contraseña).
   Con **Buscar ahora** lo miras al momento. Tus ajustes, claves y lo que recuerda no se tocan.
-- **Detectar «Hey Jarvis» en el PC, sin internet** (beta, apagado por defecto): mientras espera, no envía nada
-  a ningún sitio y responde más rápido. Hay que decir **«Hey Jarvis»** pronunciado en inglés («jei yárvis»):
-  «Jarvis» a secas, o dicho a la española («jarvis» con la j de «jamón»), casi no lo reconoce. Usa
-  [openWakeWord](https://github.com/dscripka/openWakeWord) y su modelo «hey jarvis». Si no te entiende bien,
-  apágalo y vuelve a «Jarvis» a secas.
+- **Detectar «Jarvis» en el PC, sin internet** (beta, apagado por defecto): mientras espera, no envía nada
+  a ningún sitio y responde más rápido. Basta con **«Jarvis»**, dicho en castellano (con la j de «jamón»), en
+  catalán o en inglés, o con «Hey Jarvis». Usa [openWakeWord](https://github.com/dscripka/openWakeWord) con dos
+  modelos: el suyo de «hey jarvis» y uno propio entrenado para Jarvis (ver [modelos/LEEME.md](modelos/LEEME.md)).
+  - Cuando cree oír «Jarvis» con el modelo propio, pasa a texto también esos últimos segundos para comprobar
+    que de verdad lo has dicho. Así, «Travis» o «Javier» no lo activan.
+  - *Cómo de fácil reacciona a «Jarvis»* también cambia lo seguro que tiene que estar.
 - **Ahorro**: modelo según lo difícil que sea, lo fácil con la IA de tu PC, reservas cuando se acaba el uso de tu
   IA (con sus claves gratis) y el contador de lo que has ahorrado hoy. Ver [Gastar menos](#gastar-menos-y-el-modo-gratis).
 - **Tu día**: tu ciudad (para el tiempo), el resumen al encender por la mañana y la memoria automática.
@@ -616,8 +618,8 @@ Botón de la rueda (arriba a la derecha):
   - **Falta el permiso «Text to Speech»**: crea una clave nueva con ese permiso.
 - **Tarda en empezar a hablar**: habla frase a frase, así que la primera suena enseguida. Con la voz de Jarvis
   en tu PC y sin tarjeta NVIDIA, cada frase tarda unos segundos en prepararse; con ElevenLabs o Microsoft no.
-- **Con «Detectar Hey Jarvis en el PC» no reacciona**: di «Hey Jarvis» en inglés y seguido, o apaga la opción
-  en Ajustes para volver a «Jarvis» a secas.
+- **Con «Detectar «Jarvis» en el PC» no reacciona**: di «Jarvis» claro y seguido, o pon *Cómo de fácil
+  reacciona a «Jarvis»* en *Fácil*. Si aun así no, apaga la opción: sin ella, Jarvis te oye igual.
 - **Una rutina no se activa**: di su nombre tal cual («Jarvis, modo clase»). Si la frase es muy larga, lo toma
   como una orden normal.
 
@@ -629,8 +631,9 @@ Botón de la rueda (arriba a la derecha):
   (o con Whisper, dentro de tu PC, si lo eliges) y se envía a la IA que hayas elegido (con Ollama, la IA no
   sale de tu PC).
 - En el modo normal, para saber si has dicho «Jarvis», las frases que oye se pasan a texto con Google.
-  Con **Detectar «Hey Jarvis» en el PC** encendido, eso se hace dentro de tu PC y solo se envía a Google
-  lo que dices después de «Hey Jarvis».
+  Con **Detectar «Jarvis» en el PC** encendido, eso se hace dentro de tu PC: no se envía nada hasta que
+  oye «Jarvis». Entonces se envían los últimos 2,5 segundos (para comprobar que has dicho «Jarvis») y lo que
+  dices después. Con «Hey Jarvis», solo lo que dices después.
 - Con *Controlar todo el PC* encendido, las capturas de pantalla que hace se envían a la IA elegida
   (con Ollama no salen de tu PC).
 - Para el tiempo, se envía tu ciudad a Open-Meteo (nada más).
@@ -662,7 +665,7 @@ Botón de la rueda (arriba a la derecha):
 | `extras.py` | Recordatorios, el tiempo, el resumen del día, la memoria automática y el contador de ahorro. |
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, comandos (PowerShell, zsh o bash). |
 | `diccionario.py` | Los diccionarios de castellano y catalán: elegir la frase con sentido, saber el idioma y corregir hacia tus palabras. |
-| `voz.py` | Hablar (la voz de Jarvis en tu PC, ElevenLabs, voces de Microsoft con [edge-tts](https://github.com/rany2/edge-tts) o Windows), escuchar (micrófono, con Google o con Whisper en tu PC) y detectar «Hey Jarvis» en el PC (openWakeWord). |
+| `voz.py` | Hablar (la voz de Jarvis en tu PC, ElevenLabs, voces de Microsoft con [edge-tts](https://github.com/rany2/edge-tts) o Windows), escuchar (micrófono, con Google o con Whisper en tu PC) y detectar «Jarvis» en el PC (openWakeWord y el modelo propio de `modelos/`). |
 | `voz_local.py` | La voz de Jarvis en tu PC con Chatterbox. Funciona con su propio Python (`.voz_local`) y Jarvis le pasa las frases. |
 | `instalar.ps1` | El instalador de Windows por pasos: lo usan el asistente (`instalador/jarvis.iss`, Inno Setup) e `instalar.bat`. |
 | `instalador/` | Las apps de Mac y Linux: `jarvis.spec` (PyInstaller, Python incluido), `empaquetar_mac.sh` (.dmg) y `empaquetar_linux.sh` (.deb y .rpm). Las monta GitHub Actions. |
@@ -695,7 +698,7 @@ mouse and keyboard, manages your files, sets reminders, plays your music and mor
   without any AI; easy questions can go to a local model; harder ones get a model picked by difficulty; if
   your quota runs out, it switches to a free AI.
 - **Voice**: Whisper speech recognition on your PC, a custom British-butler voice (local or ElevenLabs) or free
-  Microsoft voices. Optional on-device «Hey Jarvis» wake word and a global push-to-talk key.
+  Microsoft voices. Optional on-device «Jarvis» wake word (Spanish, Catalan and English; custom model) and a global push-to-talk key.
 - **Dictation**: say «Jarvis, dicta» and everything you say is typed wherever your cursor is, with punctuation
   and filler words removed, no AI needed (Spanish and Catalan).
 - **Careful**: it asks before anything irreversible, and the AI can't open files holding keys or passwords.
@@ -732,3 +735,5 @@ MIT. Puedes usarlo, cambiarlo y compartirlo.
 Los diccionarios de `diccionarios/` salen de [wordfreq](https://github.com/rspeer/wordfreq), de Robyn Speer, y
 tienen la licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Más detalles en
 [diccionarios/LEEME.md](diccionarios/LEEME.md).
+
+El modelo `modelos/jarvis_es.onnx` es de Jarvis (MIT). Cómo se entrenó, en [modelos/LEEME.md](modelos/LEEME.md).

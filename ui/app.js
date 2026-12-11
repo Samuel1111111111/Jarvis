@@ -208,8 +208,8 @@ function separadorChat(motivo) {
 }
 
 function ponerPalabra(local) {
-  // Con la detección en el PC hay que decir «Hey Jarvis»
-  ESTADOS.esperando.frase = local ? "Di «Hey Jarvis» y lo que necesites" : "Di «Jarvis» y lo que necesites";
+  // Con la detección en el PC o sin ella, basta con «Jarvis»
+  ESTADOS.esperando.frase = "Di «Jarvis» y lo que necesites";
 }
 
 function chatVacio() {
