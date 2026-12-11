@@ -78,18 +78,26 @@ def frecuencia(palabra: str, lengua: str) -> float:
     return max(DESCONOCIDA, z - SIN_ACENTO) if z else DESCONOCIDA
 
 
+TOPE = 4.0  # a partir de aquí, una palabra ya es «normal» (no cuenta más por ser muy común)
+NOMBRE = 3.5  # lo que vale un nombre propio que no está en el diccionario («Txarango», «Iker», «Oporto»)
+
+
 def puntuacion(texto: str, lengua: str, vocabulario: set[str] | frozenset = frozenset()) -> float:
     """Lo que «suena a idioma de verdad» la frase en esa lengua: la media de lo común que es cada palabra.
-    Las palabras de tu vocabulario (atajos, rutinas, programas) cuentan como conocidas."""
+    Las palabras de tu vocabulario (atajos, rutinas, programas) cuentan como conocidas. Las que Google escribe con
+    mayúscula en mitad de la frase son nombres (personas, grupos, sitios): no se castigan por no estar."""
+    originales = [p for p in _PALABRA.findall(texto) if p.strip("'-’")]
     lista = palabras(texto)
     if not lista:
         return 0.0
     total = 0.0
-    for p in lista:
+    for i, p in enumerate(lista):
         z = frecuencia(p, lengua)
         if z < 3 and p in vocabulario:
             z = 4.0
-        total += min(z, 6.5)  # «de» y «la» no deben pesar más que las palabras que importan
+        elif z < NOMBRE and i > 0 and i < len(originales) and originales[i][:1].isupper():
+            z = NOMBRE
+        total += min(z, TOPE)  # una palabra normal y una muy común valen igual: solo se castiga lo que no existe
     return total / len(lista)
 
 

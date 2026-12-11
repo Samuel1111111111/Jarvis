@@ -113,6 +113,7 @@ class App:
         acciones.confirmar = self.confirmar
         cerebros.al_usar_herramienta = self.al_usar_herramienta
         voz.avisar = lambda texto: self.mensaje("sistema", texto)
+        voz.al_cambiar_voz_elevenlabs = self._voz_elevenlabs_nueva
         voz.al_sonar = lambda niveles, paso: self.emitir({"tipo": "voz", "niveles": niveles, "paso": paso})
         self.cerebro: cerebros.Cerebro | None = None
         self.error_cerebro: str | None = None
@@ -453,6 +454,14 @@ class App:
         voz.callar()
         self.parar()  # lo que estuviera haciendo la IA también
         return True
+
+    def _voz_elevenlabs_nueva(self, anterior: str, nueva: str, nombre: str) -> None:
+        """La voz elegida no estaba en tu cuenta de ElevenLabs y se usa otra (tu «Jarvis»): se guarda, para no
+        tener que buscarla ni crearla cada vez que abres Jarvis."""
+        if (self.config.get("voz_elevenlabs") or voz.VOZ_JARVIS) != anterior:
+            return
+        self.config["voz_elevenlabs"], self.config["voz_elevenlabs_nombre"] = nueva, nombre or "Jarvis"
+        ajustes.guardar(self.config)
 
     def quitar_jarvis(self, texto: str) -> str | None:
         """Lo que va después de «Jarvis» (aunque Google lo haya escrito mal), o None si no lo ha dicho."""

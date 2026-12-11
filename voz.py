@@ -74,7 +74,13 @@ _parecidas: dict[str, str] = {}  # voz que no está en tu cuenta -> la más pare
 
 
 class ErrorVoz(Exception):
-    """No se ha podido hablar con esa voz (sin internet, sin cupo, clave mala…)."""
+    """No se ha podido hablar con esa voz (sin internet, sin cupo, clave mala…).
+    duradero: no se arregla solo en un rato (clave, plan, voz): no se reintenta en cada frase.
+    resto: si ya había dicho parte, lo que faltaba por decir (la siguiente voz dice solo eso)."""
+
+    def __init__(self, mensaje: str = "", duradero: bool = False, resto: str = ""):
+        super().__init__(mensaje)
+        self.duradero, self.resto = duradero, resto
 
 
 class Saltar(ErrorVoz):
@@ -172,7 +178,8 @@ def _decir(texto: str, config: dict | None, claves: dict | None, catalan: bool |
             continue
         except ErrorVoz as e:
             print(f"(Voz {m}: {e})")
-            _descanso[m] = time.time() + (3600 if "cupo" in str(e) else 120)
+            texto = e.resto or texto  # si ya había dicho una parte, la siguiente voz sigue desde ahí
+            _descanso[m] = time.time() + (1800 if e.duradero or "cupo" in str(e) else 120)
             if m not in _avisado and m != "windows":
                 _avisado.add(m)  # se avisa una vez por sesión, no en cada frase
                 avisar(f"{e} Mientras, hablo con otra voz.")
@@ -194,25 +201,71 @@ def decir_con(motor: str, texto: str, config: dict, claves: dict, espera: float 
         if not clave:
             raise SinClave("Falta la clave de ElevenLabs.")
         datos = {"motor": motor, "voz": voz, "modelo": MODELO_ELEVENLABS, "idioma": config.get("idioma", "")}
-        generar = lambda ruta: _elevenlabs_o_parecida(texto, voz, clave, config.get("idioma", "es-ES"), ruta)  # noqa: E731
+
+        def generar(trozo: str, ruta: Path, antes: str = "", despues: str = "") -> None:
+            _elevenlabs_o_parecida(trozo, voz, clave, config.get("idioma", "es-ES"), ruta, antes=antes, despues=despues)
     else:
         voz = config.get("voz_microsoft") or VOZ_POR_DEFECTO
         tono = "-8Hz" if config.get("voz_grave") else "+0Hz"
         datos = {"motor": motor, "voz": voz, "tono": tono}
-        generar = lambda ruta: _microsoft(texto, voz, tono, ruta)  # noqa: E731
-    # Las frases cortas («¿Sí?», «Hasta luego.») se guardan: la segunda vez suenan al instante
-    clave_audio = hashlib.sha1(json.dumps([datos, texto], sort_keys=True).encode()).hexdigest()
+
+        def generar(trozo: str, ruta: Path, antes: str = "", despues: str = "") -> None:
+            _microsoft(trozo, voz, tono, ruta)
     CARPETA_AUDIO.mkdir(exist_ok=True)
-    ruta = CARPETA_AUDIO / f"{clave_audio}.mp3"
-    guardar = len(texto) <= 60
-    if not (guardar and ruta.exists() and ruta.stat().st_size > 0):
-        generar(ruta)
-    if _callar.is_set():  # le han interrumpido mientras se preparaba el audio
+    trozos = _trozos(texto) if len(texto) > 60 else [texto]
+    if len(trozos) == 1:
+        # Las frases cortas («¿Sí?», «Hasta luego.») se guardan: la segunda vez suenan al instante
+        clave_audio = hashlib.sha1(json.dumps([datos, texto], sort_keys=True).encode()).hexdigest()
+        ruta = CARPETA_AUDIO / f"{clave_audio}.mp3"
+        guardar = len(texto) <= 60
+        if not (guardar and ruta.exists() and ruta.stat().st_size > 0):
+            generar(texto, ruta)
+        if _callar.is_set():  # le han interrumpido mientras se preparaba el audio
+            return
+        try:
+            _reproducir(ruta)
+        finally:
+            if not guardar:
+                ruta.unlink(missing_ok=True)
         return
-    try:
-        _reproducir(ruta)
-    finally:
-        if not guardar:
+    _decir_por_frases(trozos, generar)
+
+
+def _decir_por_frases(trozos: list[str], generar) -> None:
+    """Las respuestas largas, frase a frase: empieza a hablar en cuanto tiene la primera y prepara la siguiente
+    mientras dice esta (antes esperaba a tener el audio de toda la respuesta: varios segundos callado)."""
+    cola: queue.Queue = queue.Queue(maxsize=2)
+    base = f"{os.getpid()}-{threading.get_ident()}-{time.time_ns()}"
+
+    def producir() -> None:
+        for n, trozo in enumerate(trozos):
+            if _callar.is_set():
+                break
+            ruta = CARPETA_AUDIO / f"frase-{base}-{n}.mp3"
+            try:
+                generar(trozo, ruta, " ".join(trozos[max(0, n - 1):n]), " ".join(trozos[n + 1:n + 2]))
+            except Exception as e:
+                ruta.unlink(missing_ok=True)
+                cola.put((n, None, e))
+                return
+            cola.put((n, ruta, None))
+        cola.put(None)
+
+    threading.Thread(target=producir, daemon=True).start()
+    while True:
+        elemento = cola.get()
+        if elemento is None:
+            return
+        n, ruta, error = elemento
+        if error is not None:
+            if not isinstance(error, ErrorVoz):
+                error = ErrorVoz(f"No he podido preparar la voz ({error!r}).")
+            error.resto = " ".join(trozos[n:])  # lo que ya ha dicho no se repite
+            raise error
+        try:
+            if not _callar.is_set():
+                _reproducir(ruta)
+        finally:
             ruta.unlink(missing_ok=True)
 
 
@@ -237,6 +290,38 @@ def _microsoft(texto: str, voz: str, tono: str, ruta: Path) -> None:
         raise ErrorVoz("La voz de Microsoft no ha devuelto audio.")
 
 
+def _error_elevenlabs(codigo: int, detalle: str) -> ErrorVoz:
+    """Lo que ha dicho ElevenLabs, explicado (antes casi todo salía como «la clave no vale»)."""
+    try:
+        info = json.loads(detalle).get("detail") or {}
+    except ValueError:
+        info = {}
+    if isinstance(info, str):
+        info = {"message": info}
+    estado, mensaje = str(info.get("status", "")).lower(), str(info.get("message", "")).strip()
+    texto = f"{estado} {mensaje} {detalle}".lower()
+    if "unusual_activity" in texto or "unusual activity" in texto:
+        return ErrorVoz("ElevenLabs ha bloqueado el plan gratis de tu cuenta por «actividad inusual» (pasa con VPN, "
+                        "o con varias cuentas gratis en el mismo PC o red). Sin VPN, o con un plan de pago, vuelve a "
+                        "funcionar.", duradero=True)
+    if "quota" in texto or "credits" in texto:
+        return ErrorVoz("Se ha acabado el cupo de ElevenLabs de este mes.", duradero=True)
+    if "missing_permissions" in texto or "permission" in texto:
+        return ErrorVoz("Tu clave de ElevenLabs no tiene permiso para hablar («Text to Speech»). En ElevenLabs, crea "
+                        "otra clave con ese permiso y pégala en Ajustes → Voz de Jarvis.", duradero=True)
+    if codigo == 401:
+        return ErrorVoz("La clave de ElevenLabs no vale: cámbiala en Ajustes → Voz de Jarvis.", duradero=True)
+    if codigo == 402 or "paid_plan" in texto or "payment" in texto or "subscription" in texto:
+        return ErrorVoz("Esa voz de ElevenLabs necesita un plan de pago (las voces de la biblioteca no se pueden usar "
+                        "gratis desde otras apps). En Ajustes → Voz de Jarvis pulsa «Buscar voces» y elige una tuya.",
+                        duradero=True)
+    if codigo == 429:
+        return ErrorVoz("ElevenLabs está saturado o has hecho demasiadas peticiones seguidas.")
+    if codigo == 404 or "voice_not_found" in texto:
+        return VozNoEncontrada("Esa voz no está en tu cuenta de ElevenLabs; elige otra en los ajustes.", duradero=True)
+    return ErrorVoz(f"ElevenLabs ha dado un error ({codigo}{': ' + mensaje[:120] if mensaje else ''}).")
+
+
 def _peticion_elevenlabs(url: str, clave: str, datos: dict | None = None) -> bytes:
     cuerpo = json.dumps(datos).encode() if datos is not None else None
     peticion = urllib.request.Request(url, data=cuerpo, headers={"xi-api-key": clave, "Content-Type": "application/json"})
@@ -246,21 +331,18 @@ def _peticion_elevenlabs(url: str, clave: str, datos: dict | None = None) -> byt
     except urllib.error.HTTPError as e:
         detalle = e.read().decode("utf-8", "replace")
         print(f"(ElevenLabs {e.code}: {detalle[:300]})")
-        if "quota" in detalle.lower() or "credits" in detalle.lower():
-            raise ErrorVoz("Se ha acabado el cupo de ElevenLabs de este mes.")
-        if e.code == 401:
-            raise ErrorVoz("La clave de ElevenLabs no vale: cámbiala en Ajustes → Voz de Jarvis.")
-        if e.code == 429:
-            raise ErrorVoz("ElevenLabs está saturado o has hecho demasiadas peticiones seguidas.")
-        if e.code == 404 or "voice_not_found" in detalle:
-            raise VozNoEncontrada("Esa voz no está en tu cuenta de ElevenLabs; elige otra en los ajustes.")
-        raise ErrorVoz(f"ElevenLabs ha dado un error ({e.code}).")
+        raise _error_elevenlabs(e.code, detalle)
     except (urllib.error.URLError, TimeoutError) as e:
         raise ErrorVoz(f"No he podido conectar con ElevenLabs ({e}).")
 
 
-def _elevenlabs(texto: str, voz: str, clave: str, idioma: str, ruta: Path, modelo: str = MODELO_ELEVENLABS) -> None:
+def _elevenlabs(texto: str, voz: str, clave: str, idioma: str, ruta: Path, modelo: str = MODELO_ELEVENLABS,
+                antes: str = "", despues: str = "") -> None:
     datos = {"text": texto, "model_id": modelo}
+    if antes:  # la frase de antes y la de después: así cada trozo suena seguido y no como frases sueltas
+        datos["previous_text"] = antes
+    if despues:
+        datos["next_text"] = despues
     codigo = idioma[:2].lower()
     if codigo in ("es", "en"):
         datos["language_code"] = codigo  # que una voz inglesa pronuncie bien el español
@@ -290,35 +372,45 @@ def crear_voz_jarvis(clave: str) -> str:
     return voz["voice_id"]
 
 
-def _sustituta(voz: str, clave: str) -> str:
-    """La voz a usar cuando tu cuenta no tiene esa: tu «Jarvis» si ya la tienes; si no, se crea; si no se
-    puede (sin huecos de voz, sin cupo…), la más parecida de tu cuenta."""
+def _sustituta(voz: str, clave: str) -> tuple[str, str]:
+    """La voz a usar cuando tu cuenta no tiene esa (id, nombre): tu «Jarvis» si ya la tienes; si no, se crea; si no
+    se puede (sin huecos de voz, sin cupo…), la más parecida de tu cuenta."""
     voces, recomendada = voces_elevenlabs(clave)
+    nombres = {v["id"]: v["nombre"] for v in voces}
     if voz == VOZ_JARVIS:
         propia = next((v["id"] for v in voces if v["nombre"].strip().lower() == "jarvis"), "")
         if propia:
-            return propia
+            return propia, "Jarvis"
         try:
-            return crear_voz_jarvis(clave)
+            return crear_voz_jarvis(clave), "Jarvis"
         except (ErrorVoz, KeyError, ValueError) as e:
             print(f"(No he podido crear la voz de Jarvis en tu cuenta: {e})")
-    return recomendada
+    return recomendada, nombres.get(recomendada, "")
+
+
+# Lo pone la app: cuando la voz elegida no está en tu cuenta y se usa otra, se guarda en los ajustes para no volver
+# a buscarla (ni crearla) cada vez que se abre Jarvis
+al_cambiar_voz_elevenlabs = lambda anterior, nueva, nombre: None  # noqa: E731
 
 
 def _elevenlabs_o_parecida(texto: str, voz: str, clave: str, idioma: str, ruta: Path,
-                           modelo: str = MODELO_ELEVENLABS) -> None:
+                           modelo: str = MODELO_ELEVENLABS, antes: str = "", despues: str = "") -> None:
     """Con la voz pedida; si tu cuenta no la tiene, con tu copia de la de Jarvis o con la más parecida."""
     try:
-        _elevenlabs(texto, _parecidas.get(voz, voz), clave, idioma, ruta, modelo)
+        _elevenlabs(texto, _parecidas.get(voz, voz), clave, idioma, ruta, modelo, antes, despues)
     except VozNoEncontrada:
         if voz in _parecidas:
             raise
-        sustituta = _sustituta(voz, clave)
+        sustituta, nombre = _sustituta(voz, clave)
         if not sustituta or sustituta == voz:
             raise
-        _parecidas[voz] = sustituta  # una vez por sesión: no se vuelve a buscar ni a crear
+        _parecidas[voz] = sustituta
         print(f"(La voz {voz} no está en tu cuenta de ElevenLabs; uso {sustituta})")
-        _elevenlabs(texto, sustituta, clave, idioma, ruta, modelo)
+        try:
+            al_cambiar_voz_elevenlabs(voz, sustituta, nombre)
+        except Exception as e:
+            print(f"(No he podido guardar la voz nueva: {e!r})")
+        _elevenlabs(texto, sustituta, clave, idioma, ruta, modelo, antes, despues)
 
 
 def clave_elevenlabs_mala(clave: str) -> str | None:
