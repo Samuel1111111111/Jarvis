@@ -372,6 +372,61 @@ def el_tiempo(config: dict, ciudad: str = "", manana: bool = False, corto: bool 
             f"Hoy, entre {minima} y {maxima}{texto_lluvia}.")
 
 
+_cache_panel: dict = {}
+
+
+def tiempo_para_panel(config: dict) -> dict | None:
+    """El tiempo de ahora en tu ciudad para el panel de la ventana (se guarda 15 minutos), o None."""
+    ciudad = config.get("ciudad", "").strip()
+    if not ciudad:
+        return None
+    guardado = _cache_panel.get("tiempo")
+    if guardado and guardado["ciudad_pedida"] == ciudad and time.time() - guardado["hora"] < 900:
+        return guardado["datos"]
+    try:
+        lugar = _lugar(config, ciudad)
+        if lugar is None:
+            return None
+        d = _leer_json("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
+            "latitude": lugar["lat"], "longitude": lugar["lon"], "timezone": "auto", "forecast_days": 1,
+            "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code",
+            "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max"}))
+    except Exception as e:
+        print(f"(El tiempo del panel: {e!r})")
+        _cache_panel["tiempo"] = {"ciudad_pedida": ciudad, "hora": time.time() - 600, "datos": None}  # reintenta en 5 min
+        return None
+    codigo = d["current"]["weather_code"]
+    datos = {
+        "ciudad": lugar["nombre"], "grados": round(d["current"]["temperature_2m"]),
+        "humedad": d["current"].get("relative_humidity_2m"), "viento": round(d["current"].get("wind_speed_10m") or 0),
+        "estado": _CODIGOS.get(codigo, "").removeprefix("con ").capitalize(), "codigo": codigo,
+        "maxima": round(d["daily"]["temperature_2m_max"][0]), "minima": round(d["daily"]["temperature_2m_min"][0]),
+        "lluvia": (d["daily"].get("precipitation_probability_max") or [None])[0],
+    }
+    _cache_panel["tiempo"] = {"ciudad_pedida": ciudad, "hora": time.time(), "datos": datos}
+    return datos
+
+
+def pendientes_para_panel(config: dict, cuantos: int = 4) -> list[dict]:
+    """Los próximos recordatorios y temporizadores, con la hora ya escrita («hoy 18:30», «en 5 min»)."""
+    ahora = datetime.datetime.now()
+    lista = []
+    for r in _pendientes(config)[:cuantos]:
+        cuando = datetime.datetime.fromtimestamp(r["cuando"])
+        falta = r["cuando"] - ahora.timestamp()
+        if falta < 3600:
+            hora = f"en {max(1, round(falta / 60))} min"
+        elif cuando.date() == ahora.date():
+            hora = f"hoy {cuando:%H:%M}"
+        elif cuando.date() == ahora.date() + datetime.timedelta(days=1):
+            hora = f"mañana {cuando:%H:%M}"
+        else:
+            hora = f"{cuando:%d/%m %H:%M}"
+        texto = r.get("texto") or (f"Temporizador de {_temporizador(r, False)}" if r.get("temporizador") else "Aviso")
+        lista.append({"texto": texto, "hora": hora})
+    return lista
+
+
 def orden_tiempo(config: dict, orden: str, ca: bool = False) -> str | None:
     o = _limpiar(orden)
     m = _TIEMPO.match(o) or _TIEMPO_CA.match(o)

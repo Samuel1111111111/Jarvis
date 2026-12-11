@@ -334,6 +334,30 @@ class Nucleo3D {
     g.beginPath(); g.arc(cx, cy, rEscala * 1.02, -giroEscala * 3, -giroEscala * 3 + Math.PI * .42 * montada); g.stroke();
     g.beginPath(); g.arc(cx, cy, rEscala * 1.02, Math.PI - giroEscala * 3, Math.PI - giroEscala * 3 + Math.PI * .18 * montada); g.stroke();
 
+    // La mira: marcas en cruz y cuatro esquinas que se cierran sobre la bola, como un visor que analiza
+    if (montada >= 1) {
+      const pensando = this.estado === "pensando" || this.estado === "escuchando";
+      g.strokeStyle = rgba(.6 * apagado);
+      g.lineWidth = 1.5 * this.dpr;
+      g.beginPath();
+      for (let k = 0; k < 4; k++) {
+        const c1 = Math.cos(k * Math.PI / 2), s1 = Math.sin(k * Math.PI / 2);
+        g.moveTo(cx + c1 * S * .75, cy + s1 * S * .75);
+        g.lineTo(cx + c1 * S * .84, cy + s1 * S * .84);
+      }
+      g.stroke();
+      const e = S * (.6 - (pensando ? .04 + .02 * Math.sin(t * 6) : 0)), l = S * .09;
+      g.lineWidth = 2 * this.dpr;
+      g.strokeStyle = rgba(.75 * apagado);
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        g.beginPath();
+        g.moveTo(cx + sx * e, cy + sy * (e - l));
+        g.lineTo(cx + sx * e, cy + sy * e);
+        g.lineTo(cx + sx * (e - l), cy + sy * e);
+        g.stroke();
+      }
+    }
+
     if (montada >= 1) {
       const datos = [`CPU ${Math.round(this.datos.cpu)}%`, `MEM ${Math.round(this.datos.ram)}%`,
         this.estado === "hablando" ? `VOZ ${Math.round(this.nivel * 100)}` : this.estado.toUpperCase(),

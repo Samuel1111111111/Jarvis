@@ -815,6 +815,7 @@ class Api:
         a = self._app
         return {"estado": a.estado, "pausado": a.pausado, "mensajes": a.mensajes, "motor": a.resumen_motor(),
                 "tema": a.config.get("tema", "azul"), "efectos_3d": a.config.get("efectos_3d", True),
+                "pantalla_completa": getattr(a, "en_pantalla_completa", False),
                 "detector_local": a.config.get("detector_local", False),
                 "sistema": plataforma.SISTEMA,
                 "actualizacion": a.actualizacion and {"version": a.actualizacion["version"], "estado": "disponible"}}
@@ -847,11 +848,40 @@ class Api:
         import psutil
 
         datos = {"cpu": psutil.cpu_percent(interval=None), "ram": psutil.virtual_memory().percent}
+        try:
+            datos["disco"] = psutil.disk_usage(str(Path.home())).percent
+        except Exception:
+            pass
+        try:  # lo que se baja y se sube ahora mismo, en KB/s
+            red, ahora = psutil.net_io_counters(), time.time()
+            antes = getattr(self, "_red_antes", None)
+            self._red_antes = (red.bytes_recv, red.bytes_sent, ahora)
+            if antes and ahora > antes[2]:
+                datos["bajada"] = round((red.bytes_recv - antes[0]) / 1024 / (ahora - antes[2]), 1)
+                datos["subida"] = round((red.bytes_sent - antes[1]) / 1024 / (ahora - antes[2]), 1)
+        except Exception:
+            pass
         bateria = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
         if bateria is not None:
             datos["bateria"] = round(bateria.percent)
             datos["cargando"] = bool(bateria.power_plugged)
         return datos
+
+    def paneles(self):
+        """Lo que enseñan los paneles de la ventana: el tiempo, lo pendiente y las órdenes de hoy."""
+        c = self._app.config
+        hoy = extras.ahorro_de_hoy(c)["hoy"]
+        return {"tiempo": extras.tiempo_para_panel(c), "tiene_ciudad": bool(c.get("ciudad", "").strip()),
+                "pendientes": extras.pendientes_para_panel(c), "hoy": hoy,
+                "rutinas": list(c.get("rutinas", {}))[:6], "recuerdos": len(c.get("memoria", []))}
+
+    def pantalla_completa(self):
+        ventana = self._app.ventana
+        if ventana is None:
+            return False
+        ventana.toggle_fullscreen()
+        self._app.en_pantalla_completa = not getattr(self._app, "en_pantalla_completa", False)
+        return self._app.en_pantalla_completa
 
     def abrir_atajo(self, nombre):
         resultado = acciones.abrir_atajo(nombre)
@@ -888,6 +918,7 @@ class Api:
             "ultimo_gasto": cerebros.gasto_dicho(cerebros.ULTIMO_GASTO) if cerebros.ULTIMO_GASTO else "",
             "rutinas": c.get("rutinas", {}), "memoria": c.get("memoria", []), "tema": c.get("tema", "azul"),
             "efectos_3d": c.get("efectos_3d", True),
+            "pantalla_completa": c.get("pantalla_completa", False),
             "voz_motor": c.get("voz_motor", "elevenlabs"), "voz_microsoft": c.get("voz_microsoft", voz.VOZ_POR_DEFECTO),
             "voz_grave": c.get("voz_grave", False), "voz_elevenlabs": c.get("voz_elevenlabs") or voz.VOZ_JARVIS,
             "voz_elevenlabs_nombre": c.get("voz_elevenlabs_nombre") or "Jarvis", "voces_microsoft": voz.VOCES_MICROSOFT,
@@ -1003,6 +1034,7 @@ class Api:
         a.config["actualizar_solo"] = bool(datos.get("actualizar_solo", True))
         a.config["interrumpir_hablando"] = bool(datos.get("interrumpir_hablando", True))
         a.config["efectos_3d"] = bool(datos.get("efectos_3d", True))
+        a.config["pantalla_completa"] = bool(datos.get("pantalla_completa", False))
         if datos.get("sensibilidad_jarvis") in despertar.NIVELES:
             a.config["sensibilidad_jarvis"] = datos["sensibilidad_jarvis"]
             if a.oido is not None:
@@ -1130,12 +1162,14 @@ def main() -> None:
     threading.Thread(target=app.escuchar_otras_instancias, args=(servidor,), daemon=True).start()
     app.ventana = webview.create_window(
         "Jarvis", url=str(BASE / "ui" / "index.html"), js_api=Api(app),
-        width=1180, height=740, min_size=(980, 640), frameless=True, easy_drag=False,
+        width=1280, height=780, min_size=(1000, 660), frameless=True, easy_drag=False,
+        fullscreen=bool(app.config.get("pantalla_completa", False)),
         background_color="#030a12",
         # Al encender el PC arranca escondido junto al reloj; en Mac y Linux, minimizado (puede no haber bandeja)
         hidden="--oculto" in sys.argv and plataforma.ES_WINDOWS,
         minimized="--oculto" in sys.argv and not plataforma.ES_WINDOWS,
     )
+    app.en_pantalla_completa = bool(app.config.get("pantalla_completa", False))
     app.ventana.events.closing += app.al_cerrar
     # En Linux la app lleva Qt (no GTK): así no intenta antes GTK y no ensucia el registro
     webview.start(app.al_arrancar, debug="--debug" in sys.argv, gui="qt" if plataforma.ES_LINUX and plataforma.CONGELADO else None)

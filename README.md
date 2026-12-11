@@ -343,33 +343,35 @@ entiende un idioma a la vez). Luego háblale en el que quieras, incluso cambiand
 
 ![Partes de la pantalla principal, numeradas](docs/pantalla.png)
 
+Es como ver a través de un casco: la bola en el centro, paneles holográficos a los lados inclinados hacia ti,
+una ciudad de noche al fondo y los accesos abajo. **F11** (o el botón ⛶) la pone a **pantalla completa**; para
+abrirla siempre así, *Ajustes → Ventana*.
+
 **Arriba**
 
-1. **Estado**: qué está haciendo ahora mismo: *Esperando*, *Escuchando*, *Pensando*, *Pausado* o un error.
-   Al lado tienes la hora y la fecha.
-2. **Botones**, de izquierda a derecha:
-   - **Pausa** (‖): deja de escuchar el micrófono hasta que lo vuelvas a pulsar. Útil en clase o en una llamada.
-   - **Ajustes** (engranaje): elegir la IA, la voz, el control del PC, Chrome, los atajos… (ver [Ajustes](#ajustes)).
-   - **Minimizar** (–).
-   - **Esconder** (X): la ventana se va, pero Jarvis **sigue escuchando** desde el icono junto al reloj de
-     Windows. Clic derecho en ese icono → *Parar lo que está haciendo* o *Salir* para cerrarlo del todo.
+1. **Comando de voz**: qué está haciendo: *Esperando*, *Escuchando*, *Pensando*, *Hablando*, *Pausado* o un error.
+2. **Hora y fecha**.
+3. **Botones**: **Pausa** (‖, deja de escuchar el micrófono hasta que lo vuelvas a pulsar), **Ajustes**,
+   **Pantalla completa**, **Minimizar** y **Esconder** (X: la ventana se va, pero Jarvis **sigue escuchando**
+   desde el icono junto al reloj; clic derecho en ese icono → *Salir* para cerrarlo del todo).
 
-**Columna izquierda**
+**Izquierda**
 
-3. **Equipo**: uso del procesador (con una gráfica del último minuto), memoria y batería.
-4. **Inteligencia**: qué IA está usando, con qué modelo y qué esfuerzo. Púlsalo para cambiarla.
-   Si la IA no está disponible (sin sesión, sin clave, límite agotado), aquí sale en rojo el porqué.
-5. **Atajos**: tus webs y programas guardados. Púlsalos para abrirlos, o di «Jarvis, abre moodle».
-   Se añaden en Ajustes.
+4. **Estado del sistema**: procesador, memoria, disco, red (lo que se baja y se sube ahora mismo) y batería.
+5. **Entorno**: el tiempo de ahora en tu ciudad (temperatura, cielo, máxima y mínima, humedad, lluvia y
+   viento). Pon tu ciudad en *Ajustes → Tu día*.
+6. **Inteligencia**: qué IA está usando, con qué modelo y qué esfuerzo. Púlsalo para cambiarla. Si no está
+   disponible (sin sesión, sin clave, límite agotado), aquí sale en rojo el porqué.
+7. **Asistente de voz**: una onda que se mueve con la voz de Jarvis y mientras te escucha. Debajo, **lo que ha
+   oído**, tal cual lo ha entendido: si ha oído mal, repítelo o escríbelo.
 
 **Centro**
 
-6. **El núcleo**: una bola de luz en 3D con anillos que giran a su alrededor, como en la peli. Mientras
-   Jarvis habla, **se mueve al ritmo de su voz** (se infla, late y se balancea con cada sílaba) y la ventana
-   entera se mece con ella. Al pensar, una franja de luz la recorre; al escucharte, ondea y lanza una onda.
-   - **Tócala** para hablarle (como el micrófono). Si está hablando o trabajando, tocarla **le hace callar**.
-   - **Arrástrala** para girarla con el ratón: sigue dando vueltas un momento al soltarla.
-   - A su alrededor se ven el procesador, la memoria, la hora y el volumen de su voz.
+8. **El núcleo**: una bola de luz en 3D con anillos que giran a su alrededor, dentro de una mira de análisis.
+   Mientras Jarvis habla, **se mueve al ritmo de su voz** (se infla, late y se balancea con cada sílaba) y la
+   pantalla entera se mece con ella. Al pensar, una franja de luz la recorre; al escucharte, ondea.
+   - **Tócala** para hablarle. Si está hablando o trabajando, tocarla **le hace callar**.
+   - **Arrástrala** para girarla con el ratón.
 
    Cambia de color según lo que hace:
 
@@ -378,26 +380,32 @@ entiende un idioma a la vez). Luego háblale en el que quieras, incluso cambiand
    | Azul | Esperando a que digas «Jarvis» |
    | Verde | Te está escuchando |
    | Ámbar | Pensando o haciendo la tarea |
+   | Morado | Dictando |
    | Gris | En pausa, no escucha |
    | Rojo | Algo ha fallado (el motivo sale en el chat y en *Inteligencia*) |
-
-   Debajo, una frase corta de lo que está haciendo («Un momento…», «Te escucho…»).
-7. **Lo que ha oído**: la frase tal cual la ha entendido. Si ves que ha oído mal, repítela o escríbela.
-8. **Parar**: solo aparece mientras trabaja. Corta la tarea al momento.
+9. **Lo que dice**: su respuesta (aparece «descifrándose») o lo que está haciendo («Un momento…»). Mientras
+   trabaja sale **Parar**, que corta la tarea al momento.
 
    Antes de algo que no se puede deshacer (enviar una entrega, mandar un correo, borrar archivos,
    ejecutar un comando) Jarvis te pregunta primero y contestas «sí» o «no» de voz. Si no tienes micrófono,
    aparece aquí un aviso con los botones **Sí, hazlo** / **No**.
 
-**Columna derecha**
+**Derecha**
 
-9. **Conversación**: lo que le has pedido (a la derecha) y lo que te ha contestado (a la izquierda, con una
-   raya azul), con la hora. Si cambias de tema, Jarvis lo nota solo y pone la línea *«Otro tema: chat nuevo»*,
-   así no arrastra lo anterior y gasta menos.
-10. **Nuevo chat**: empieza una conversación de cero a mano.
-11. **Escribir**: escribe una orden y pulsa Intro o la flecha. El **micrófono** es opcional (Jarvis ya escucha
-    siempre): sirve para hablarle una vez sin decir «Jarvis». Lo mismo hace la tecla **Ctrl + Alt + J**, desde
-    cualquier programa.
+10. **Conversación**: lo que le has pedido (a la derecha) y lo que te ha contestado (a la izquierda), con la
+    hora. Si cambias de tema, Jarvis lo nota solo y pone la línea *«Otro tema: chat nuevo»*. Abajo, **escribe**
+    una orden y pulsa Intro; el **micrófono** sirve para hablarle una vez sin decir «Jarvis» (igual que
+    **Ctrl + Alt + J** desde cualquier programa).
+11. **Pendiente**: tus próximos recordatorios y temporizadores.
+12. **Hoy**: cuántas órdenes le has dado hoy y qué parte ha hecho sin gastar tu IA (sin IA, con la IA de tu PC o
+    con un modelo más ligero). Ver [Gastar menos](#gastar-menos-y-el-modo-gratis).
+
+**Abajo**
+
+13. **El dock**: **Atajos** (tus webs y programas guardados: púlsalos para abrirlos), **Rutinas** (púlsala y la
+    hace), **Hablar**, **Nuevo chat**, **Ajustes** y **Pantalla completa**.
+
+Al poner el ratón encima de un panel o al escribir, la pantalla deja de mecerse, para que aciertes al pulsar.
 
 ## Ajustes
 
@@ -506,12 +514,12 @@ Botón de la rueda (arriba a la derecha):
 
   No imita la voz de ningún actor de verdad: clonar la voz de una persona sin su permiso no está permitido
   (ElevenLabs tampoco lo deja). Lo que sí puedes hacer es elegir una voz con ese estilo: grave, tranquila y elegante.
-- **Colores de la ventana**: azul (el de siempre) o rojo y dorado.
+- **Ventana**: los colores (azul, el de siempre, o rojo y dorado) y si se abre a pantalla completa.
 
   ![Colores: azul y rojo y dorado](docs/colores.png)
-- **Efectos 3D** (encendido): los paneles de los lados se inclinan como pantallas holográficas, la ventana
-  sigue un poco al ratón y se balancea mientras Jarvis habla, y las respuestas aparecen «descifrándose». Si el
-  ordenador va justo o te mareas, apágalo: la bola sigue en 3D, pero la ventana se queda quieta. (Si tu sistema
+- **Efectos 3D** (encendido): los paneles se inclinan como pantallas holográficas, la ciudad del fondo y su
+  suelo se mueven, todo sigue un poco al ratón y se mece mientras Jarvis habla. Si el ordenador va justo o te
+  mareas, apágalo: la bola sigue en 3D, pero lo demás se queda plano y quieto. (Si tu sistema
   tiene activado *reducir movimiento*, Jarvis lo respeta.)
 - **Idioma**: español, catalán, los dos a la vez (te contesta en el que le hables) o inglés.
 - **Atajos**: tus webs con nombre. Por ejemplo, «moodle xarxes locals» con la dirección del curso.
@@ -565,7 +573,7 @@ Botón de la rueda (arriba a la derecha):
   de la izquierda»). Para pararlo, botón *Parar* o ratón a la esquina de arriba a la izquierda.
 - **Se corta solo mientras habla**: con los altavoces muy altos, a veces se oye a sí mismo. Baja el volumen, usa
   auriculares o apaga *Ajustes → Cortarle con la voz mientras habla o trabaja*.
-- **No te entiende**: debajo del núcleo ves lo que ha oído. Habla más cerca del micro.
+- **No te entiende**: en el panel *Asistente de voz* ves lo que ha oído. Habla más cerca del micro.
 - **Se activa cuando no le hablas** (alguien dice algo que suena a «Jarvis»): en *Ajustes → Cómo de fácil
   reacciona a «Jarvis»*, elige *Normal* o *Solo si lo entiende bien*.
 - **Vuelve a hablar con la voz robótica**: la voz elegida no ha funcionado (sin internet, sin cupo de ElevenLabs

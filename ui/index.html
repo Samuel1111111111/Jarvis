@@ -8,22 +8,37 @@
 </head>
 <body data-estado="iniciando">
 
+<!-- Fondo: una ciudad de noche con un suelo de rejilla en 3D (fondo3d.js) y el borde de una visera -->
+<canvas id="fondo3d" class="fondo3d" aria-hidden="true"></canvas>
+<div class="visera" aria-hidden="true"></div>
+
+<div class="hud" id="hud">
+
 <header class="barra pywebview-drag-region">
-  <div class="marca">
-    <span class="marca-nombre">JARVIS</span>
-    <span class="estado-pill"><i></i><span id="estado-texto">Arrancando</span></span>
+  <div class="barra-izq">
+    <div class="chip-voz">
+      <span class="chip-icono"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></span>
+      <span class="chip-textos">
+        <small>Comando de voz</small>
+        <b id="estado-texto">Arrancando</b>
+      </span>
+    </div>
+    <button id="btn-actualizar" class="actualizar-pill" type="button" hidden title="Instalar la versión nueva de Jarvis">Actualizar</button>
   </div>
-  <div class="reloj">
+  <div class="barra-centro">
+    <span class="marca-nombre">JARVIS</span>
     <span id="hora">--:--</span>
     <span id="fecha"></span>
   </div>
   <div class="botones-ventana">
-    <button id="btn-actualizar" class="actualizar-pill" type="button" hidden title="Instalar la versión nueva de Jarvis">Actualizar</button>
     <button id="btn-pausa" class="icono-btn" title="Pausar (no escuchar)" aria-label="Pausar">
       <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
     </button>
     <button id="btn-ajustes" class="icono-btn" title="Ajustes" aria-label="Ajustes">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
+    </button>
+    <button id="btn-completa" class="icono-btn" title="Pantalla completa (F11)" aria-label="Pantalla completa">
+      <svg viewBox="0 0 24 24"><path class="entrar" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="salir" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
     </button>
     <span class="separador"></span>
     <button id="btn-minimizar" class="icono-btn" title="Minimizar" aria-label="Minimizar">
@@ -35,57 +50,56 @@
   </div>
 </header>
 
-<main class="tablero">
-
-  <aside class="columna izquierda">
-    <section class="panel">
-      <h2>Equipo</h2>
-      <div class="medidor">
-        <div class="medidor-fila"><span>Procesador</span><b id="cpu">0%</b></div>
-        <svg class="grafica" viewBox="0 0 120 32" preserveAspectRatio="none"><polyline id="cpu-linea" points=""/></svg>
-      </div>
-      <div class="medidor">
-        <div class="medidor-fila"><span>Memoria</span><b id="ram">0%</b></div>
-        <div class="barra-progreso"><i id="ram-barra"></i></div>
-      </div>
-      <div class="medidor" id="bloque-bateria" hidden>
-        <div class="medidor-fila"><span id="bateria-nombre">Batería</span><b id="bateria">0%</b></div>
-        <div class="barra-progreso"><i id="bateria-barra"></i></div>
-      </div>
-    </section>
-
-    <section class="panel">
-      <h2>Inteligencia</h2>
-      <button class="motor" id="motor" title="Cambiar en los ajustes">
-        <span id="motor-nombre">—</span>
-        <small id="motor-modelo"></small>
-      </button>
-      <p class="motor-error" id="motor-error" hidden></p>
-    </section>
-
-    <section class="panel panel-atajos">
-      <h2>Atajos</h2>
-      <ul id="atajos" class="atajos"></ul>
-    </section>
-  </aside>
-
-  <section class="centro">
-    <div class="nucleo">
-      <canvas id="nucleo" title="Tócala para hablarle · Arrástrala para girarla" aria-label="Jarvis: tócala para hablarle"></canvas>
-    </div>
-    <p class="frase" id="frase">Arrancando…</p>
-    <p class="oido" id="oido"></p>
-    <button class="boton parar" id="btn-parar" hidden>Parar</button>
-    <div class="confirmar" id="confirmar" hidden>
-      <p id="confirmar-pregunta"></p>
-      <div>
-        <button class="boton primario" id="confirmar-si">Sí, hazlo</button>
-        <button class="boton" id="confirmar-no">No</button>
-      </div>
-    </div>
+<aside class="lado izquierda">
+  <section class="panel panel-sistema">
+    <h2>Estado del sistema</h2>
+    <div class="medidor"><span>CPU</span><i class="barrita"><i id="cpu-barra"></i></i><b id="cpu">0%</b></div>
+    <div class="medidor"><span>Memoria</span><i class="barrita"><i id="ram-barra"></i></i><b id="ram">0%</b></div>
+    <div class="medidor"><span>Disco</span><i class="barrita"><i id="disco-barra"></i></i><b id="disco">—</b></div>
+    <div class="medidor"><span>Red</span><i class="barrita"><i id="red-barra"></i></i><b id="red">—</b></div>
+    <div class="medidor" id="bloque-bateria" hidden><span id="bateria-nombre">Batería</span><i class="barrita"><i id="bateria-barra"></i></i><b id="bateria">0%</b></div>
+    <svg class="grafica" viewBox="0 0 120 32" preserveAspectRatio="none"><polyline id="cpu-linea" points=""/></svg>
   </section>
 
-  <section class="columna derecha">
+  <section class="panel panel-entorno">
+    <h2>Entorno</h2>
+    <div id="tiempo" class="tiempo"><p class="vacio">Mirando el tiempo…</p></div>
+  </section>
+
+  <section class="panel panel-ia">
+    <h2>Inteligencia</h2>
+    <button class="motor" id="motor" title="Cambiar en los ajustes">
+      <span id="motor-nombre">—</span>
+      <small id="motor-modelo"></small>
+    </button>
+    <p class="motor-error" id="motor-error" hidden></p>
+  </section>
+
+  <section class="panel panel-voz">
+    <h2>Asistente de voz</h2>
+    <canvas id="onda" class="onda"></canvas>
+    <p class="oido" id="oido"></p>
+  </section>
+</aside>
+
+<section class="centro">
+  <p class="etiqueta-centro"><span>Análisis</span><b id="estado-centro">Arrancando</b></p>
+  <div class="nucleo">
+    <canvas id="nucleo" title="Tócala para hablarle · Arrástrala para girarla" aria-label="Jarvis: tócala para hablarle"></canvas>
+  </div>
+  <p class="frase" id="frase">Arrancando…</p>
+  <button class="boton parar" id="btn-parar" hidden>Parar</button>
+  <div class="confirmar" id="confirmar" hidden>
+    <p id="confirmar-pregunta"></p>
+    <div>
+      <button class="boton primario" id="confirmar-si">Sí, hazlo</button>
+      <button class="boton" id="confirmar-no">No</button>
+    </div>
+  </div>
+</section>
+
+<aside class="lado derecha">
+  <section class="panel panel-chat">
     <div class="cabecera-chat">
       <h2>Conversación</h2>
       <button class="boton pequeno" id="btn-nuevo-chat" title="Lo siguiente empieza sin lo de antes">Nuevo chat</button>
@@ -101,7 +115,62 @@
       </button>
     </form>
   </section>
-</main>
+
+  <section class="panel panel-pendiente">
+    <h2>Pendiente</h2>
+    <ul id="pendientes" class="pendientes"></ul>
+  </section>
+
+  <section class="panel panel-hoy">
+    <h2>Hoy</h2>
+    <div class="hoy">
+      <svg class="anillo-hoy" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="pista" cx="50" cy="50" r="42"/>
+        <circle class="valor" id="anillo-hoy" cx="50" cy="50" r="42"/>
+      </svg>
+      <b id="hoy-porcentaje" class="hoy-porcentaje">—</b>
+      <div class="hoy-textos">
+        <span id="hoy-ordenes">Aún no le has pedido nada hoy</span>
+        <small id="hoy-detalle"></small>
+      </div>
+    </div>
+  </section>
+</aside>
+
+<nav class="dock" aria-label="Accesos">
+  <button class="dock-btn" id="dock-atajos" type="button">
+    <svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>
+    <span>Atajos</span>
+  </button>
+  <button class="dock-btn" id="dock-rutinas" type="button">
+    <svg viewBox="0 0 24 24"><path d="M4 6h10M4 12h16M4 18h12"/><circle cx="18" cy="6" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+    <span>Rutinas</span>
+  </button>
+  <button class="dock-btn principal" id="dock-hablar" type="button" title="Hablar (o hacer que se calle)">
+    <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+    <span>Hablar</span>
+  </button>
+  <button class="dock-btn" id="dock-nuevo" type="button">
+    <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v5M9.5 10.5h5"/></svg>
+    <span>Nuevo chat</span>
+  </button>
+  <button class="dock-btn" id="dock-ajustes" type="button">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
+    <span>Ajustes</span>
+  </button>
+  <button class="dock-btn" id="dock-completa" type="button">
+    <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    <span>Pantalla completa</span>
+  </button>
+</nav>
+
+</div>
+
+<!-- Menú que sale del dock con los atajos o las rutinas -->
+<div class="menu-dock" id="menu-dock" hidden>
+  <h2 id="menu-titulo">Atajos</h2>
+  <ul id="atajos" class="atajos"></ul>
+</div>
 
 <!-- Ajustes -->
 <div class="velo" id="velo" hidden></div>
@@ -361,7 +430,7 @@
     </fieldset>
 
     <fieldset>
-      <legend>Colores de la ventana</legend>
+      <legend>Ventana</legend>
       <select id="tema" aria-label="Colores de la ventana">
         <option value="azul">Azul (el de siempre)</option>
         <option value="rojo">Rojo y dorado</option>
@@ -372,6 +441,11 @@
         Efectos 3D: la ventana se inclina como un holograma y se mueve mientras Jarvis habla
       </label>
       <p class="ayuda">Si el ordenador va justo o te mareas, quítalo: la bola sigue girando, pero la ventana se queda quieta.</p>
+      <label class="interruptor">
+        <input type="checkbox" id="pantalla-completa">
+        <span></span>
+        Abrir Jarvis a pantalla completa (F11 la pone y la quita)
+      </label>
     </fieldset>
 
     <fieldset>
@@ -418,6 +492,7 @@
   </footer>
 </aside>
 
+<script src="fondo3d.js"></script>
 <script src="nucleo3d.js"></script>
 <script src="app.js"></script>
 </body>

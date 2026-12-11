@@ -9,7 +9,31 @@
     "openai": ""
   },
   "esfuerzo": "high",
+  "modelo_segun_dificultad": true,
+  "ia_local": false,
+  "modelo_local": "qwen3:8b",
+  "reservas_automaticas": true,
+  "ciudad": "",
+  "resumen_al_encender": true,
+  "memoria_automatica": true,
+  "recordatorios": [],
+  "wikipedia": true,
+  "archivo_notas": "",
+  "carpeta_musica": "",
+  "voz_catalan": "ca-ES-EnricNeural",
   "nuevo_chat_al_cambiar_tema": true,
+  "frase_espera": true,
+  "tecla_hablar": "ctrl+alt+j",
+  "tecla_dictado": "ctrl+alt+d",
+  "segundos_fin_dictado": 90,
+  "detector_local": false,
+  "actualizar_solo": true,
+  "interrumpir_hablando": true,
+  "sensibilidad_jarvis": "alta",
+  "oido_motor": "google",
+  "modelo_whisper": "small",
+  "usar_chrome": true,
+  "control_pc": true,
   "palabras_clave": [
     "jarvis",
     "yarvis",
@@ -18,11 +42,17 @@
     "chavis"
   ],
   "idioma": "es-ES",
-  "usar_chrome": true,
-  "control_pc": true,
+  "efectos_3d": true,
+  "pantalla_completa": false,
+  "tema": "azul",
   "segundos_conversacion": 8,
   "minutos_memoria": 10,
   "velocidad_voz": 185,
+  "voz_motor": "elevenlabs",
+  "voz_microsoft": "es-ES-AlvaroNeural",
+  "voz_grave": false,
+  "voz_elevenlabs": "C51tWZh76Y1ePMWRNhHm",
+  "voz_elevenlabs_nombre": "Jarvis",
   "ruta_navegador": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "atajos": {
     "moodle xarxes locals": "https://TU-MOODLE/course/view.php?id=XXXX",
@@ -32,6 +62,10 @@
     "gmail": "https://mail.google.com",
     "claude": "https://claude.ai"
   },
+  "rutinas": {
+    "modo clase": "abre moodle xarxes locals\nmira si tengo tareas nuevas en el Moodle"
+  },
+  "memoria": [],
   "aplicaciones": {
     "bloc de notas": "notepad.exe",
     "calculadora": "calc.exe",
@@ -41,10 +75,14 @@
     "terminal": "wt.exe",
     "paint": "mspaint.exe"
   },
-  "rutinas": {
-    "modo clase": "abre moodle xarxes locals\nmira si tengo tareas nuevas en el Moodle"
-  },
-  "memoria": [],
-  "tema": "azul",
-  "detector_local": false
+  "ultimo_resumen": "2026-12-11",
+  "ahorro": {
+    "fecha": "2026-12-11",
+    "hoy": {
+      "sin_ia": 1
+    },
+    "siempre": {
+      "sin_ia": 1
+    }
+  }
 }

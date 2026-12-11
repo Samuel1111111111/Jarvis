@@ -3,6 +3,23 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.7.0
+
+- **Pantalla nueva, como ver a través de un casco**: la bola en el centro dentro de una mira de análisis,
+  paneles holográficos inclinados a los lados, una ciudad de noche al fondo con un suelo de rejilla en 3D que
+  avanza, y un dock abajo con los accesos.
+- **Pantalla completa**: con **F11**, con el botón ⛶ de arriba o desde el dock. En *Ajustes → Ventana* puedes
+  hacer que se abra siempre así. **Esc** la quita.
+- **Paneles nuevos**:
+  - **Estado del sistema**: procesador, memoria, disco, red y batería.
+  - **Entorno**: el tiempo de ahora en tu ciudad.
+  - **Asistente de voz**: una onda que se mueve con su voz.
+  - **Pendiente**: tus próximos recordatorios.
+  - **Hoy**: cuántas órdenes le has dado y cuántas ha hecho sin gastar tu IA.
+- **Dock**: atajos, rutinas (púlsala y la hace), hablar, chat nuevo, ajustes y pantalla completa.
+- Al poner el ratón sobre un panel o al escribir, la pantalla deja de mecerse para que aciertes al pulsar.
+- Todo lo que se pulsa se comprueba ahora en las pruebas, a varios tamaños y mientras habla.
+
 ## 1.6.1
 
 - Arreglado: en la 1.6.0 no se podía escribir en la conversación ni pulsar los atajos (los paneles girados en

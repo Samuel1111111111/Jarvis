@@ -37,7 +37,7 @@ let estado = "iniciando";
 let ultimaRespuesta = "";
 
 /* ------------------------------------------------------------- el núcleo */
-let nucleo = null;
+let nucleo = null, fondo = null, cuadroApp = 0;
 let efectos3d = true;
 
 // Tocar la bola: si está hablando o trabajando, se calla; si no, te escucha
@@ -56,18 +56,24 @@ addEventListener("pointermove", (e) => {
   raton.y = e.clientY / innerHeight - .5;
 });
 document.documentElement.addEventListener("pointerleave", () => { raton.x = 0; raton.y = 0; });
+let sobrePanel = false;
+addEventListener("pointerover", (e) => { sobrePanel = !!e.target.closest?.(".lado, .dock, .barra, .menu-dock"); });
 
 function moverApp({ t, nivel, estado: e }) {
-  const tablero = document.querySelector(".tablero");
+  pintarOnda(t, nivel, e);
+  if (fondo && (cuadroApp++ % 15) === 0) fondo.ponerColor(nucleo.color);
+  const tablero = $("hud");
   if (!efectos3d || document.body.classList.contains("con-ajustes")) {
     if (ultimaInclinacion) { tablero.style.transform = ""; ultimaInclinacion = ""; }
     return;
   }
-  const habla = e === "hablando" ? .45 + nivel : 0;
+  // Si vas a pulsar o escribir algo, la ventana se queda quieta (no se puede acertar en algo que se mueve)
+  const quieta = sobrePanel || document.activeElement?.id === "texto";
+  const habla = e === "hablando" && !quieta ? .45 + nivel : 0;
   const objetivo = {
-    y: raton.x * 2.4 + Math.sin(t * .8) * 1.4 * habla,
-    x: -raton.y * 1.6 + Math.sin(t * 1.25) * .6 * habla,
-    z: Math.sin(t * 1.7) * 14 * habla * nivel,
+    y: raton.x * 2.2 + Math.sin(t * .8) * 1.2 * habla,
+    x: -raton.y * 1.4 + Math.sin(t * 1.25) * .5 * habla,
+    z: Math.sin(t * 1.7) * 10 * habla * nivel,
   };
   for (const k of ["x", "y", "z"]) inclinacion[k] += (objetivo[k] - inclinacion[k]) * .06;
   const valor = `perspective(1500px) rotateX(${inclinacion.x.toFixed(2)}deg) rotateY(${inclinacion.y.toFixed(2)}deg) translateZ(${inclinacion.z.toFixed(1)}px)`;
@@ -78,6 +84,36 @@ function ponerEfectos3d(activos) {
   efectos3d = activos !== false;
   document.body.classList.toggle("sin-3d", !efectos3d);
   if (nucleo) nucleo.movimiento = efectos3d;
+  if (fondo) { fondo.movimiento = efectos3d; fondo.pintarCuadro(0); }
+}
+
+// La onda del panel «Asistente de voz»: se mueve con la voz de Jarvis o mientras te escucha
+function pintarOnda(t, nivel, e) {
+  const c = $("onda");
+  if (!c.clientWidth) return;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const W = Math.round(c.clientWidth * dpr), H = Math.round(c.clientHeight * dpr);
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const g = c.getContext("2d");
+  g.clearRect(0, 0, W, H);
+  const fuerza = e === "hablando" ? .15 + nivel * .85 : e === "escuchando" ? .35 + .25 * Math.abs(Math.sin(t * 7))
+    : e === "dictando" ? .3 : e === "pensando" ? .12 : .04;
+  const [r, v, a] = nucleo.color.map(Math.round);
+  g.globalCompositeOperation = "lighter";
+  for (const [capa, alfa, frec] of [[0, .9, 1], [1, .45, 1.7], [2, .25, 2.6]]) {
+    g.strokeStyle = `rgba(${r},${v},${a},${alfa})`;
+    g.lineWidth = (capa ? 1 : 2) * dpr;
+    g.beginPath();
+    for (let x = 0; x <= W; x += 3 * dpr) {
+      const u = x / W;
+      const envolvente = Math.sin(Math.PI * u);  // más alta en el centro, como el dibujo de una voz
+      const y = H / 2 + Math.sin(u * 22 * frec + t * (6 + capa * 2)) * Math.sin(u * 5 + t * 2.3 + capa)
+        * envolvente * fuerza * H * .45;
+      x ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.stroke();
+  }
+  g.globalCompositeOperation = "source-over";
 }
 
 // Las respuestas aparecen «descifrándose», como en las pantallas de la peli
@@ -110,6 +146,7 @@ function ponerEstado(nuevo) {
   document.body.dataset.estado = estado;
   const info = ESTADOS[estado];
   $("estado-texto").textContent = info.pill;
+  $("estado-centro").textContent = info.pill;
   if (estado === "hablando" && antes !== "hablando") descifrar($("frase"), ultimaRespuesta);
   else ponerFrase(info.frase ?? ultimaRespuesta);
   nucleo?.ponerEstado(estado);
@@ -132,6 +169,7 @@ function anadirMensaje(m) {
   chat.appendChild(li);
   chat.scrollTop = chat.scrollHeight;
   if (m.quien === "jarvis") {
+    panelesEnUnRato();
     ultimaRespuesta = m.texto;
     if (estado === "hablando" || estado === "error") descifrar($("frase"), m.texto);
   }
@@ -187,28 +225,160 @@ function mostrarMotor(m) {
   $("motor-modelo").textContent = m.esfuerzo ? `${modelo}, esfuerzo ${NOMBRES_ESFUERZO[m.esfuerzo] ?? m.esfuerzo}` : modelo;
   $("motor-error").hidden = !m.error;
   $("motor-error").textContent = m.error || "";
+  atajosActuales = m.atajos || [];
+  if (menuAbierto === "atajos") pintarMenu();
+}
+
+/* -------------------------------------------------- el dock y su menú */
+let atajosActuales = [], rutinasActuales = [], menuAbierto = null;
+
+function opcionMenu(texto, titulo, alPulsar) {
+  const li = document.createElement("li");
+  const b = document.createElement("button");
+  b.textContent = texto;
+  b.title = titulo;
+  b.onclick = () => { cerrarMenu(); alPulsar(); };
+  li.appendChild(b);
+  return li;
+}
+
+function pintarMenu() {
   const lista = $("atajos");
   lista.replaceChildren();
-  if (!m.atajos.length) {
+  const atajos = menuAbierto === "atajos";
+  $("menu-titulo").textContent = atajos ? "Atajos" : "Rutinas";
+  const elementos = atajos ? atajosActuales : rutinasActuales;
+  if (!elementos.length) {
     const li = document.createElement("li");
     li.className = "vacio";
-    li.append("Todavía no tienes atajos. ");
+    li.append(atajos ? "Todavía no tienes atajos. " : "Todavía no tienes rutinas. ");
     const b = document.createElement("button");
-    b.textContent = "Añadir uno";
-    b.onclick = abrirAjustes;
+    b.textContent = atajos ? "Añadir uno" : "Crear una";
+    b.onclick = () => { cerrarMenu(); abrirAjustes(); };
     li.append(b);
     lista.appendChild(li);
     return;
   }
-  for (const nombre of m.atajos) {
-    const li = document.createElement("li");
-    const b = document.createElement("button");
-    b.textContent = nombre;
-    b.title = `Abrir ${nombre}`;
-    b.onclick = () => api.abrir_atajo(nombre);
-    li.appendChild(b);
-    lista.appendChild(li);
+  for (const nombre of elementos) {
+    lista.appendChild(atajos
+      ? opcionMenu(nombre, `Abrir ${nombre}`, () => api.abrir_atajo(nombre))
+      : opcionMenu(nombre, `Hacer la rutina «${nombre}»`, () => api.enviar(nombre)));
   }
+}
+
+function abrirMenu(cual) {
+  if (menuAbierto === cual) { cerrarMenu(); return; }
+  menuAbierto = cual;
+  pintarMenu();
+  $("menu-dock").hidden = false;
+  $("dock-atajos").classList.toggle("abierto", cual === "atajos");
+  $("dock-rutinas").classList.toggle("abierto", cual === "rutinas");
+}
+
+function cerrarMenu() {
+  menuAbierto = null;
+  $("menu-dock").hidden = true;
+  $("dock-atajos").classList.remove("abierto");
+  $("dock-rutinas").classList.remove("abierto");
+}
+
+/* ---------------------------------------------- los paneles: tiempo, pendiente, hoy */
+const SVG_TIEMPO = {
+  sol: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+  nubes: '<path d="M7 18h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 18z"/>',
+  lluvia: '<path d="M7 15h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>',
+  nieve: '<path d="M7 15h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M8 19h.01M12 20h.01M16 19h.01"/>',
+  tormenta: '<path d="M7 14h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 14z"/><path d="M12.5 15l-2 3.5h3l-2 3.5"/>',
+  niebla: '<path d="M4 9h16M3 13h18M5 17h14"/>',
+};
+function iconoTiempo(codigo) {
+  const tipo = codigo <= 1 ? "sol" : codigo <= 3 ? "nubes" : codigo <= 48 ? "niebla" : codigo >= 95 ? "tormenta"
+    : (codigo >= 71 && codigo <= 77) || codigo >= 85 ? "nieve" : "lluvia";
+  return `<svg class="icono-tiempo" viewBox="0 0 24 24" aria-hidden="true">${SVG_TIEMPO[tipo]}</svg>`;
+}
+
+function elemento(etiqueta, clase, texto) {
+  const e = document.createElement(etiqueta);
+  if (clase) e.className = clase;
+  if (texto !== undefined) e.textContent = texto;
+  return e;
+}
+
+function pintarTiempo(t, tieneCiudad) {
+  const caja = $("tiempo");
+  caja.replaceChildren();
+  if (!t) {
+    const p = elemento("p", "vacio", tieneCiudad ? "Sin conexión para mirar el tiempo." : "Pon tu ciudad en ");
+    if (!tieneCiudad) {
+      const b = elemento("button", "enlace", "Ajustes → Tu día");
+      b.onclick = abrirAjustes;
+      p.append(b, " y aquí verás el tiempo.");
+    }
+    caja.appendChild(p);
+    return;
+  }
+  caja.insertAdjacentHTML("beforeend", iconoTiempo(t.codigo));
+  caja.append(elemento("span", "grados", `${t.grados}°`), elemento("span", "estado-tiempo", t.estado || ""),
+    elemento("span", "ciudad", t.ciudad));
+  const datos = elemento("span", "datos-tiempo");
+  datos.append(elemento("span", "", `↑${t.maxima}° ↓${t.minima}°`));
+  if (t.humedad != null) datos.append(elemento("span", "", `Humedad ${t.humedad}%`));
+  if (t.lluvia != null) datos.append(elemento("span", "", `Lluvia ${t.lluvia}%`));
+  datos.append(elemento("span", "", `Viento ${t.viento} km/h`));
+  caja.appendChild(datos);
+}
+
+function pintarPendientes(lista) {
+  const ul = $("pendientes");
+  ul.replaceChildren();
+  if (!lista.length) {
+    ul.appendChild(elemento("li", "vacio", "Nada pendiente. Prueba: «Jarvis, recuérdame a las seis llamar a casa»."));
+    return;
+  }
+  for (const p of lista) {
+    const li = elemento("li");
+    li.append(elemento("b", "", p.hora), elemento("span", "", p.texto));
+    li.title = `${p.hora}: ${p.texto}`;
+    ul.appendChild(li);
+  }
+}
+
+function pintarHoy(hoy) {
+  const total = Object.values(hoy).reduce((a, b) => a + b, 0);
+  const ahorro = (hoy.sin_ia || 0) + (hoy.local || 0) + (hoy.ligero || 0);
+  const porcentaje = total ? Math.round((ahorro / total) * 100) : 0;
+  $("anillo-hoy").style.strokeDasharray = `${(porcentaje / 100) * 264} 264`;
+  $("hoy-porcentaje").textContent = total ? `${porcentaje}%` : "—";
+  $("hoy-ordenes").textContent = total ? `${total} ${total === 1 ? "orden" : "órdenes"} hoy` : "Aún no le has pedido nada hoy";
+  $("hoy-detalle").textContent = total ? `${ahorro} sin gastar tu IA (sin IA, la de tu PC o un modelo ligero)` : "Aquí verás cuántas hace sin gastar tu IA";
+}
+
+let pidiendoPaneles = null;
+async function paneles() {
+  if (!api?.paneles) return;
+  try {
+    const d = await api.paneles();
+    pintarTiempo(d.tiempo, d.tiene_ciudad);
+    pintarPendientes(d.pendientes || []);
+    pintarHoy(d.hoy || {});
+    rutinasActuales = d.rutinas || [];
+    if (menuAbierto === "rutinas") pintarMenu();
+  } catch { /* la ventana puede ir por delante de Python un momento */ }
+}
+function panelesEnUnRato() {  // tras cada respuesta (puede haber un recordatorio nuevo)
+  clearTimeout(pidiendoPaneles);
+  pidiendoPaneles = setTimeout(paneles, 1500);
+}
+
+/* ------------------------------------------------------- pantalla completa */
+async function pantallaCompleta() {
+  if (!api?.pantalla_completa) return;
+  ponerCompleta(await api.pantalla_completa());
+}
+function ponerCompleta(activa) {
+  document.body.classList.toggle("completa", !!activa);
+  $("dock-completa").querySelector("span").textContent = activa ? "Ventana" : "Pantalla completa";
+  $("btn-completa").title = activa ? "Salir de pantalla completa (F11)" : "Pantalla completa (F11)";
 }
 
 // Python llama a esto con cada novedad
@@ -242,6 +412,13 @@ async function equipo() {
     const d = await api.sistema();
     historialCpu.push(d.cpu); historialCpu.shift();
     $("cpu").textContent = `${Math.round(d.cpu)}%`;
+    $("cpu-barra").style.width = `${d.cpu}%`;
+    if (d.disco !== undefined) { $("disco").textContent = `${Math.round(d.disco)}%`; $("disco-barra").style.width = `${d.disco}%`; }
+    if (d.bajada !== undefined) {
+      const kb = d.bajada + d.subida;
+      $("red").textContent = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB/s` : `${Math.round(kb)} KB/s`;
+      $("red-barra").style.width = `${Math.min(100, (Math.log10(1 + kb) / 4) * 100)}%`;  // 10 MB/s llena la barra
+    }
     if (nucleo) nucleo.datos = { cpu: d.cpu, ram: d.ram };
     $("cpu-linea").setAttribute("points",
       historialCpu.map((v, i) => `${(i / (historialCpu.length - 1)) * 120},${31 - (v / 100) * 30}`).join(" "));
@@ -250,7 +427,8 @@ async function equipo() {
     if (d.bateria !== undefined) {
       $("bloque-bateria").hidden = false;
       $("bateria").textContent = `${d.bateria}%`;
-      $("bateria-nombre").textContent = d.cargando ? "Batería (cargando)" : "Batería";
+      $("bateria-nombre").textContent = d.cargando ? "Batería ⚡" : "Batería";
+      $("bloque-bateria").title = d.cargando ? "Cargando" : "";
       $("bateria-barra").style.width = `${d.bateria}%`;
     }
   } catch { /* la ventana puede ir por delante de Python un momento */ }
@@ -548,6 +726,7 @@ async function abrirAjustes() {
   alCambiarIdioma();
   $("tema").value = datosAjustes.tema || "azul";
   $("efectos-3d").checked = datosAjustes.efectos_3d !== false;
+  $("pantalla-completa").checked = !!datosAjustes.pantalla_completa;
   $("voz-microsoft").replaceChildren();
   for (const [id, texto] of Object.entries(datosAjustes.voces_microsoft || {})) $("voz-microsoft").appendChild(opcion(id, texto));
   $("voz-motor").value = datosAjustes.voz_motor || "elevenlabs";
@@ -619,7 +798,7 @@ async function guardarAjustes() {
     ciudad: $("ciudad").value.trim(), resumen_al_encender: $("resumen-manana").checked,
     memoria_automatica: $("memoria-auto").checked, wikipedia: $("wikipedia").checked,
     ia_local: $("ia-local").checked, modelo_local: $("modelo-local").value.trim(), rutinas, memoria, tema: $("tema").value,
-    efectos_3d: $("efectos-3d").checked, ...datosVoz(),
+    efectos_3d: $("efectos-3d").checked, pantalla_completa: $("pantalla-completa").checked, ...datosVoz(),
     clave_playwright: $("clave-playwright").value, clave_brave: $("clave-brave").value,
     clave_reserva_groq: $("clave-reserva-groq").value, clave_reserva_gemini: $("clave-reserva-gemini").value,
   });
@@ -639,6 +818,7 @@ async function iniciar() {
   const inicial = await api.estado_inicial();
   document.body.dataset.tema = inicial.tema || "azul";
   ponerEfectos3d(inicial.efectos_3d);
+  ponerCompleta(inicial.pantalla_completa);
   document.body.dataset.sistema = inicial.sistema || "windows";
   ponerPalabra(inicial.detector_local);
   mostrarActualizacion(inicial.actualizacion);
@@ -646,6 +826,7 @@ async function iniciar() {
   if (inicial.mensajes.length) inicial.mensajes.forEach(anadirMensaje); else chatVacio();
   ponerEstado(inicial.estado);
   equipo(); setInterval(equipo, 2000);
+  paneles(); setInterval(paneles, 60000);
 }
 
 function conectarBotones() {
@@ -657,6 +838,16 @@ function conectarBotones() {
   $("btn-minimizar").onclick = () => api.minimizar();
   $("btn-cerrar").onclick = () => api.ocultar();
   $("btn-micro").onclick = tocarBola;
+  $("dock-hablar").onclick = tocarBola;
+  $("dock-nuevo").onclick = () => api.nuevo_chat();
+  $("dock-ajustes").onclick = abrirAjustes;
+  $("dock-atajos").onclick = () => abrirMenu("atajos");
+  $("dock-rutinas").onclick = () => abrirMenu("rutinas");
+  $("dock-completa").onclick = pantallaCompleta;
+  $("btn-completa").onclick = pantallaCompleta;
+  document.addEventListener("pointerdown", (e) => {
+    if (menuAbierto && !e.target.closest("#menu-dock, #dock-atajos, #dock-rutinas")) cerrarMenu();
+  });
   $("entrada").onsubmit = (e) => {
     e.preventDefault();
     const texto = $("texto").value.trim();
@@ -692,9 +883,17 @@ function conectarBotones() {
   for (const enlace of document.querySelectorAll("a[data-web]"))
     enlace.onclick = (e) => { e.preventDefault(); api.abrir_web(enlace.dataset.web); };
   $("enlace-brave").onclick = (e) => { e.preventDefault(); api.abrir_web("https://brave.com/search/api/"); };
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") cerrarAjustes(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "F11") { e.preventDefault(); pantallaCompleta(); }
+    else if (e.key === "Escape") {
+      if (menuAbierto) cerrarMenu();
+      else if ($("ajustes").classList.contains("abierto")) cerrarAjustes();
+      else if (document.body.classList.contains("completa")) pantallaCompleta();
+    }
+  });
 }
 
+fondo = new Fondo3D($("fondo3d"));
 nucleo = new Nucleo3D($("nucleo"), { alPulsar: tocarBola, alPintar: moverApp });
 reloj(); setInterval(reloj, 1000);
 conectarBotones();
