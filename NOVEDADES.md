@@ -3,6 +3,27 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.9.0
+
+- **Habla antes.** Las respuestas largas se dicen frase a frase: la primera suena mientras prepara las
+  siguientes. La entonación entre frases sigue siendo natural.
+- **La voz de Jarvis en tu PC**:
+  - prepara al encender las frases que más dice («¿Sí?», «Un momento, señor»…), y suenan al momento;
+  - corta el principio de las respuestas largas por una coma, para empezar a hablar antes;
+  - si tu PC va más lento que la voz (por ejemplo, sin tarjeta NVIDIA), te lo dice una vez y te propone otra voz;
+  - si al encender aún se está cargando, te dice por qué suena otra voz.
+- **ElevenLabs**:
+  - si tu cuenta no tiene la voz «Jarvis», busca la más parecida una vez y la guarda en Ajustes;
+  - cada error se explica: clave no válida, sin cupo, «actividad inusual» (suele ser la VPN), falta el
+    permiso «Text to Speech», voz solo de pago o servidor saturado;
+  - si falla a media respuesta, otra voz sigue donde lo dejó, sin repetir.
+- **Confunde menos palabras.** El diccionario de la 1.8.0 cambiaba nombres propios y palabras poco comunes por
+  otras más frecuentes. Ahora solo corrige lo que de verdad no existe.
+- **No se pierde lo que dices** mientras espera «Jarvis»: escucha sin huecos mientras pasa a texto la frase
+  anterior, y junta «Jarvis» y la orden si las dices en dos frases.
+- Con música o con la voz de Jarvis por los altavoces, el micrófono ya no se vuelve «sordo».
+- **Salir desde el icono del reloj cierra Jarvis del todo**, aunque algo se haya quedado colgado.
+
 ## 1.8.1
 
 - **Logo nuevo**: el núcleo de la pantalla (una esfera de puntos de luz con anillos) sobre un cuadrado oscuro.

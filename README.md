@@ -508,6 +508,9 @@ Botón de la rueda (arriba a la derecha):
     [Chatterbox](https://github.com/resemble-ai/chatterbox) (licencia MIT), que copia la voz de Jarvis a partir
     de una muestra de unos 12 segundos. Se instala con `instalar.bat` (di que sí a «la voz de Jarvis en tu
     PC»). Ocupa unos 5 GB. Con tarjeta NVIDIA habla casi al momento; sin ella tarda unos segundos por frase.
+    - Las frases que más dice («¿Sí?», «Un momento, señor»…) las prepara al encender, y suenan al momento.
+    - Si tu PC tarda más en generar la voz de lo que dura, Jarvis te lo dice una vez. Para que conteste al
+      momento, elige la voz de ElevenLabs o la de Microsoft.
     - La primera vez crea la muestra (`muestra_voz_jarvis.mp3`) con tu voz «Jarvis» de ElevenLabs. Para eso
       necesita tu clave una sola vez (unos 200 caracteres de tu cupo); después ya no usa ElevenLabs.
     - Suena muy parecida a la de ElevenLabs, no idéntica.
@@ -604,6 +607,12 @@ Botón de la rueda (arriba a la derecha):
   reacciona a «Jarvis»*, elige *Normal* o *Solo si lo entiende bien*.
 - **Vuelve a hablar con la voz robótica**: la voz elegida no ha funcionado (sin internet, sin cupo de ElevenLabs
   o clave mala). Jarvis te dice el motivo en el chat. En Ajustes, pulsa **Probar voz** para comprobarla.
+  Con ElevenLabs, los motivos más comunes son:
+  - **«Actividad inusual»**: ElevenLabs bloquea la cuenta gratis si usas VPN o varias cuentas. Quita la VPN.
+  - **Sin cupo**: has gastado los caracteres del mes.
+  - **Falta el permiso «Text to Speech»**: crea una clave nueva con ese permiso.
+- **Tarda en empezar a hablar**: habla frase a frase, así que la primera suena enseguida. Con la voz de Jarvis
+  en tu PC y sin tarjeta NVIDIA, cada frase tarda unos segundos en prepararse; con ElevenLabs o Microsoft no.
 - **Con «Detectar Hey Jarvis en el PC» no reacciona**: di «Hey Jarvis» en inglés y seguido, o apaga la opción
   en Ajustes para volver a «Jarvis» a secas.
 - **Una rutina no se activa**: di su nombre tal cual («Jarvis, modo clase»). Si la frase es muy larga, lo toma
