@@ -174,6 +174,11 @@ def _decir(texto: str, config: dict | None, claves: dict | None, catalan: bool |
         try:
             decir_con(m, texto, config, claves, espera=0.5)
             return
+        except Cargando as e:
+            if "cargando" not in _avisado:  # que se sepa por qué, al encender, suena otra voz
+                _avisado.add("cargando")
+                avisar(f"{e} Mientras, hablo con otra voz.")
+            continue
         except Saltar:
             continue
         except ErrorVoz as e:
@@ -495,6 +500,9 @@ class _ServidorLocal:
         self.dispositivo = ""
         self._arranque = threading.Lock()
         self._peticion = threading.Lock()
+        self.esperando = 0  # frases de verdad esperando (las de calentar ceden el paso)
+        self.lentitud: list[float] = []  # segundos que tarda por cada segundo de voz, en las últimas frases
+        self.avisado_lento = False
 
     def arrancar(self) -> None:
         with self._arranque:
@@ -534,7 +542,12 @@ class _ServidorLocal:
                 if self.proceso.poll() is not None and not self.error:
                     raise ErrorVoz(f"La voz de Jarvis en tu PC se ha cerrado (mira {CARPETA_AUDIO / 'voz_local.log'}).")
                 raise Cargando("La voz de Jarvis en tu PC aún se está cargando.")
-        with self._peticion:
+        self.esperando += 1
+        try:
+            self._peticion.acquire()
+        finally:
+            self.esperando -= 1
+        with _Soltar(self._peticion):
             try:
                 self.proceso.stdin.write(json.dumps({"texto": texto, "idioma": idioma, "muestra": str(MUESTRA_LOCAL),
                                                      "salida": str(salida)}, ensure_ascii=False) + "\n")
@@ -548,13 +561,70 @@ class _ServidorLocal:
         r = json.loads(linea)
         if not r.get("ok"):
             raise ErrorVoz(f"La voz de Jarvis en tu PC ha fallado: {r.get('error')}")
+        self._medir(r.get("segundos", 0), r.get("duracion", 0))
+
+    def _medir(self, segundos: float, duracion: float) -> None:
+        """Si tu PC tarda bastante más en generar la voz de lo que dura, se te dice una vez y por qué."""
+        if duracion < 1:
+            return
+        self.lentitud = (self.lentitud + [segundos / duracion])[-5:]
+        if self.avisado_lento or len(self.lentitud) < 2:
+            return
+        lento = sorted(self.lentitud)[len(self.lentitud) // 2]
+        if lento < 1.3:
+            return
+        self.avisado_lento = True
+        motivo = "porque tu PC no tiene tarjeta gráfica NVIDIA" if self.dispositivo == "cpu" else "en tu PC"
+        avisar(f"La voz de Jarvis en tu PC va lenta {motivo}: tarda unos {lento:.0f} segundos por cada segundo "
+               "que habla. Si quieres que conteste al momento, en Ajustes → Voz de Jarvis elige la de ElevenLabs "
+               "o la de Microsoft.")
 
     def parar(self) -> None:
         if self.proceso and self.proceso.poll() is None:
             self.proceso.terminate()
 
 
+class _Soltar:
+    """Suelta al salir un cerrojo que ya se ha cogido antes."""
+
+    def __init__(self, cerrojo):
+        self.cerrojo = cerrojo
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.cerrojo.release()
+
+
 servidor_local = _ServidorLocal()
+# Lo que más dice Jarvis: se prepara al encender, para que suene al momento (y no tarde en un PC sin gráfica)
+FRASES_HECHAS = {"es": ["¿Sí?", "Hasta luego.", "Un momento, señor.", "Comprobando.", "Enseguida, señor.",
+                        "Consultando.", "Lo miro, señor.", "Un instante."]}
+
+
+def _ruta_local(texto: str, idioma: str) -> Path:
+    marca = MUESTRA_LOCAL.stat().st_mtime  # si cambia la muestra, no se reutilizan audios viejos
+    return CARPETA_AUDIO / f"local-{hashlib.sha1(json.dumps([texto, idioma, marca]).encode()).hexdigest()}.wav"
+
+
+def _calentar_local(idioma: str) -> None:
+    """Genera por detrás las frases hechas que falten, cediendo el paso a lo que Jarvis tenga que decir."""
+    if not servidor_local.listo.wait(600):
+        return
+    for frase in FRASES_HECHAS.get(idioma, []):
+        try:
+            ruta = _ruta_local(frase, idioma)
+            if ruta.exists() and ruta.stat().st_size > 0:
+                continue
+            while servidor_local.esperando:
+                time.sleep(0.5)
+            temporal = ruta.with_suffix(".tmp.wav")
+            servidor_local.generar(frase, idioma, temporal, 5)
+            temporal.replace(ruta)
+        except Exception as e:
+            print(f"(Voz del PC: no he podido preparar «{frase}»: {e})")
+            return
 
 
 def preparar_voz_local(config: dict, claves: dict) -> None:
@@ -567,6 +637,8 @@ def preparar_voz_local(config: dict, claves: dict) -> None:
         print(f"(Voz del PC: {e})")
         return
     servidor_local.arrancar()
+    idioma = config.get("idioma", "es-ES")[:2].lower()
+    threading.Thread(target=_calentar_local, args=(idioma,), daemon=True).start()
 
 
 def _trozos(texto: str, largo: int = 220) -> list[str]:
@@ -584,7 +656,14 @@ def _trozos(texto: str, largo: int = 220) -> list[str]:
             partes[-1] += " " + f
         elif f:
             partes.append(f)
+    if partes and len(partes[0]) > PRIMERO:  # la primera, si es larga, se corta por una coma: empieza antes
+        comas = [m.end() for m in re.finditer(r",\s", partes[0]) if 20 <= m.end() <= PRIMERO]
+        if comas:
+            partes[:1] = [partes[0][:comas[-1]].strip(), partes[0][comas[-1]:].strip()]
     return partes
+
+
+PRIMERO = 90  # largo máximo del primer trozo (lo que tarda en empezar a hablar)
 
 
 def _decir_local(texto: str, config: dict, claves: dict, espera: float) -> None:
@@ -596,11 +675,10 @@ def _decir_local(texto: str, config: dict, claves: dict, espera: float) -> None:
     crear_muestra_local(config, claves)
     trozos = _trozos(texto)
     CARPETA_AUDIO.mkdir(exist_ok=True)
-    marca = MUESTRA_LOCAL.stat().st_mtime  # si cambia la muestra, no se reutilizan audios viejos
     guardar = len(trozos) == 1 and len(texto) <= 60  # las frases cortas se guardan, como con las otras voces
 
     def ruta_de(t: str) -> Path:
-        return CARPETA_AUDIO / f"local-{hashlib.sha1(json.dumps([t, idioma, marca]).encode()).hexdigest()}.wav"
+        return _ruta_local(t, idioma)
 
     # Mientras suena una frase se genera la siguiente
     cola: queue.Queue = queue.Queue()

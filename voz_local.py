@@ -11,6 +11,7 @@ concretas. Jarvis lo arranca por detrás y le pasa las frases: una línea JSON p
 import json
 import os
 import sys
+import time
 import wave
 
 
@@ -62,10 +63,13 @@ def main() -> int:
             if muestra != cargada:
                 modelo.prepare_conditionals(p["muestra"], exaggeration=expresividad)
                 cargada = muestra
+            inicio = time.monotonic()
             audio = modelo.generate(p["texto"], language_id=idioma, exaggeration=expresividad,
                                     cfg_weight=float(p.get("ritmo", 0.5)))
-            guardar_wav(p["salida"], audio.squeeze(0).cpu().numpy(), modelo.sr)
-            responder(ok=True)
+            muestras = audio.squeeze(0).cpu().numpy()
+            guardar_wav(p["salida"], muestras, modelo.sr)
+            # cuánto ha tardado y cuánto dura: así Jarvis sabe si tu PC va justo y te lo puede decir
+            responder(ok=True, segundos=round(time.monotonic() - inicio, 2), duracion=round(len(muestras) / modelo.sr, 2))
         except Exception as e:
             responder(ok=False, error=f"{type(e).__name__}: {e}")
     return 0
