@@ -394,6 +394,7 @@ window.jarvis = {
     else if (e.tipo === "trabajando" && estado === "pensando") ponerFrase(e.texto);
     else if (e.tipo === "voz") nucleo?.voz(e.niveles, e.paso);
     else if (e.tipo === "aviso_tecla") $("ayuda-tecla").textContent = e.texto;
+    else if (e.tipo === "voz_local_arreglada") { $("estado-voz-local").textContent = e.texto; $("arreglar-voz-local").disabled = false; if (e.ok) $("arreglar-voz-local").hidden = true; }
     else if (e.tipo === "actualizacion") mostrarActualizacion(e);
   },
 };
@@ -610,6 +611,30 @@ function alCambiarVoz() {
       ? "No está instalada: ejecuta instalar.bat y di que sí a «la voz de Jarvis en tu PC». Mientras, habla con Microsoft."
       : "Por ahora solo está en Windows. Mientras, habla con Microsoft.";
   $("ayuda-voz").textContent = "";
+  pintarVozLocal();
+}
+
+/* La voz del PC: si está cargada, y si usa la tarjeta NVIDIA o el procesador (y entonces, arreglarla) */
+async function pintarVozLocal() {
+  const grupo = $("grupo-voz-local");
+  grupo.hidden = $("voz-motor").value !== "local" || !datosAjustes.voz_local_instalada;
+  if (grupo.hidden || !api.estado_voz_local) return;
+  const e = await api.estado_voz_local();
+  if (!e) return;
+  $("estado-voz-local").textContent = e.error ? e.error
+    : !e.lista ? "Se está cargando (al encender Jarvis tarda un poco)."
+    : e.dispositivo === "cuda" ? `Usa tu tarjeta: ${e.tarjeta || "NVIDIA"}.`
+    : e.nvidia ? `Usa el procesador y no tu tarjeta NVIDIA${e.motivo ? ` (${e.motivo})` : ""}: por eso va lenta. Pulsa Arreglar: se abre una ventana que lo instala bien (unos 3 GB) y luego vuelve a cargarla.`
+    : "Usa el procesador (no hay tarjeta NVIDIA): tarda unos segundos por frase.";
+  $("arreglar-voz-local").hidden = !e.arreglar;
+}
+
+async function arreglarVozLocal() {
+  const boton = $("arreglar-voz-local");
+  boton.disabled = true;
+  const r = await api.arreglar_voz_local();
+  if (!r || !r.ok) { boton.disabled = false; $("estado-voz-local").textContent = (r && r.error) || "No he podido arreglarla."; return; }
+  $("estado-voz-local").textContent = "Arreglando en la otra ventana… Mientras, habla con Microsoft. Te aviso al acabar.";
 }
 
 /* Una clave guardada: se dice cómo acaba (para saber cuál es), se cambia pegando otra y se puede borrar */
@@ -904,6 +929,7 @@ function conectarBotones() {
   $("modelo-local").oninput = alCambiarIaLocal;
   $("buscar-voces").onclick = buscarVoces;
   $("probar-voz").onclick = probarVoz;
+  $("arreglar-voz-local").onclick = arreglarVozLocal;
   $("borrar-clave-elevenlabs").onclick = () => borrarClave("clave-elevenlabs");
   $("borrar-clave").onclick = () => borrarClave("clave");
   $("ver-clave-elevenlabs").onclick = () => {

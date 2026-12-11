@@ -245,6 +245,30 @@ function PasoWhisper {
     Guardar "c['oido_motor'] = 'whisper'; c['modelo_whisper'] = 'small'"
 }
 
+function UsaNvidia([string]$python) {
+    # Si PyTorch de verdad calcula en la tarjeta (no basta con que la vea: una tarjeta muy nueva puede fallar)
+    $r = & $python -c "import torch; print(torch.cuda.is_available() and float((torch.ones(1, device='cuda') * 2).item()) == 2.0)" 2>$null
+    return ($r | Select-Object -Last 1) -eq "True"
+}
+
+function TorchParaNvidia([string]$python) {
+    # Va después de Chatterbox, para que nada lo cambie por el PyTorch de solo procesador.
+    # Las RTX 50 (capacidad 12) piden CUDA 12.8 y PyTorch 2.7; las demás, el 2.6 que pide Chatterbox.
+    if (UsaNvidia $python) { Avisar "La voz ya usa tu tarjeta NVIDIA."; return }
+    $capacidad = (nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>$null | Select-Object -First 1)
+    $numero = 0.0  # los drivers antiguos no saben decirla: entonces no es una RTX 50
+    $muyNueva = $capacidad -and [double]::TryParse("$capacidad".Trim(), [Globalization.NumberStyles]::Float,
+        [Globalization.CultureInfo]::InvariantCulture, [ref]$numero) -and $numero -ge 12
+    Avisar "Instalando PyTorch para tu tarjeta NVIDIA (unos 3 GB)..."
+    if ($muyNueva) {
+        & $python -m pip install --upgrade torch==2.7.1 torchaudio==2.7.1 --index-url https://download.pytorch.org/whl/cu128
+    } else {
+        & $python -m pip install --force-reinstall --no-deps torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+    }
+    if (UsaNvidia $python) { Avisar "La voz usará tu tarjeta NVIDIA." Green }
+    else { Avisar "La voz no puede usar tu tarjeta NVIDIA: irá con el procesador, más lenta. Actualiza el driver de NVIDIA (nvidia.com/drivers) y repite." Yellow }
+}
+
 function PasoVoz {
     # La voz de Jarvis en tu PC, con Chatterbox. Va en su propio Python (.voz_local) porque sus librerías son
     # muy pesadas y piden versiones concretas.
@@ -252,15 +276,10 @@ function PasoVoz {
     EntornoNuevo ".voz_local"
     $pyLocal = "$carpeta\.voz_local\Scripts\python.exe"
     & $pyLocal -m pip install --upgrade pip --quiet
-    $menor = [int](& $pyLocal -c "import sys; print(sys.version_info[1])")
-    if ((MemoriaGrafica) -gt 0) {
-        Avisar "Instalando PyTorch para tu tarjeta NVIDIA (unos 3 GB)..."
-        if ($menor -ge 14) { & $pyLocal -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128 }
-        else { & $pyLocal -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124 }
-    }
     Avisar "Instalando Chatterbox..."
     & $pyLocal -m pip install chatterbox-tts==0.1.7
     if ($LASTEXITCODE -ne 0) { throw "No se ha podido instalar la voz del PC; Jarvis hablará con las otras voces." }
+    if ((MemoriaGrafica) -gt 0) { TorchParaNvidia $pyLocal }
     Avisar "Descargando el modelo de voz (unos 3 GB, solo esta vez)..."
     & $pyLocal voz_local.py --preparar
     if ($LASTEXITCODE -ne 0) { throw "No se ha podido descargar el modelo de voz; Jarvis hablará con las otras voces." }

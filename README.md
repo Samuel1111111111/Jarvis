@@ -511,6 +511,9 @@ Botón de la rueda (arriba a la derecha):
     - Las frases que más dice («¿Sí?», «Un momento, señor»…) las prepara al encender, y suenan al momento.
     - Si tu PC tarda más en generar la voz de lo que dura, Jarvis te lo dice una vez. Para que conteste al
       momento, elige la voz de ElevenLabs o la de Microsoft.
+    - Debajo dice si usa tu tarjeta NVIDIA o el procesador. Si tienes NVIDIA y usa el procesador (va lenta),
+      pulsa **Arreglar la voz del PC**: abre una ventana que instala PyTorch para tu tarjeta (unos 3 GB) y la
+      vuelve a cargar. Funciona también con las RTX 50, que piden una versión más nueva.
     - La primera vez crea la muestra (`muestra_voz_jarvis.mp3`) con tu voz «Jarvis» de ElevenLabs. Para eso
       necesita tu clave una sola vez (unos 200 caracteres de tu cupo); después ya no usa ElevenLabs.
     - Suena muy parecida a la de ElevenLabs, no idéntica.

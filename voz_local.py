@@ -26,6 +26,23 @@ def guardar_wav(ruta: str, audio, frecuencia: int) -> None:
         f.writeframes(muestras.tobytes())
 
 
+def elegir_dispositivo(torch) -> tuple[str, str, str]:
+    """La tarjeta NVIDIA si de verdad funciona; si no, el procesador y por qué (para decírtelo).
+    problema: "" | "sin_soporte" (PyTorch instalado sin soporte de tarjeta) | "no_la_ve" (driver)
+    | "incompatible" (tarjeta más nueva que este PyTorch, p. ej. una RTX 50 con CUDA 12.4)"""
+    if torch.version.cuda is None:
+        return "cpu", "", "sin_soporte"
+    if not torch.cuda.is_available():
+        return "cpu", "", "no_la_ve"
+    tarjeta = torch.cuda.get_device_name(0)
+    try:
+        if float((torch.ones(1, device="cuda") * 2).item()) == 2.0:
+            return "cuda", tarjeta, ""
+    except Exception as e:
+        print(f"La tarjeta no funciona con este PyTorch: {e}", file=sys.stderr)
+    return "cpu", tarjeta, "incompatible"
+
+
 def main() -> int:
     for flujo in (sys.stdin, sys.stdout, sys.stderr):
         flujo.reconfigure(encoding="utf-8")
@@ -40,12 +57,12 @@ def main() -> int:
         import torch
         from chatterbox.mtl_tts import SUPPORTED_LANGUAGES, ChatterboxMultilingualTTS
 
-        dispositivo = "cuda" if torch.cuda.is_available() else "cpu"
+        dispositivo, tarjeta, problema = elegir_dispositivo(torch)
         modelo = ChatterboxMultilingualTTS.from_pretrained(device=dispositivo)
     except Exception as e:
         responder(ok=False, error=f"No he podido cargar la voz en tu PC: {type(e).__name__}: {e}")
         return 1
-    responder(ok=True, listo=True, dispositivo=dispositivo)
+    responder(ok=True, listo=True, dispositivo=dispositivo, tarjeta=tarjeta, problema=problema)
     if "--preparar" in sys.argv:
         return 0
 

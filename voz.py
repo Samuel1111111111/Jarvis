@@ -10,6 +10,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -498,6 +499,9 @@ class _ServidorLocal:
         self.listo = threading.Event()
         self.error = ""
         self.dispositivo = ""
+        self.tarjeta = ""
+        self.problema = ""
+        self.arreglando = False  # reinstalando: no se arranca (en Windows, los archivos en uso no se cambian)
         self._arranque = threading.Lock()
         self._peticion = threading.Lock()
         self.esperando = 0  # frases de verdad esperando (las de calentar ceden el paso)
@@ -524,15 +528,23 @@ class _ServidorLocal:
         except ValueError:
             r = {}
         if r.get("ok"):
-            self.dispositivo = r.get("dispositivo", "")
-            print(f"(Voz de Jarvis en el PC lista: {self.dispositivo})")
+            self.dispositivo, self.tarjeta = r.get("dispositivo", ""), r.get("tarjeta", "")
+            self.problema = r.get("problema", "")
+            print(f"(Voz de Jarvis en el PC lista: {self.dispositivo} {self.tarjeta} {self.problema})")
             self.listo.set()
+            if self.dispositivo == "cpu" and hay_nvidia() and not self.avisado_lento:
+                self.avisado_lento = True  # con esto ya se sabe por qué va lenta
+                avisar(f"La voz de Jarvis en tu PC va lenta porque usa el procesador y no tu tarjeta NVIDIA "
+                       f"({MOTIVO_SIN_TARJETA.get(self.problema, 'no la ve')}). Para arreglarlo: Ajustes → "
+                       "Voz de Jarvis → «Arreglar la voz del PC».")
         else:
             self.error = r.get("error") or f"La voz de Jarvis en tu PC no ha arrancado (mira {CARPETA_AUDIO / 'voz_local.log'})."
 
     def generar(self, texto: str, idioma: str, salida: Path, espera: float) -> None:
         if not voz_local_instalada():
             raise ErrorVoz(NO_HAY_VOZ_LOCAL)
+        if self.arreglando:
+            raise Saltar("La voz de Jarvis en tu PC se está arreglando.")
         self.arrancar()
         fin = time.time() + espera
         while not self.listo.wait(0.2):
@@ -574,10 +586,44 @@ class _ServidorLocal:
         if lento < 1.3:
             return
         self.avisado_lento = True
-        motivo = "porque tu PC no tiene tarjeta gráfica NVIDIA" if self.dispositivo == "cpu" else "en tu PC"
+        if self.dispositivo == "cpu":
+            motivo = "porque tu PC no tiene tarjeta gráfica NVIDIA"
+        else:
+            motivo = "aunque usa tu tarjeta NVIDIA (puede que la tengan ocupada la IA del PC o Whisper)"
         avisar(f"La voz de Jarvis en tu PC va lenta {motivo}: tarda unos {lento:.0f} segundos por cada segundo "
                "que habla. Si quieres que conteste al momento, en Ajustes → Voz de Jarvis elige la de ElevenLabs "
                "o la de Microsoft.")
+
+    def estado(self) -> dict:
+        """Para Ajustes: si está cargada y con qué (tarjeta o procesador), y si hay que arreglarla."""
+        nvidia = hay_nvidia()
+        return {"instalada": voz_local_instalada(), "lista": self.listo.is_set(), "error": self.error,
+                "dispositivo": self.dispositivo, "tarjeta": self.tarjeta, "nvidia": nvidia,
+                "arreglar": voz_local_instalada() and plataforma.ES_WINDOWS and nvidia and self.dispositivo == "cpu",
+                "motivo": MOTIVO_SIN_TARJETA.get(self.problema, "")}
+
+    def arreglar(self, al_acabar) -> None:
+        """Vuelve a instalar la voz del PC (instalar.ps1 -Paso voz) en una ventana, con PyTorch para tu
+        tarjeta. Al acabar la vuelve a cargar y llama a al_acabar(bien, mensaje)."""
+        self.arreglando = True
+        self.parar()
+        if self.proceso:
+            try:
+                self.proceso.wait(10)  # en Windows no se pueden cambiar archivos que estén en uso
+            except subprocess.TimeoutExpired:
+                self.proceso.kill()
+        orden = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(BASE / "instalar.ps1"),
+                 "-Paso", "voz"]
+        instalador = subprocess.Popen(orden, cwd=str(BASE), creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+
+        def esperar():
+            bien = instalador.wait() == 0
+            self.avisado_lento, self.lentitud, self.arreglando = False, [], False
+            self.arrancar()
+            al_acabar(bien, "Voz del PC reinstalada. Se está cargando de nuevo." if bien else
+                      "No he podido arreglar la voz del PC: mira lo que dice la ventana del instalador.")
+
+        threading.Thread(target=esperar, daemon=True).start()
 
     def parar(self) -> None:
         if self.proceso and self.proceso.poll() is None:
@@ -595,6 +641,20 @@ class _Soltar:
 
     def __exit__(self, *_):
         self.cerrojo.release()
+
+
+MOTIVO_SIN_TARJETA = {
+    "sin_soporte": "se instaló sin soporte para tarjetas gráficas",
+    "no_la_ve": "no la encuentra: puede que haga falta actualizar el driver de NVIDIA",
+    "incompatible": "tu tarjeta es más nueva que la versión instalada",
+}
+
+
+def hay_nvidia() -> bool:
+    """Si el PC tiene tarjeta NVIDIA (con su driver), aunque la voz no la esté usando."""
+    if shutil.which("nvidia-smi"):
+        return True
+    return plataforma.ES_WINDOWS and (Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "nvidia-smi.exe").exists()
 
 
 servidor_local = _ServidorLocal()

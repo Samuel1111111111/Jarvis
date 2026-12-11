@@ -1044,6 +1044,26 @@ class Api:
         except Exception as e:
             return {"ok": False, "error": f"No he podido probar la voz: {e}"}
 
+    def estado_voz_local(self):
+        """Para Ajustes: si la voz del PC está cargada y si usa la tarjeta NVIDIA o el procesador."""
+        return voz.servidor_local.estado()
+
+    def arreglar_voz_local(self):
+        """La reinstala con PyTorch para tu tarjeta NVIDIA (en una ventana) y la vuelve a cargar."""
+        if not plataforma.ES_WINDOWS:
+            return {"ok": False, "error": "La voz de Jarvis en tu PC, por ahora, solo está en Windows."}
+        a = self._app
+
+        def al_acabar(bien, texto):
+            a.mensaje("sistema", texto)
+            a.emitir({"tipo": "voz_local_arreglada", "ok": bien, "texto": texto})
+
+        try:
+            voz.servidor_local.arreglar(al_acabar)
+        except Exception as e:
+            return {"ok": False, "error": f"No he podido abrir el instalador: {e}"}
+        return {"ok": True}
+
     def listar_modelos(self, motor, clave):
         clave = (clave or "").strip() or self._app.claves.get(motor)
         try:

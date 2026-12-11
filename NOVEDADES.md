@@ -3,6 +3,16 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.9.1
+
+- **La voz de Jarvis en tu PC usa de verdad tu tarjeta NVIDIA.** A veces se instalaba la versión de PyTorch
+  que solo usa el procesador (o una que no sirve para las RTX 50), y la voz iba muy lenta.
+  - En *Ajustes → Voz de Jarvis* ahora pone si usa tu tarjeta o el procesador.
+  - Si tienes NVIDIA y usa el procesador, Jarvis te avisa, y el botón **Arreglar la voz del PC** lo instala bien
+    y la vuelve a cargar, sin reinstalar Jarvis.
+  - Si la tarjeta no funciona con la versión instalada, usa el procesador en vez de fallar.
+  - El instalador comprueba al final que la voz calcula en la tarjeta.
+
 ## 1.9.0
 
 - **Habla antes.** Las respuestas largas se dicen frase a frase: la primera suena mientras prepara las
