@@ -480,8 +480,7 @@ function alCambiarMotor() {
     $(campo).value = "";
     $(campo).placeholder = datosAjustes.tiene_clave[clave] ? "Ya hay uno guardado" : "Opcional";
   }
-  $("clave").value = "";
-  $("clave").placeholder = datosAjustes.tiene_clave[motor] ? "Ya hay una clave guardada" : "Pega aquí tu clave";
+  pintarClave("clave", motor);
   $("enlace-clave").dataset.url = info.web_clave || "";
   $("buscar-modelos").hidden = conPlan;
   $("ayuda-modelo").textContent = motor === "ollama"
@@ -613,6 +612,34 @@ function alCambiarVoz() {
   $("ayuda-voz").textContent = "";
 }
 
+/* Una clave guardada: se dice cómo acaba (para saber cuál es), se cambia pegando otra y se puede borrar */
+function pintarClave(campo, nombre) {
+  const guardada = !!datosAjustes.tiene_clave[nombre], final = (datosAjustes.final_clave || {})[nombre];
+  const input = $(campo), estado = $(`estado-${campo}`), borrar = $(`borrar-${campo}`);
+  input.value = "";
+  input.type = "password";
+  input.dataset.nombre = nombre;
+  input.placeholder = guardada ? "Pega aquí la nueva para cambiarla" : "Pega aquí tu clave";
+  estado.classList.remove("clave-mala");
+  estado.textContent = !guardada ? ""
+    : final ? `Hay una guardada, la que acaba en «…${final}». Para cambiarla, pega la nueva y pulsa Guardar.`
+    : "Hay una guardada. Para cambiarla, pega la nueva y pulsa Guardar.";
+  borrar.hidden = !guardada;
+  if ($(`ver-${campo}`)) $(`ver-${campo}`).textContent = "Ver";
+}
+
+async function borrarClave(campo) {
+  const nombre = $(campo).dataset.nombre;
+  if (!nombre) return;
+  const r = await api.borrar_clave(nombre);
+  if (!r || !r.ok) { $(`estado-${campo}`).textContent = (r && r.error) || "No he podido borrarla."; return; }
+  datosAjustes.tiene_clave[nombre] = false;
+  if (datosAjustes.final_clave) delete datosAjustes.final_clave[nombre];
+  pintarClave(campo, nombre);
+  $(`estado-${campo}`).textContent = "Borrada. Pega la nueva y pulsa Guardar.";
+  $(campo).focus();
+}
+
 function rellenarVocesElevenlabs(voces, elegida, nombreElegida) {
   const sel = $("voz-elevenlabs");
   sel.replaceChildren();
@@ -732,8 +759,7 @@ async function abrirAjustes() {
   $("voz-motor").value = datosAjustes.voz_motor || "elevenlabs";
   $("voz-microsoft").value = datosAjustes.voz_microsoft;
   $("voz-grave").checked = datosAjustes.voz_grave;
-  $("clave-elevenlabs").value = "";
-  $("clave-elevenlabs").placeholder = datosAjustes.tiene_clave.elevenlabs ? "Ya hay una clave guardada" : "Pega aquí tu clave";
+  pintarClave("clave-elevenlabs", "elevenlabs");
   rellenarVocesElevenlabs([], datosAjustes.voz_elevenlabs, datosAjustes.voz_elevenlabs_nombre);
   alCambiarVoz();
   $("lista-atajos").replaceChildren();
@@ -803,7 +829,16 @@ async function guardarAjustes() {
     clave_reserva_groq: $("clave-reserva-groq").value, clave_reserva_gemini: $("clave-reserva-gemini").value,
   });
   boton.disabled = false; boton.textContent = "Guardar";
-  if (!r.ok) { $("aviso-ajustes").textContent = r.error; return; }
+  if (!r.ok) {
+    $("aviso-ajustes").textContent = r.error;
+    if (r.campo) {  // la clave que no vale: se señala y se deja escrita para corregirla
+      const estado = $(`estado-${r.campo}`);
+      if (estado) { estado.textContent = r.error; estado.classList.add("clave-mala"); }
+      $(r.campo).scrollIntoView({ block: "center", behavior: "smooth" });
+      $(r.campo).focus();
+    }
+    return;
+  }
   document.body.dataset.tema = $("tema").value;
   ponerEfectos3d($("efectos-3d").checked);
   ponerPalabra($("detector-local").checked);
@@ -869,6 +904,13 @@ function conectarBotones() {
   $("modelo-local").oninput = alCambiarIaLocal;
   $("buscar-voces").onclick = buscarVoces;
   $("probar-voz").onclick = probarVoz;
+  $("borrar-clave-elevenlabs").onclick = () => borrarClave("clave-elevenlabs");
+  $("borrar-clave").onclick = () => borrarClave("clave");
+  $("ver-clave-elevenlabs").onclick = () => {
+    const c = $("clave-elevenlabs");
+    c.type = c.type === "password" ? "text" : "password";
+    $("ver-clave-elevenlabs").textContent = c.type === "password" ? "Ver" : "Ocultar";
+  };
   $("enlace-elevenlabs").onclick = (e) => { e.preventDefault(); api.abrir_web("https://elevenlabs.io/app/settings/api-keys"); };
   $("enlace-clave").onclick = (e) => { e.preventDefault(); if (e.target.dataset.url) api.abrir_web(e.target.dataset.url); };
   $("salir-jarvis").onclick = () => api.salir();

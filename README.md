@@ -524,6 +524,11 @@ Botón de la rueda (arriba a la derecha):
     trae unos 10.000 caracteres al mes; cuando se acaban, Jarvis te avisa y sigue con la voz de Microsoft.
     **Sin clave** habla directamente con la voz de Microsoft, sin avisos ni errores.
 
+    **Cambiar o borrar la clave**: en *Ajustes → Voz de Jarvis → Clave de ElevenLabs* verás cómo acaba la que
+    tienes guardada («…a1b2»). Para cambiarla, pega la nueva encima y pulsa **Guardar**. **Borrar** la quita.
+    Con **Ver** compruebas lo que has pegado. Al guardar, Jarvis pregunta a ElevenLabs si la clave existe: si
+    está mal copiada, no la guarda y te lo dice en rojo.
+
     **Tu propia voz**: en ElevenLabs, *Voices → Create a voice → Voice Design*, describe la voz (por ejemplo:
     «hombre británico de mediana edad que habla español con un ligero acento inglés; grave, suave y cálida,
     educado e imperturbable, con un toque de ironía»), escucha las muestras y guarda la que te guste con el

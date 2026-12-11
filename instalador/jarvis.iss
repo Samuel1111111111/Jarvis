@@ -52,9 +52,9 @@ Source: "..\config.json"; DestDir: "{app}"; Flags: onlyifdoesntexist
 Source: "jarvis.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"; Comment: "Jarvis, asistente de voz"
-Name: "{autodesktop}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"; Comment: "Jarvis, asistente de voz"; Tasks: escritorio
-Name: "{userstartup}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"" --oculto"; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"; Tasks: inicio
+Name: "{autoprograms}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"; AppUserModelID: "Jarvis.Asistente"; Comment: "Jarvis, asistente de voz"
+Name: "{autodesktop}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"; AppUserModelID: "Jarvis.Asistente"; Comment: "Jarvis, asistente de voz"; Tasks: escritorio
+Name: "{userstartup}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"" --oculto"; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"; AppUserModelID: "Jarvis.Asistente"; Tasks: inicio
 
 [Run]
 Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; Description: "Abrir Jarvis ahora"; Flags: postinstall nowait skipifsilent; Check: PuedeAbrir

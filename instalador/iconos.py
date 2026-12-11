@@ -1,35 +1,41 @@
-"""Los iconos de la app de Mac (.icns) y de Linux (.png) a partir del de Windows (jarvis.ico).
+"""Los iconos de la app de Mac (.icns) y de Linux (.png), con el mismo logo que el de Windows (dibujar_logo.py).
 
 Uso: python instalador/iconos.py   (los deja en build/)
 """
 
+from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageFilter
+
+import dibujar_logo
 
 AQUI = Path(__file__).resolve().parent
 SALIDA = AQUI.parent / "build"
 
 
+@lru_cache(maxsize=1)
+def _logo() -> Image.Image:
+    return dibujar_logo.dibujar(1024)
+
+
 def icono_grande(lado: int) -> Image.Image:
-    ico = Image.open(AQUI / "jarvis.ico")
-    ico.size = max(ico.info["sizes"])
-    ico.load()
-    return ico.convert("RGBA").resize((lado, lado), Image.LANCZOS)
+    """El logo, con su fondo oscuro redondeado (Linux, la ventana)."""
+    return _logo().resize((lado, lado), Image.LANCZOS)
 
 
 def con_fondo(lado: int = 1024) -> Image.Image:
-    """Como los iconos de macOS: un cuadrado redondeado (oscuro, como la ventana) con el núcleo dentro."""
-    fondo = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
-    margen, radio = round(lado * 0.1), round(lado * 0.18)
+    """Como los iconos de macOS: el logo un poco más pequeño, con aire alrededor y una sombra suave."""
+    icono = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
+    interior = round(lado * 0.86)
+    logo = icono_grande(interior)
     sombra = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
-    ImageDraw.Draw(sombra).rounded_rectangle((margen, margen + lado // 60, lado - margen, lado - margen + lado // 60),
-                                            radio, fill=(0, 0, 0, 110))
-    fondo.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(lado // 50)))
-    ImageDraw.Draw(fondo).rounded_rectangle((margen, margen, lado - margen, lado - margen), radio, fill=(3, 10, 18, 255))
-    nucleo = icono_grande(round(lado * 0.68))
-    fondo.alpha_composite(nucleo, ((lado - nucleo.width) // 2, (lado - nucleo.height) // 2))
-    return fondo
+    hueco = (lado - interior) // 2
+    alfa = logo.getchannel("A").point(lambda v: v * 110 // 255)
+    sombra.paste((0, 0, 0, 255), (hueco, hueco + lado // 60), alfa)
+    icono.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(lado // 50)))
+    icono.alpha_composite(logo, (hueco, hueco))
+    return icono
 
 
 if __name__ == "__main__":

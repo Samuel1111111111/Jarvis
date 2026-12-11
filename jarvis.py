@@ -11,6 +11,7 @@ Uso:
     python  jarvis.py --texto    -> sin ventana ni micrófono, escribiendo en la consola (para probar)
 """
 
+import inspect
 import json
 import os
 import socket
@@ -59,6 +60,7 @@ MODO_TEXTO = "--texto" in sys.argv
 if sys.stdout is None or sys.stderr is None or (plataforma.CONGELADO and not sys.stdout.isatty()):
     sys.stdout = sys.stderr = open(DATOS / "jarvis.log", "a", encoding="utf-8", buffering=1)
 
+ID_WINDOWS = "Jarvis.Asistente"  # el mismo que los accesos directos del instalador (jarvis.iss)
 COLORES_ICONO = {"esperando": (79, 216, 255), "escuchando": (61, 255, 176), "pensando": (255, 181, 71),
                  "hablando": (79, 216, 255), "pausado": (110, 130, 150), "error": (255, 93, 108),
                  "dictando": (190, 140, 255)}
@@ -927,7 +929,9 @@ class Api:
             "voz_grave": c.get("voz_grave", False), "voz_elevenlabs": c.get("voz_elevenlabs") or voz.VOZ_JARVIS,
             "voz_elevenlabs_nombre": c.get("voz_elevenlabs_nombre") or "Jarvis", "voces_microsoft": voz.VOCES_MICROSOFT,
             "voz_local_instalada": voz.voz_local_instalada(),
-            "tiene_clave": {m: bool(claves.get(m)) for m in [*cerebros.MOTORES, "playwright", "brave", "elevenlabs"]},
+            "tiene_clave": {m: bool(claves.get(m)) for m in self.CLAVES},
+            # Cómo acaba cada clave guardada, para saber cuál es sin enseñarla entera
+            "final_clave": {m: claves[m].strip()[-4:] for m in self.CLAVES if len((claves.get(m) or "").strip()) > 8},
             "motores": cerebros.MOTORES,
             "sistema": plataforma.SISTEMA, "abrir_al_encender": plataforma.arranque_automatico(),
             "programas": {"claude": bool(plataforma.buscar_claude()), "codex": bool(cerebros._buscar_codex()),
@@ -1001,11 +1005,30 @@ class Api:
         except Exception as e:
             return {"ok": False, "error": f"No he podido consultar los modelos: {e}"}
 
+    CLAVES = [*cerebros.MOTORES, "playwright", "brave", "elevenlabs"]
+
+    def borrar_clave(self, nombre):
+        """Quita una clave guardada (la de ElevenLabs, la de la IA…), por si se puso mal."""
+        a = self._app
+        if nombre not in self.CLAVES:
+            return {"ok": False, "error": "No conozco esa clave."}
+        a.claves.pop(nombre, None)
+        ajustes.guardar_claves({k: v for k, v in a.claves.items() if v})
+        if nombre == "elevenlabs":
+            voz._avisado.discard("elevenlabs")
+            voz._descanso.pop("elevenlabs", None)
+        return {"ok": True}
+
     def guardar_ajustes(self, datos):
         a = self._app
         motor = datos.get("motor", "claude_code")
         if motor not in cerebros.MOTORES:
             return {"ok": False, "error": "Motor desconocido."}
+        nueva_elevenlabs = (datos.get("clave_elevenlabs") or "").strip()
+        if nueva_elevenlabs and nueva_elevenlabs != a.claves.get("elevenlabs"):
+            mala = voz.clave_elevenlabs_mala(nueva_elevenlabs)
+            if mala:  # no se guarda nada: así no se queda una clave que no vale
+                return {"ok": False, "error": mala, "campo": "clave-elevenlabs"}
         nuevas = {motor: datos.get("clave"), "playwright": datos.get("clave_playwright"), "brave": datos.get("clave_brave"),
                   "elevenlabs": datos.get("clave_elevenlabs")}
         for reserva in ("groq", "gemini"):  # claves gratis para la reserva (ver enrutador.py)
@@ -1163,6 +1186,13 @@ def main() -> None:
 
     import webview
 
+    if plataforma.ES_WINDOWS:
+        # Que la barra de tareas muestre Jarvis con su logo y no «Python» (Jarvis va con pythonw.exe)
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(ID_WINDOWS)
+        except Exception as e:
+            print(f"(Icono de la barra de tareas: {e!r})")
     app = App()
     threading.Thread(target=app.escuchar_otras_instancias, args=(servidor,), daemon=True).start()
     app.ventana = webview.create_window(
@@ -1177,7 +1207,11 @@ def main() -> None:
     app.en_pantalla_completa = bool(app.config.get("pantalla_completa", False))
     app.ventana.events.closing += app.al_cerrar
     # En Linux la app lleva Qt (no GTK): así no intenta antes GTK y no ensucia el registro
-    webview.start(app.al_arrancar, debug="--debug" in sys.argv, gui="qt" if plataforma.ES_LINUX and plataforma.CONGELADO else None)
+    opciones = {"debug": "--debug" in sys.argv, "gui": "qt" if plataforma.ES_LINUX and plataforma.CONGELADO else None}
+    logo = next((r for r in (BASE / "jarvis.ico", BASE / "instalador" / "jarvis.ico") if r.exists()), None)
+    if logo and plataforma.ES_WINDOWS and "icon" in inspect.signature(webview.start).parameters:
+        opciones["icon"] = str(logo)  # el logo de la ventana y de la barra de tareas
+    webview.start(app.al_arrancar, **opciones)
     app.saliendo = True
     voz.servidor_local.parar()
     if app.icono is not None:

@@ -3,6 +3,18 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.8.1
+
+- **Logo nuevo**: el núcleo de la pantalla (una esfera de puntos de luz con anillos) sobre un cuadrado oscuro.
+  Se ve bien en barras de tareas claras y oscuras.
+- **Windows**: la barra de tareas ya muestra el logo de Jarvis y no el de Python. Los accesos directos se
+  rehacen al actualizar. Si tenías Jarvis anclado a la barra de tareas, desáncalo y vuelve a anclarlo.
+- **La clave de ElevenLabs se puede cambiar y borrar**: ahora está siempre a la vista en *Ajustes → Voz de
+  Jarvis*, uses la voz que uses. Dice cómo acaba la guardada, tiene botones **Ver** y **Borrar**, y al guardar
+  comprueba con ElevenLabs que existe. Una clave mal copiada ya no se guarda.
+- El aviso «La clave de ElevenLabs no vale» ya dice dónde cambiarla.
+- La clave de la IA (ChatGPT, Groq, Gemini) también tiene botón **Borrar**.
+
 ## 1.8.0
 
 - **Te entiende mejor en castellano y en catalán.** Jarvis lleva dentro los diccionarios completos de las dos

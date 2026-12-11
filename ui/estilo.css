@@ -463,6 +463,10 @@ body[data-sistema="mac"] .barra { padding-left: 84px; }
 .fila-boton { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 .fila-boton select { flex: 1; min-width: 0; }
 .fila-boton .ayuda { margin: 0; }
+.fila-clave { display: flex; align-items: center; gap: 8px; }
+.fila-clave input { flex: 1; min-width: 0; }
+.etiqueta-campo { display: block; margin: 12px 0 6px; color: var(--tenue); font-size: .9em; }
+.ayuda.clave-mala { color: #ff7a7a; }
 
 .lista-rutinas { display: grid; gap: 12px; margin: 10px 0; }
 .lista-rutinas .rutina { display: grid; grid-template-columns: 1fr auto; gap: 6px; }

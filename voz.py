@@ -249,7 +249,7 @@ def _peticion_elevenlabs(url: str, clave: str, datos: dict | None = None) -> byt
         if "quota" in detalle.lower() or "credits" in detalle.lower():
             raise ErrorVoz("Se ha acabado el cupo de ElevenLabs de este mes.")
         if e.code == 401:
-            raise ErrorVoz("La clave de ElevenLabs no vale.")
+            raise ErrorVoz("La clave de ElevenLabs no vale: cámbiala en Ajustes → Voz de Jarvis.")
         if e.code == 429:
             raise ErrorVoz("ElevenLabs está saturado o has hecho demasiadas peticiones seguidas.")
         if e.code == 404 or "voice_not_found" in detalle:
@@ -319,6 +319,26 @@ def _elevenlabs_o_parecida(texto: str, voz: str, clave: str, idioma: str, ruta: 
         _parecidas[voz] = sustituta  # una vez por sesión: no se vuelve a buscar ni a crear
         print(f"(La voz {voz} no está en tu cuenta de ElevenLabs; uso {sustituta})")
         _elevenlabs(texto, sustituta, clave, idioma, ruta, modelo)
+
+
+def clave_elevenlabs_mala(clave: str) -> str | None:
+    """Antes de guardar una clave nueva: el motivo si ElevenLabs dice que no existe; None si vale o no se sabe
+    (sin internet, o una clave válida pero sin permiso para leer la cuenta: esa se guarda igual)."""
+    clave = clave.strip()
+    if any(c.isspace() for c in clave):
+        return "La clave no puede tener espacios: cópiala otra vez entera, sin nada más."
+    peticion = urllib.request.Request("https://api.elevenlabs.io/v1/user/subscription", headers={"xi-api-key": clave})
+    try:
+        with urllib.request.urlopen(peticion, timeout=10):
+            return None
+    except urllib.error.HTTPError as e:
+        detalle = e.read().decode("utf-8", "replace")
+        if e.code == 401 and "invalid_api_key" in detalle:
+            return ("ElevenLabs dice que esa clave no existe. Cópiala otra vez entera desde tu perfil de ElevenLabs "
+                    "(«API Keys») y pégala aquí.")
+        return None
+    except Exception:
+        return None
 
 
 def voces_elevenlabs(clave: str) -> tuple[list[dict], str]:

@@ -201,7 +201,11 @@
 
     <fieldset id="grupo-clave" hidden>
       <legend>Clave de la API</legend>
-      <input type="password" id="clave" autocomplete="off">
+      <div class="fila-clave">
+        <input type="password" id="clave" autocomplete="off">
+        <button class="boton pequeno" id="borrar-clave" type="button" hidden>Borrar</button>
+      </div>
+      <p class="ayuda" id="estado-clave"></p>
       <p class="ayuda"><a href="#" id="enlace-clave">Conseguir una clave</a>. Se guarda solo en este PC.</p>
     </fieldset>
 
@@ -416,12 +420,20 @@
       </div>
       <p class="ayuda" id="ayuda-voz-local" hidden></p>
       <div id="grupo-voz-elevenlabs" class="grupo-voz" hidden>
-        <input type="password" id="clave-elevenlabs" autocomplete="off" aria-label="Clave de ElevenLabs">
-        <p class="ayuda"><a href="#" id="enlace-elevenlabs">Conseguir una clave</a> (en tu perfil de ElevenLabs, «API Keys»). Se guarda solo en este PC. Sin clave, o cuando se acaba el cupo gratis del mes, Jarvis habla con la voz de Microsoft.</p>
         <div class="fila-boton">
           <select id="voz-elevenlabs" aria-label="Voz de ElevenLabs"></select>
           <button class="boton" id="buscar-voces" type="button">Buscar voces</button>
         </div>
+      </div>
+      <div class="grupo-voz">
+        <label class="etiqueta-campo" for="clave-elevenlabs">Clave de ElevenLabs</label>
+        <div class="fila-clave">
+          <input type="password" id="clave-elevenlabs" autocomplete="off">
+          <button class="boton pequeno" id="ver-clave-elevenlabs" type="button" aria-label="Ver lo que has escrito">Ver</button>
+          <button class="boton pequeno" id="borrar-clave-elevenlabs" type="button" hidden>Borrar</button>
+        </div>
+        <p class="ayuda" id="estado-clave-elevenlabs"></p>
+        <p class="ayuda"><a href="#" id="enlace-elevenlabs">Conseguir una clave</a> (en tu perfil de ElevenLabs, «API Keys»). Se guarda solo en este PC. Sin clave, o cuando se acaba el cupo gratis del mes, Jarvis habla con la voz de Microsoft.</p>
       </div>
       <div class="fila-boton">
         <button class="boton" id="probar-voz" type="button">Probar voz</button>
