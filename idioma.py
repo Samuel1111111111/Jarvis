@@ -25,7 +25,7 @@ _PESO_DEBIL = {"la", "el", "es", "esta", "que", "para", "les"}
 
 
 def es_catalan(texto: str) -> bool:
-    """¿Está en catalán? Por letras (ç, l·l, à, è, ò / ñ, á) y por palabras propias de cada lengua."""
+    """¿Está en catalán? Por letras (ç, l·l, à, è, ò / ñ, á), por palabras propias de cada lengua y por el diccionario."""
     if not texto:
         return False
     bajo = texto.lower()
@@ -38,6 +38,14 @@ def es_catalan(texto: str) -> bool:
             puntos += peso
         if palabra in _CASTELLANO:
             puntos -= peso
+    # Y el diccionario completo de cada lengua: lo común que es cada palabra en una y en otra
+    try:
+        import diccionario
+
+        lengua, margen = diccionario.lengua_de(texto)
+        puntos += 2.0 * (margen if lengua == "ca" else -margen)
+    except Exception as e:  # sin diccionarios, con las listas de arriba basta
+        print(f"(Diccionario: {e!r})")
     return puntos > 0
 
 

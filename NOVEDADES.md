@@ -3,6 +3,18 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.8.0
+
+- **Te entiende mejor en castellano y en catalán.** Jarvis lleva dentro los diccionarios completos de las dos
+  lenguas (unas 248.000 y 136.000 palabras) y ya no confunde tanto las palabras:
+  - Con **«Español y català a la vez»** y Google, escucha cada frase en los dos idiomas a la vez y se queda con
+    la que tiene sentido. Antes solo escuchaba en castellano, y por eso escribía mal el catalán.
+  - Con Whisper, si duda entre castellano y catalán, escribe la frase en los dos y elige con el diccionario.
+  - Entre las frases que duda el reconocimiento, se queda con la que está hecha de palabras de verdad.
+  - **Corrige hacia tus palabras**: tus atajos, tus rutinas y los programas más usados. «pon espotifai» →
+    «pon spotify», «obre el mudel» → «obre el moodle».
+  - Acierta mejor en qué idioma le hablas, para contestarte en el mismo.
+
 ## 1.7.0
 
 - **Pantalla nueva, como ver a través de un casco**: la bola en el centro dentro de una mira de análisis,

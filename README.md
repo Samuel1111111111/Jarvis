@@ -326,10 +326,13 @@ En catalán: «punt», «coma», «punt i a part», «obre interrogant»… Pone
 
 ### Castellano y catalán
 
-En *Ajustes → Idioma* elige **«Español y català a la vez»** y en *Cómo te oye*, **Whisper** (Google solo
-entiende un idioma a la vez). Luego háblale en el que quieras, incluso cambiando de una frase a otra:
+En *Ajustes → Idioma* elige **«Español y català a la vez»**. Luego háblale en el que quieras, incluso cambiando
+de una frase a otra:
 
-- Whisper mira en cada frase si hablas en castellano o en catalán.
+- Con **Google**, Jarvis escucha cada frase en castellano y en catalán a la vez (no tarda más) y se queda con
+  la que tiene sentido.
+- Con **Whisper** (*Ajustes → Cómo te oye*), Whisper mira si hablas en castellano o en catalán. Si duda, escribe
+  la frase en los dos y Jarvis se queda con la que tiene sentido.
 - Jarvis te contesta en el mismo idioma. Las órdenes sin IA también van en los dos: «quina hora és?»,
   «puja el volum», «obre el YouTube», «avisa'm d'aquí a 10 minuts de treure la pizza», «recorda'm a les 6 de
   la tarda que truqui a la mare», «quins recordatoris tinc?», «quin temps farà demà?», «bon dia», «apunta:
@@ -338,6 +341,24 @@ entiende un idioma a la vez). Luego háblale en el que quieras, incluso cambiand
 - En catalán habla con la voz catalana de Microsoft (Enric), porque la voz de Jarvis no sabe catalán. Si en
   *Voz de Jarvis* eliges Joana, usa Joana.
 - Para decirle que sí vale «sí», «d'acord», «endavant» o «vinga».
+
+### Cómo acierta las palabras
+
+Jarvis lleva dentro los diccionarios completos de castellano (unas 248.000 palabras) y de catalán (unas 136.000),
+con lo común que es cada palabra. Funcionan sin internet. Con ellos:
+
+- **Elige la frase con sentido.** Cuando el reconocimiento duda entre varias frases («obre el mudel de chars as
+  locals» u «obre el Moodle de xarxes locals»), se queda con la que está hecha de palabras de verdad en ese
+  idioma.
+- **Corrige hacia tus palabras.** Conoce los nombres de tus atajos, de tus rutinas y de los programas más
+  usados. Si oye una palabra que no existe pero suena casi igual que una de esas, la cambia: «pon espotifai» →
+  «pon spotify», «abre el maincraft» → «abre el minecraft», «activa el modo clas» → «activa el modo clase».
+  Las palabras normales no las toca: «modelo» no se vuelve «moodle».
+- **Sabe en qué idioma le hablas**, para contestarte en el mismo, aunque no uses palabras típicas de una
+  lengua.
+
+Cuantos más atajos y rutinas tengas, mejor te entiende: por ejemplo, si creas el atajo «moodle», ya no lo
+confundirá.
 
 ## La pantalla principal
 
@@ -623,6 +644,7 @@ Botón de la rueda (arriba a la derecha):
 | `enrutador.py` | Cada orden a la IA más barata que pueda con ella, el modelo según la dificultad y las reservas. |
 | `extras.py` | Recordatorios, el tiempo, el resumen del día, la memoria automática y el contador de ahorro. |
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, comandos (PowerShell, zsh o bash). |
+| `diccionario.py` | Los diccionarios de castellano y catalán: elegir la frase con sentido, saber el idioma y corregir hacia tus palabras. |
 | `voz.py` | Hablar (la voz de Jarvis en tu PC, ElevenLabs, voces de Microsoft con [edge-tts](https://github.com/rany2/edge-tts) o Windows), escuchar (micrófono, con Google o con Whisper en tu PC) y detectar «Hey Jarvis» en el PC (openWakeWord). |
 | `voz_local.py` | La voz de Jarvis en tu PC con Chatterbox. Funciona con su propio Python (`.voz_local`) y Jarvis le pasa las frases. |
 | `instalar.ps1` | El instalador de Windows por pasos: lo usan el asistente (`instalador/jarvis.iss`, Inno Setup) e `instalar.bat`. |
@@ -682,9 +704,14 @@ sessió iniciada (Moodle, Gmail…), fa servir programes, gestiona els fitxers, 
   amb «punt», «coma», «punt i a part»… Acaba amb «fi del dictat». Sense IA.
 - **Per instal·lar-lo**: baixa [Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Instalador.exe) (Windows),
   [Jarvis-Mac.dmg](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Mac.dmg) (Mac), [Jarvis-Ubuntu.deb](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Ubuntu.deb) (Ubuntu) o
-  [Jarvis-Fedora.rpm](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Fedora.rpm) (Fedora) i segueix l'assistent o obre'l amb doble clic. Després, a *Ajustes → Idioma*, tria **«Español y català a la vez»** i, a *Cómo te oye*,
-  **Whisper**.
+  [Jarvis-Fedora.rpm](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Fedora.rpm) (Fedora) i segueix l'assistent o obre'l amb doble clic. Després, a *Ajustes → Idioma*, tria **«Español y català a la vez»**.
+- Porta els **diccionaris complets** de català i castellà: tria la frase que té sentit i corregeix les paraules
+  que sonen com els teus programes, dreceres i rutines («obre el mudel» → «obre el moodle»).
 
 ## Licencia
 
 MIT. Puedes usarlo, cambiarlo y compartirlo.
+
+Los diccionarios de `diccionarios/` salen de [wordfreq](https://github.com/rspeer/wordfreq), de Robyn Speer, y
+tienen la licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Más detalles en
+[diccionarios/LEEME.md](diccionarios/LEEME.md).

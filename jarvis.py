@@ -38,6 +38,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--servidor"]:
 import acciones
 import actualizar
 import despertar
+import diccionario
 import dictado
 import enrutador
 import extras
@@ -459,11 +460,14 @@ class App:
         return nivel if nivel in despertar.NIVELES else "alta"
 
     def preparar_oido(self) -> None:
-        """Que el oído sepa elegir entre las frases que duda Google y lo fácil que salta «Hey Jarvis»."""
+        """Que el oído sepa elegir entre las frases que duda Google, tus palabras y lo fácil que salta «Hey Jarvis»."""
         self.oido.elegir = lambda frases: despertar.elegir_alternativa(frases, self.config["palabras_clave"],
                                                                        self.nivel_jarvis())
         if hasattr(self.oido, "umbral_detector"):
             self.oido.umbral_detector(self.nivel_jarvis())
+        # Las palabras que más le dices (tus atajos, rutinas y programas): las reconoce y corrige hacia ellas
+        self.oido.vocabulario = diccionario.vocabulario_de(
+            ["jarvis", *diccionario.PROGRAMAS, *self.config.get("atajos", {}), *self.config.get("rutinas", {})])
 
     def atender_desde_ventana(self, texto: str) -> None:
         texto = texto.strip()
@@ -1067,6 +1071,7 @@ class Api:
         threading.Thread(target=voz.preparar_voz_local, args=(a.config, a.claves), daemon=True).start()
         if a.oido is not None:
             a.oido.idioma = a.config["idioma"]
+            a.preparar_oido()  # tus atajos y rutinas nuevos, a su vocabulario
             a.oido.usar_detector(a.config["detector_local"])
             anterior = a.oido.whisper
             a.oido.usar_whisper(a.config["oido_motor"] == "whisper", a.config.get("modelo_whisper", "small"))

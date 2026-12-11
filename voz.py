@@ -20,6 +20,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import diccionario
 import plataforma
 from plataforma import BASE, DATOS
 
@@ -710,6 +711,8 @@ class Whisper:
     INVENTADAS = re.compile(r"amara\.org|subt[ií]tulos|suscr[ií]b|gracias por ver|nos vemos en el pr[oó]ximo|"
                             r"thanks for watching|^\W*(?:m[uú]sica|music|aplausos|risas)?\W*$", re.I)
 
+    DUDA = 0.35  # si castellano y catalán están más cerca que esto, prueba en las dos
+
     def __init__(self, modelo: str = "small"):
         self.nombre = modelo or "small"
         self.modelo = None
@@ -757,7 +760,7 @@ class Whisper:
             self.error = "No he podido preparar Whisper para oírte en el PC; sigo con Google."
         self.listo.set()
 
-    def transcribir(self, audio, idioma: str) -> str | None:
+    def transcribir(self, audio, idioma: str, vocabulario: set[str] | frozenset = frozenset()) -> str | None:
         """audio: AudioData de speech_recognition. None si no se entiende nada."""
         import numpy as np
 
@@ -765,16 +768,34 @@ class Whisper:
         muestras = datos.astype(np.float32) / 32768.0
         opciones = {"beam_size": 1 if self.dispositivo == "cpu" else 5, "vad_filter": True,
                     "condition_on_previous_text": False, "hotwords": "Jarvis"}
-        if idioma == "es-ca":
-            # Castellano y catalán: Whisper mira en cuál hablas; si duda con otro idioma, el más probable de los dos
-            segmentos, info = self.modelo.transcribe(muestras, language=None, **opciones)
-            if info.language not in ("es", "ca"):
-                probables = dict(info.all_language_probs or [])
-                lengua = "ca" if probables.get("ca", 0) > probables.get("es", 0) else "es"
-                segmentos, info = self.modelo.transcribe(muestras, language=lengua, **opciones)
-            self.ultimo_idioma = info.language
-        else:
+        if vocabulario:  # tus atajos y rutinas: Whisper las escribe mejor si sabe que existen
+            opciones["hotwords"] = " ".join(["Jarvis"] + sorted(vocabulario - {"jarvis"})[:40])
+        if idioma != "es-ca":
             segmentos, _ = self.modelo.transcribe(muestras, language=(idioma or "es").split("-")[0], **opciones)
+            return self._limpiar(segmentos)
+        # Castellano y catalán: Whisper mira en cuál hablas
+        segmentos, info = self.modelo.transcribe(muestras, language=None, **opciones)
+        probables = dict(info.all_language_probs or [])
+        es, ca = probables.get("es", 0.0), probables.get("ca", 0.0)
+        if info.language in ("es", "ca") and abs(es - ca) >= self.DUDA:
+            self.ultimo_idioma = info.language
+            return self._limpiar(segmentos)
+        # Duda entre las dos (o cree que es otro idioma): escribe en las dos y el diccionario decide cuál tiene sentido
+        candidatos = []
+        for lengua in ("es", "ca"):
+            if lengua == info.language:
+                texto = self._limpiar(segmentos)
+            else:
+                texto = self._limpiar(self.modelo.transcribe(muestras, language=lengua, **opciones)[0])
+            if texto:
+                candidatos.append({"texto": texto, "lengua": lengua, "confianza": probables.get(lengua, 0.0)})
+        if not candidatos:
+            return None
+        elegido = diccionario.mejor(candidatos, vocabulario)[0]
+        self.ultimo_idioma = elegido["lengua"]
+        return elegido["texto"]
+
+    def _limpiar(self, segmentos) -> str | None:
         partes = [s.text.strip() for s in segmentos
                   if s.no_speech_prob < 0.6 and s.avg_logprob > -1.0 and not self.INVENTADAS.search(s.text)]
         texto = " ".join(p for p in partes if p).strip()
@@ -783,6 +804,9 @@ class Whisper:
 
 class Oido:
     """Escucha el micrófono y pasa a texto con Google o, si lo eliges, con Whisper en tu PC."""
+
+    vocabulario: set[str] | frozenset = frozenset()
+    ultimo_idioma = ""
 
     def __init__(self, idioma: str, detector_local: bool = False, motor: str = "google", modelo_whisper: str = "small"):
         import speech_recognition as sr
@@ -801,6 +825,10 @@ class Oido:
         self.error_detector: str | None = None
         # Entre las frases que duda Google, cuál se queda (jarvis.py elige la que tenga «Jarvis»)
         self.elegir = lambda frases: frases[0] if frases else None
+        # Tus atajos, rutinas y programas: se reconocen mejor y se corrigen hacia ellas («mudel» → «moodle»)
+        self.vocabulario: set[str] = set()
+        self.ultimo_idioma = ""  # «es» o «ca»: en cuál le hablaste la última vez (con castellano y catalán)
+        diccionario.precargar()
         self.umbral = DetectorJarvis.UMBRALES["alta"]
         self.usar_detector(detector_local)
 
@@ -876,22 +904,77 @@ class Oido:
                     return
 
     def _texto(self, audio) -> str | None:
+        texto = self._reconocer(audio)
+        return diccionario.corregir(texto, self.vocabulario) if texto else None
+
+    def _reconocer(self, audio) -> str | None:
         w = self.whisper
         if w is not None and w.modelo is not None:
             try:
-                return w.transcribir(audio, self.idioma)
+                texto = w.transcribir(audio, self.idioma, self.vocabulario)
+                self.ultimo_idioma = w.ultimo_idioma or self.ultimo_idioma
+                return texto
             except Exception as e:
                 print(f"(Whisper: {e!r}; esta vez con Google)")
+        if self.idioma == "es-ca":
+            return self._google_bilingue(audio)
         try:
-            # Google solo entiende un idioma a la vez: con «castellano y catalán», castellano (mejor Whisper)
-            # Con todas las frases entre las que duda: si la primera no tiene «Jarvis» y otra sí, mejor esa
-            resultado = self.rec.recognize_google(audio, language="es-ES" if self.idioma == "es-ca" else self.idioma,
-                                                  show_all=True)
-            frases = [a.get("transcript", "") for a in resultado.get("alternative", [])] \
-                if isinstance(resultado, dict) else []
-            return self.elegir(frases) or None
+            frases = self._google(audio, self.idioma)
         except self.sr.UnknownValueError:
             return None
         except self.sr.RequestError as e:
             print(f"(Error del reconocimiento de voz: {e})")
             return None
+        lengua = "ca" if self.idioma.startswith("ca") else "es"
+        candidatos = self._candidatos(frases, lengua)
+        # Entre las que duda Google, la que tiene sentido en tu idioma (y, si dices «Jarvis», la que lo lleva)
+        return self.elegir([c["texto"] for c in diccionario.mejor(candidatos, self.vocabulario)]) or None
+
+    def _google(self, audio, idioma: str) -> list[tuple[str, float | None]]:
+        """Las frases entre las que duda Google, con lo seguro que está de la primera."""
+        resultado = self.rec.recognize_google(audio, language=idioma, show_all=True)
+        if not isinstance(resultado, dict):
+            raise self.sr.UnknownValueError()
+        return [(a.get("transcript", ""), a.get("confidence")) for a in resultado.get("alternative", [])]
+
+    def _candidatos(self, frases, lengua: str) -> list[dict]:
+        """Google solo dice lo seguro que está de la primera: a las demás, un poco menos que a esa.
+        Cada frase ya corregida hacia tus palabras: «abre el mudel» cuenta como «abre el moodle»."""
+        primera = next((c for _, c in frases if c is not None), None)
+        candidatos = []
+        for puesto, (texto, confianza) in enumerate(frases):
+            if not texto.strip():
+                continue
+            if confianza is None and primera is not None:
+                confianza = max(0.0, primera - 0.08 * puesto)
+            texto = diccionario.corregir(texto, self.vocabulario)
+            candidatos.append({"texto": texto, "lengua": lengua, "confianza": confianza, "puesto": puesto})
+        return candidatos
+
+    def _google_bilingue(self, audio) -> str | None:
+        """Castellano y catalán: Google escucha en los dos a la vez y el diccionario elige la frase que tiene sentido."""
+        resultados: dict[str, list] = {}
+
+        def pedir(lengua: str, codigo: str) -> None:
+            try:
+                resultados[lengua] = self._google(audio, codigo)
+            except self.sr.UnknownValueError:
+                resultados[lengua] = []
+            except self.sr.RequestError as e:
+                print(f"(Error del reconocimiento de voz en {codigo}: {e})")
+                resultados[lengua] = []
+
+        hilos = [threading.Thread(target=pedir, args=a, daemon=True) for a in (("es", "es-ES"), ("ca", "ca-ES"))]
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join(15)
+        candidatos = []
+        for lengua in ("es", "ca"):
+            candidatos += self._candidatos(resultados.get(lengua) or [], lengua)
+        if not candidatos:
+            return None
+        ordenados = diccionario.mejor(candidatos, self.vocabulario, self.ultimo_idioma)
+        texto = self.elegir([c["texto"] for c in ordenados]) or None
+        self.ultimo_idioma = next((c["lengua"] for c in ordenados if c["texto"] == texto), "")
+        return texto

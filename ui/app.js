@@ -596,7 +596,7 @@ function alCambiarIdioma() {
   const ambos = $("idioma").value === "es-ca";
   $("ayuda-idioma").textContent = !ambos ? "" : $("oido-motor").value === "whisper"
     ? "Háblale en castellano o en catalán: te contesta en el mismo. En catalán habla con la voz catalana de Microsoft."
-    : "Para que te entienda en los dos, elige abajo «Whisper» en «Cómo te oye»: Google solo entiende un idioma a la vez (castellano).";
+    : "Háblale en castellano o en catalán: Google escucha en los dos a la vez y Jarvis se queda con la frase que tiene sentido. Te contesta en el mismo idioma.";
 }
 
 function alCambiarVoz() {
