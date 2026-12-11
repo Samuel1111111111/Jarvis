@@ -43,6 +43,18 @@ def elegir_dispositivo(torch) -> tuple[str, str, str]:
     return "cpu", tarjeta, "incompatible"
 
 
+def memoria(torch, dispositivo: str) -> dict:
+    """La memoria de la tarjeta (en MB): si está casi llena (la IA del PC, Whisper y la voz a la vez), Windows
+    usa la memoria normal del PC y todo va varias veces más lento."""
+    if dispositivo != "cuda":
+        return {}
+    try:
+        libre, total = torch.cuda.mem_get_info()
+        return {"memoria_libre": libre // 2**20, "memoria_total": total // 2**20}
+    except Exception:
+        return {}
+
+
 def main() -> int:
     for flujo in (sys.stdin, sys.stdout, sys.stderr):
         flujo.reconfigure(encoding="utf-8")
@@ -58,11 +70,16 @@ def main() -> int:
         from chatterbox.mtl_tts import SUPPORTED_LANGUAGES, ChatterboxMultilingualTTS
 
         dispositivo, tarjeta, problema = elegir_dispositivo(torch)
+        if dispositivo == "cuda":
+            # TF32: las RTX 30 y más nuevas hacen las cuentas de 32 bits bastante más deprisa, casi sin diferencia
+            torch.backends.cuda.matmul.allow_tf32 = True
+            torch.backends.cudnn.allow_tf32 = True
+            torch.backends.cudnn.benchmark = True
         modelo = ChatterboxMultilingualTTS.from_pretrained(device=dispositivo)
     except Exception as e:
         responder(ok=False, error=f"No he podido cargar la voz en tu PC: {type(e).__name__}: {e}")
         return 1
-    responder(ok=True, listo=True, dispositivo=dispositivo, tarjeta=tarjeta, problema=problema)
+    responder(ok=True, listo=True, dispositivo=dispositivo, tarjeta=tarjeta, problema=problema, **memoria(torch, dispositivo))
     if "--preparar" in sys.argv:
         return 0
 
@@ -86,7 +103,8 @@ def main() -> int:
             muestras = audio.squeeze(0).cpu().numpy()
             guardar_wav(p["salida"], muestras, modelo.sr)
             # cuánto ha tardado y cuánto dura: así Jarvis sabe si tu PC va justo y te lo puede decir
-            responder(ok=True, segundos=round(time.monotonic() - inicio, 2), duracion=round(len(muestras) / modelo.sr, 2))
+            responder(ok=True, segundos=round(time.monotonic() - inicio, 2), duracion=round(len(muestras) / modelo.sr, 2),
+                      **memoria(torch, dispositivo))
         except Exception as e:
             responder(ok=False, error=f"{type(e).__name__}: {e}")
     return 0

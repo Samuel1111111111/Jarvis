@@ -626,6 +626,8 @@ async function pintarVozLocal() {
   $("estado-voz-local").textContent = e.error ? e.error
     : !e.lista ? "Se está cargando (al encender Jarvis tarda un poco)."
     : e.dispositivo === "cuda" ? `Usa tu tarjeta: ${e.tarjeta || "NVIDIA"}.`
+      + (e.memoria_total ? ` Memoria libre: ${(e.memoria_libre / 1024).toFixed(1)} de ${(e.memoria_total / 1024).toFixed(0)} GB.` : "")
+      + (e.lentitud ? ` Tarda ${e.lentitud} s por cada segundo que habla${e.lentitud > 1.2 ? ": va lenta (con menos de 1 iría fluida)" : ""}.` : "")
     : e.nvidia ? `Usa el procesador y no tu tarjeta NVIDIA${e.motivo ? ` (${e.motivo})` : ""}: por eso va lenta. Pulsa Arreglar: se abre una ventana que lo instala bien (unos 3 GB) y luego vuelve a cargarla.`
     : "Usa el procesador (no hay tarjeta NVIDIA): tarda unos segundos por frase.";
   $("arreglar-voz-local").hidden = !e.arreglar;

@@ -501,6 +501,8 @@ class _ServidorLocal:
         self.dispositivo = ""
         self.tarjeta = ""
         self.problema = ""
+        self.memoria_libre: int | None = None  # MB libres en la tarjeta tras la última frase
+        self.memoria_total: int | None = None
         self.arreglando = False  # reinstalando: no se arranca (en Windows, los archivos en uso no se cambian)
         self._arranque = threading.Lock()
         self._peticion = threading.Lock()
@@ -573,6 +575,7 @@ class _ServidorLocal:
         r = json.loads(linea)
         if not r.get("ok"):
             raise ErrorVoz(f"La voz de Jarvis en tu PC ha fallado: {r.get('error')}")
+        self.memoria_libre, self.memoria_total = r.get("memoria_libre"), r.get("memoria_total")
         self._medir(r.get("segundos", 0), r.get("duracion", 0))
 
     def _medir(self, segundos: float, duracion: float) -> None:
@@ -586,11 +589,18 @@ class _ServidorLocal:
         if lento < 1.3:
             return
         self.avisado_lento = True
+        tarjeta = self.tarjeta or "tu tarjeta NVIDIA"
         if self.dispositivo == "cpu":
             motivo = "porque tu PC no tiene tarjeta gráfica NVIDIA"
+        elif self.memoria_libre is not None and self.memoria_libre < 600:
+            motivo = (f"porque la memoria de {tarjeta} está llena ({self.memoria_total // 1024 if self.memoria_total else '?'} GB "
+                      "entre la IA del PC, Whisper y la voz), y entonces Windows tira de la memoria normal, que es "
+                      "mucho más lenta. Para dejarle sitio: usa una IA de internet en vez de la del PC, o en Whisper "
+                      "el modelo «Normal»")
         else:
-            motivo = "aunque usa tu tarjeta NVIDIA (puede que la tengan ocupada la IA del PC o Whisper)"
-        avisar(f"La voz de Jarvis en tu PC va lenta {motivo}: tarda unos {lento:.0f} segundos por cada segundo "
+            motivo = (f"aunque usa {tarjeta}: puede que la tengan ocupada a la vez la IA del PC o Whisper, o que la "
+                      "tarjeta sea justa para esta voz")
+        avisar(f"La voz de Jarvis en tu PC va lenta {motivo}. Tarda unos {lento:.0f} segundos por cada segundo "
                "que habla. Si quieres que conteste al momento, en Ajustes → Voz de Jarvis elige la de ElevenLabs "
                "o la de Microsoft.")
 
@@ -599,6 +609,8 @@ class _ServidorLocal:
         nvidia = hay_nvidia()
         return {"instalada": voz_local_instalada(), "lista": self.listo.is_set(), "error": self.error,
                 "dispositivo": self.dispositivo, "tarjeta": self.tarjeta, "nvidia": nvidia,
+                "memoria_libre": self.memoria_libre, "memoria_total": self.memoria_total,
+                "lentitud": round(sorted(self.lentitud)[len(self.lentitud) // 2], 1) if self.lentitud else None,
                 "arreglar": voz_local_instalada() and plataforma.ES_WINDOWS and nvidia and self.dispositivo == "cpu",
                 "motivo": MOTIVO_SIN_TARJETA.get(self.problema, "")}
 

@@ -3,6 +3,15 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.11.1
+
+- **La voz de Jarvis en tu PC, más rápida con tarjeta NVIDIA**: usa TF32, que en las RTX 30 y más nuevas hace las
+  cuentas bastante más deprisa, casi sin diferencia en el sonido.
+- **Dice por qué va lenta.** En *Ajustes → Voz de Jarvis* pone qué tarjeta usa, cuánta memoria le queda libre y
+  cuánto tarda por cada segundo que habla.
+  - Si la memoria de la tarjeta está llena (la IA del PC, Whisper y la voz a la vez), Windows tira de la memoria
+    normal del PC y todo va varias veces más lento. Jarvis te lo dice y te propone cómo dejarle sitio.
+
 ## 1.11.0
 
 - **Entiende mejor «Hola, Jarvis».** Cuando Google escribe un nombre inglés sin la s («Hola Harvey»,
