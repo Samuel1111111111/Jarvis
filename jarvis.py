@@ -14,6 +14,7 @@ Uso:
 import inspect
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -78,6 +79,12 @@ def es_eco(oido: str, dicho: str) -> bool:
     """¿Lo que ha oído el micrófono es su propia voz saliendo por los altavoces? (casi todo coincide)"""
     a, b = set(normalizar(oido).split()), set(normalizar(dicho).split())
     return bool(a) and len(a & b) / len(a) >= 0.6
+
+
+# «Resumen del día, fin de la orden»: hay quien cierra así lo que dice. No es parte de la orden (y con eso
+# pegado, «resumen del día», que Jarvis contesta solo, acababa en la IA, gastando)
+FIN_DE_ORDEN = re.compile(r"[\s,.;:]*\b(?:(?:fin|final) de (?:la )?orden|fin del mensaje|fi de l'ordre|"
+                          r"fi del missatge|cambio y corto|canvi i tanco|end of (?:the )?command)[\s.!]*$", re.I)
 
 
 def es_parar(texto: str) -> bool:
@@ -213,6 +220,7 @@ class App:
 
     def atender(self, orden: str, nueva_interaccion: bool = False) -> None:
         """nueva_interaccion: la orden empieza con «Jarvis» o viene de la ventana (puede ser otro tema)."""
+        orden = FIN_DE_ORDEN.sub("", orden).strip() or orden
         with self.ocupado:
             self.mensaje("tu", orden)
             self.poner_estado("pensando")

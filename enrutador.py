@@ -58,7 +58,8 @@ def analizar(texto: str) -> dict:
     nivel = "facil" if puntos <= 1 else "normal" if puntos <= 3 else "dificil"
     if herramientas and nivel == "facil":
         nivel = "normal"  # manejar el navegador o el PC necesita un mínimo de cabeza
-    return {"nivel": nivel, "herramientas": herramientas, "actualidad": bool(_ACTUALIDAD.search(o))}
+    return {"nivel": nivel, "herramientas": herramientas, "actualidad": bool(_ACTUALIDAD.search(o)),
+            "codigo": bool(_CODIGO.search(texto)) or bool(re.search(r"\b(?:codigo|programa|script|python|java|sql)\b", o))}
 
 
 # ---------- Modelo y esfuerzo según la dificultad ----------
@@ -76,8 +77,13 @@ def _mas_barato(a: str, b: str, coste: dict) -> str:
     return a if coste[a] <= coste[b] else b
 
 
-def modelo_para(motor: str, nivel: str, modelo: str, esfuerzo: str) -> tuple[str, str]:
+def modelo_para(motor: str, nivel: str, modelo: str, esfuerzo: str, herramientas: bool = False,
+                codigo: bool = False) -> tuple[str, str]:
     """El modelo y el esfuerzo para ese nivel, sin pasar nunca de los que hay en los ajustes."""
+    if nivel == "dificil" and herramientas and not codigo and motor == "claude_code":
+        # Manejar Chrome o el PC son muchos pasos, y cada paso relee todo: con Opus y esfuerzo alto es lo que más
+        # gasta del plan. Sonnet lo hace bien (leer el Moodle, el correo, hacer un resumen…)
+        return _mas_barato("sonnet", modelo, _COSTE_CLAUDE), _mas_barato("medium", esfuerzo, _COSTE_ESFUERZO)
     if nivel == "dificil":
         return modelo, esfuerzo
     if motor == "claude_code":
@@ -157,6 +163,7 @@ class CerebroHibrido(cerebros.Cerebro):
         self.recientes: list[tuple[str, str]] = []  # (pregunta, respuesta) de todas las IAs
         self.sin_contar_al_principal: list[tuple[str, str]] = []  # lo que contestó otra IA desde la última vez
         self.ultima_ruta = ""  # «local», «sonnet · low», «reserva groq»…
+        self.en_este_chat: tuple[str, str] | None = None  # modelo y esfuerzo con que va el chat de la principal
         self.ultimo_tipo = "completo"  # para el contador de ahorro: local, ligero, completo o reserva
         # Reservas
         self.reservas = list(reservas or [])  # motores gratis que se pueden probar, por orden
@@ -177,6 +184,7 @@ class CerebroHibrido(cerebros.Cerebro):
         for c in self._todas():
             c.nuevo_chat() if c is not self.local else c.reiniciar()
         self.recientes, self.sin_contar_al_principal = [], []
+        self.en_este_chat = None
 
     def cancelar(self) -> bool:
         return any([c.cancelar() for c in self._todas()])
@@ -191,18 +199,18 @@ class CerebroHibrido(cerebros.Cerebro):
         if self.local is not None and info["nivel"] == "facil" and not info["herramientas"] and not info["actualidad"]:
             salida = self._preguntar_local(texto)
         if salida is None:
-            salida = self._preguntar_con_reservas(texto, info["nivel"])
+            salida = self._preguntar_con_reservas(texto, info)
         self.recientes = (self.recientes + [(texto, str(salida.get("respuesta", "")))])[-self.MAX_RECIENTES:]
         return salida
 
-    def _preguntar_con_reservas(self, texto: str, nivel: str) -> dict:
+    def _preguntar_con_reservas(self, texto: str, info: dict) -> dict:
         ahora = time.time()
         if self.reserva is not None and ahora - self.agotadas.get(self.motor, 0) > self.VOLVER_TRAS:
             print(f"(Pruebo otra vez con {nombre_corto(self.motor)})")
             self.reserva, self.motor_reserva = None, ""
         if self.reserva is None:
             try:
-                return self._preguntar_principal(texto, nivel)
+                return self._preguntar_principal(texto, info)
             except cerebros.SinCupo as e:
                 if not self.reservas:
                     raise
@@ -280,10 +288,22 @@ class CerebroHibrido(cerebros.Cerebro):
         self.ultima_ruta, self.ultimo_tipo = "local", "local"
         return salida
 
-    def _preguntar_principal(self, texto: str, nivel: str) -> dict:
+    def _preguntar_principal(self, texto: str, info: dict) -> dict:
         p = self.principal
         if self.elegir_modelo and hasattr(p, "esfuerzo"):
-            p.modelo, p.esfuerzo = modelo_para(self.motor, nivel, self.modelo_base, self.esfuerzo_base)
+            m, e = modelo_para(self.motor, info["nivel"], self.modelo_base, self.esfuerzo_base,
+                               info.get("herramientas", False), info.get("codigo", False))
+            if self.en_este_chat and getattr(p, "sesion", None):
+                # En el mismo chat no se baja de modelo: con otro modelo no sirve la caché y relee todo lo hablado
+                # a precio completo, que gasta más que seguir con el de antes. Subir sí (si hace falta, hace falta)
+                m0, e0 = self.en_este_chat
+                if self.motor == "claude_code" and m0 in _COSTE_CLAUDE and m in _COSTE_CLAUDE \
+                        and _COSTE_CLAUDE[m0] > _COSTE_CLAUDE[m]:
+                    m = m0
+                if m == m0 and e0 in _COSTE_ESFUERZO and e in _COSTE_ESFUERZO \
+                        and _COSTE_ESFUERZO[e0] > _COSTE_ESFUERZO[e]:
+                    e = e0
+            p.modelo, p.esfuerzo = m, e
         if self.sin_contar_al_principal and p.tiene_conversacion():
             antes = "\n".join(f"Usuario: {q}\nJarvis: {r}" for q, r in self.sin_contar_al_principal)
             texto = f"[Mientras tanto, en esta conversación:\n{antes}]\n\n{texto}"
@@ -291,6 +311,7 @@ class CerebroHibrido(cerebros.Cerebro):
             antes = "\n".join(f"Usuario: {q}\nJarvis: {r}" for q, r in self.recientes)
             texto = f"[Lo último que se ha hablado:\n{antes}]\n\n{texto}"
         salida = p.preguntar(texto)
+        self.en_este_chat = (getattr(p, "modelo", ""), getattr(p, "esfuerzo", "")) if getattr(p, "sesion", None) else None
         self.agotadas.pop(self.motor, None)
         p.ultimo_uso = time.time()
         p.ultimo_intercambio = (texto, str(salida.get("respuesta", "")))

@@ -198,6 +198,9 @@ Tienes herramientas para controlar el Chrome real del usuario, con sus sesiones 
   entrar en un tema, descargar un archivo, rellenar un formulario, leer un correo, comparar precios...
   Para ir a un atajo dentro de Chrome, navega a su dirección.{normas_web}
 - El usuario ve Chrome mientras trabajas: deja a la vista la página con el resultado al terminar.
+- Gasta poco: para saber qué pone una página, lee su texto (o busca en ella lo que necesitas) en lugar de hacer
+  capturas; haz capturas solo si necesitas ver algo que no está en el texto. Ve directo a la dirección que
+  necesites y no abras más páginas de las justas.
 - Si no consigues conectar con Chrome, dile en una frase que la extensión Claude in Chrome debe estar
   instalada y con su sesión de Claude iniciada en el perfil de Chrome que usa Jarvis (Ajustes, «Perfil de
   Chrome que usa Jarvis»)."""
@@ -413,6 +416,8 @@ def gasto_dicho(fila: dict | None, ca: bool = False) -> str:
 class CerebroClaudeCode(Cerebro):
     """Claude con tu plan Pro, a través de Claude Code (sin API de pago)."""
 
+    CHAT_MAXIMO = 60_000  # tokens que relee de media en cada paso: si el chat pasa de esto, el siguiente es nuevo
+
     def __init__(self, config: dict):
         super().__init__(config)
         self.ejecutable = plataforma.buscar_claude()
@@ -430,9 +435,11 @@ class CerebroClaudeCode(Cerebro):
         self.sesion: str | None = None
         self.proceso: subprocess.Popen | None = None
         self.cancelado = False
+        self.para_seguir = ""  # al empezar otro chat porque este pesaba demasiado: lo último, para no perder el hilo
 
     def reiniciar(self) -> None:
         self.sesion = None
+        self.para_seguir = ""
 
     def cancelar(self) -> bool:
         if self.proceso is None:
@@ -518,10 +525,21 @@ class CerebroClaudeCode(Cerebro):
             # Chat nuevo: con nombre, para encontrarlo luego con «claude --resume»
             titulo = texto.strip()[:50] + ("…" if len(texto.strip()) > 50 else "")
             orden += ["--name", f"Jarvis: {titulo}"]
+            if self.para_seguir:
+                texto = f"[Lo último que se ha hablado:\n{self.para_seguir}]\n\n{texto}"
+                self.para_seguir = ""
         datos = self._ejecutar(orden, f"[Fecha y hora del PC: {_hora()}]\n{texto}")
         self.sesion = datos.get("session_id") or self.sesion
-        apuntar_uso("claude_code", self.modelo, self.esfuerzo, texto, datos)
-        return datos["structured_output"]
+        fila = apuntar_uso("claude_code", self.modelo, self.esfuerzo, texto, datos)
+        salida = datos["structured_output"]
+        if fila and fila["tokens_leidos"] / max(1, int(fila["pasos"] or 1)) > self.CHAT_MAXIMO:
+            # Cada paso relee todo el chat: si ya es muy largo (páginas, capturas…), lo siguiente va en uno nuevo
+            # con solo lo último. Así una tarea larga no hace que todas las siguientes gasten muchísimo
+            print(f"(Chat muy largo: {fila['tokens_leidos'] // max(1, int(fila['pasos'] or 1))} tokens por paso; "
+                  "lo siguiente, en uno nuevo)")
+            self.sesion = None
+            self.para_seguir = f"Usuario: {texto[-600:]}\nJarvis: {str(salida.get('respuesta', ''))[:600]}"
+        return salida
 
 
 def _estricto(esquema):

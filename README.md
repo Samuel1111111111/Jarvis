@@ -191,6 +191,13 @@ que pueda con ella.
 3. **Modelo según lo difícil que sea** (con Claude o ChatGPT con tu plan, encendido por defecto): lo sencillo va
    con un modelo más ligero y poco esfuerzo; lo difícil, con lo que hayas elegido (nunca algo más caro).
    Jarvis lo decide con reglas (largo de la orden, si hay código, si pide explicar o redactar…), sin gastar IA.
+   - Con Claude, lo que se hace en Chrome o en el PC (leer el Moodle o el correo, hacer un resumen…) va con
+     Sonnet y esfuerzo medio aunque sea largo: son muchos pasos y cada uno relee todo, así que con Opus y
+     esfuerzo alto era lo que más gastaba. Si hay código de por medio, va con el tuyo.
+   - Dentro de un mismo chat no baja de modelo: con otro modelo no sirve la caché y tendría que releer todo lo
+     hablado a precio completo, que gasta más. Al cambiar de tema, o pasados unos minutos, vuelve a elegir.
+   - Si un chat se hace muy largo (páginas y capturas de una tarea larga en Chrome), lo siguiente va en uno nuevo
+     con solo lo último que hablasteis. Así no arrastra todo eso en cada orden.
 4. **Reservas**: si se acaba el uso de tu IA (el límite del plan o el cupo gratis del día), Jarvis sigue con
    otra gratis que tengas (Groq, Gemini o la de tu PC), te avisa una vez y a la media hora vuelve a probar con
    la tuya. Las claves gratis de reserva se ponen en *Ajustes → Ahorro*.

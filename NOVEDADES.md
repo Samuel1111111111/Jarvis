@@ -3,6 +3,19 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.12.1
+
+- **Gasta bastante menos plan de Claude.**
+  - Las tareas en Chrome o en el PC (leer el correo y el Moodle, hacer un resumen…) van con Sonnet y esfuerzo
+    medio aunque sean largas. Antes, palabras como «resumen» las mandaban a Opus con esfuerzo alto. Son muchos
+    pasos, y cada uno relee todo, así que eran lo que más gastaba. Si hay código, sigue con tu modelo.
+  - En un mismo chat ya no baja de Opus a Sonnet. Al cambiar de modelo no sirve la caché y relee todo lo hablado
+    a precio completo, así que bajar costaba más que seguir.
+  - Si una tarea deja el chat muy largo, lo siguiente va en un chat nuevo con solo lo último que hablasteis.
+  - En Chrome, Claude lee el texto de las páginas en vez de hacer capturas siempre que puede.
+- «Resumen del día, fin de la orden»: el «fin de la orden» del final ya no cuenta. Antes, con eso pegado, el
+  resumen del día (que Jarvis hace solo, sin IA) acababa en Claude.
+
 ## 1.12.0
 
 - **Enséñale tu voz.** En *Ajustes*, debajo de *Detectar «Jarvis» en el PC*, el botón *Enseñarle mi voz*:
