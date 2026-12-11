@@ -143,6 +143,7 @@ class App:
         self.ventana = None
         self.icono = None
         self.saliendo = False
+        self._cerrando = threading.Event()
 
     # ---------------------------------------------------------------- cerebro
     def crear_cerebro(self) -> None:
@@ -723,15 +724,39 @@ class App:
             self.actualizando = False
 
     def salir(self) -> None:
-        self.nuevo_chat("Jarvis cerrado")
+        """Cierra Jarvis del todo (desde el icono junto al reloj, el botón de Ajustes o al actualizar).
+        Antes esperaba a que acabara lo que estaba haciendo (la IA a medias, el micrófono…) y a veces se quedaba
+        abierto por detrás: ahora se esconde al momento, apaga lo suyo y, pase lo que pase, a los 5 s se cierra."""
+        if self._cerrando.is_set():
+            return
+        self._cerrando.set()
         self.saliendo = True
-        voz.servidor_local.parar()
-        if self.cerebro is not None:
-            self.cerebro.cerrar()
-        if self.icono is not None:
-            self.icono.stop()
-        if self.ventana is not None:
-            self.ventana.destroy()
+        for paso in (lambda: self.icono.stop() if self.icono is not None else None,
+                     lambda: self.ventana.hide() if self.ventana is not None else None):
+            try:
+                paso()
+            except Exception as e:
+                print(f"(Al cerrar: {e!r})")
+
+        def apagar():
+            for paso in (lambda: self.nuevo_chat("Jarvis cerrado"),
+                         lambda: self.cerebro.cancelar() if self.cerebro is not None else None,
+                         lambda: self.cerebro.cerrar() if self.cerebro is not None else None,
+                         voz.servidor_local.parar):
+                try:
+                    paso()
+                except Exception as e:
+                    print(f"(Al cerrar: {e!r})")
+
+        hilo = threading.Thread(target=apagar, daemon=True)
+        hilo.start()
+        hilo.join(3)  # la IA a medias o sus herramientas no pueden dejarlo abierto
+        cerrar_proceso_en(2)
+        try:
+            if self.ventana is not None:
+                self.ventana.destroy()
+        except Exception as e:
+            print(f"(Al cerrar la ventana: {e!r})")
 
     def alternar_pausa(self) -> bool:
         self.dictando = False  # en pausa no se dicta
@@ -753,7 +778,8 @@ class App:
             pystray.MenuItem(lambda _: "Reanudar" if self.pausado else "Pausar (no escuchar)",
                              lambda: self.alternar_pausa()),
             pystray.MenuItem("Parar lo que está haciendo", lambda: self.parar()),
-            pystray.MenuItem("Salir", lambda: self.salir()),
+            # En otro hilo: si no, el menú del icono se queda esperando a que acabe de cerrarse
+            pystray.MenuItem("Salir", lambda: threading.Thread(target=self.salir, daemon=True).start()),
         )
         self.icono = pystray.Icon("jarvis", dibujar_icono(COLORES_ICONO["esperando"]), "Jarvis", menu)
         self.icono.run_detached()
@@ -1141,6 +1167,17 @@ class Api:
         return self._app.buscar_actualizacion(a_mano=True)
 
 
+def cerrar_proceso_en(segundos: float) -> None:
+    """Por si algo se queda colgado al salir: el proceso se cierra solo pasado ese tiempo."""
+    def cerrar():
+        time.sleep(segundos)
+        print("(Cerrando a la fuerza: algo no acababa)")
+        sys.stdout.flush()
+        os._exit(0)
+
+    threading.Thread(target=cerrar, daemon=True).start()
+
+
 def dibujar_icono(color):
     from PIL import Image, ImageDraw
 
@@ -1227,10 +1264,19 @@ def main() -> None:
         opciones["icon"] = str(logo)  # el logo de la ventana y de la barra de tareas
     webview.start(app.al_arrancar, **opciones)
     app.saliendo = True
+    cerrar_proceso_en(4)
     voz.servidor_local.parar()
+    if app.cerebro is not None:  # la IA, si estaba a medias (en Mac se cierra con Cmd + Q, sin pasar por salir)
+        try:
+            app.cerebro.cancelar()
+        except Exception:
+            pass
     if app.icono is not None:
         app.icono.stop()
     print("Jarvis apagado.")
+    # Que no se quede nada abierto por detrás (el micrófono, algún hilo que no acaba)
+    sys.stdout.flush()
+    os._exit(0)
 
 
 if __name__ == "__main__":
