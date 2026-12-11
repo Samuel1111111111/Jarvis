@@ -24,7 +24,7 @@ SIN_VENTANA = plataforma.SIN_VENTANA
 def _abrir_url(url: str) -> None:
     ruta = config.get("ruta_navegador", "").strip()
     if ruta and Path(ruta).exists():
-        subprocess.Popen([ruta, *(OPCIONES_CHROME if es_ruta_chrome(ruta) else []), url],
+        subprocess.Popen([ruta, *(opciones_chrome() if es_ruta_chrome(ruta) else []), url],
                          start_new_session=not plataforma.ES_WINDOWS)
     else:
         webbrowser.open(url)
@@ -69,7 +69,7 @@ def abrir_atajo(nombre: str) -> str:
 def abrir_aplicacion(nombre: str) -> str:
     clave = normalizar(nombre)
     if clave in ("chrome", "google chrome", "el chrome", "navegador"):
-        if chrome_abierto():
+        if chrome_abierto() and _perfil_ya_abierto():
             traer_chrome_delante()
         else:
             abrir_chrome()
@@ -129,10 +129,30 @@ def es_ruta_chrome(ruta: str) -> bool:
     return plataforma.es_chrome(ruta)
 
 
+def opciones_chrome() -> list[str]:
+    """Con el perfil que tiene la extensión Claude in Chrome (o el elegido en los ajustes): si Chrome se abre
+    con otro perfil, la extensión no está y la IA no puede usarlo."""
+    perfil = plataforma.perfil_chrome(config)
+    return [*OPCIONES_CHROME, *([f"--profile-directory={perfil}"] if perfil else [])]
+
+
+_perfil_abierto_en = {}  # perfil -> cuándo lo abrió Jarvis (Chrome tarda unos segundos en apuntarlo)
+
+
+def _perfil_ya_abierto() -> bool:
+    perfil = plataforma.perfil_chrome(config)
+    return not perfil or time.monotonic() - _perfil_abierto_en.get(perfil, -1e9) < 60 \
+        or plataforma.perfil_abierto(perfil)
+
+
 def abrir_chrome(*urls: str) -> None:
     ruta = _ruta_chrome()
     if ruta:
-        subprocess.Popen([ruta, *OPCIONES_CHROME, *urls], start_new_session=not plataforma.ES_WINDOWS)
+        opciones = opciones_chrome()
+        perfil = next((o.split("=", 1)[1] for o in opciones if o.startswith("--profile-directory=")), "")
+        if perfil:
+            _perfil_abierto_en[perfil] = time.monotonic()
+        subprocess.Popen([ruta, *opciones, *urls], start_new_session=not plataforma.ES_WINDOWS)
     elif plataforma.ES_MAC:
         subprocess.Popen(["open", "-a", "Google Chrome", *urls])
     elif plataforma.ES_WINDOWS:
@@ -142,8 +162,13 @@ def abrir_chrome(*urls: str) -> None:
 
 
 def asegurar_chrome() -> None:
-    """La extensión Claude in Chrome solo funciona con Chrome abierto: si no lo está, lo abre."""
+    """La extensión Claude in Chrome solo funciona con Chrome abierto, y en el perfil donde está instalada:
+    si no lo está, lo abre."""
     if chrome_abierto():
+        if _perfil_ya_abierto():
+            return
+        abrir_chrome()  # Chrome está abierto, pero con otro perfil: abre una ventana del bueno
+        time.sleep(3)
         return
     abrir_chrome()
     time.sleep(5)  # tiempo para que arranque y se conecte la extensión
@@ -151,7 +176,7 @@ def asegurar_chrome() -> None:
 
 def traer_chrome_delante() -> None:
     """Pone la ventana de Chrome delante (y la restaura si estaba minimizada), para ver cómo trabaja."""
-    plataforma.traer_chrome_delante()
+    plataforma.traer_chrome_delante(plataforma.perfil_chrome(config) or "")
 
 
 # Acciones que la IA puede pedir: tipo -> función(acción)

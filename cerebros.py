@@ -197,7 +197,10 @@ Tienes herramientas para controlar el Chrome real del usuario, con sus sesiones 
 - Usa las herramientas de Chrome cuando haya que HACER algo dentro de una web: leer las tareas del Moodle,
   entrar en un tema, descargar un archivo, rellenar un formulario, leer un correo, comparar precios...
   Para ir a un atajo dentro de Chrome, navega a su dirección.{normas_web}
-- El usuario ve Chrome mientras trabajas: deja a la vista la página con el resultado al terminar."""
+- El usuario ve Chrome mientras trabajas: deja a la vista la página con el resultado al terminar.
+- Si no consigues conectar con Chrome, dile en una frase que la extensión Claude in Chrome debe estar
+  instalada y con su sesión de Claude iniciada en el perfil de Chrome que usa Jarvis (Ajustes, «Perfil de
+  Chrome que usa Jarvis»)."""
 
 TEXTO_NAVEGADOR_OTRAS = """
 

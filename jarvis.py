@@ -44,6 +44,7 @@ import dictado
 import enrutador
 import extras
 import idioma
+import personal
 import plataforma
 import rapido
 import teclas
@@ -122,6 +123,8 @@ class App:
         self.ocupado = threading.Lock()  # una orden cada vez
         self.estado = "iniciando"
         self.pausado = False
+        self.ensenando = False  # grabando tu voz para aprender «Jarvis» (Ajustes): no escucha órdenes
+        self.ensenando_hasta = 0.0  # por si se cierra la ventana a medias: vuelve a escuchar solo
         self.oido: voz.Oido | None = None
         self.mensajes: list[dict] = []  # para la ventana, si se abre más tarde
         self.escucha_manual_hasta = 0.0
@@ -546,7 +549,9 @@ class App:
         if self.oido.error_detector:
             self.mensaje("sistema", self.oido.error_detector)
         while not self.saliendo:
-            if self.pausado:
+            if self.ensenando and time.time() > self.ensenando_hasta:
+                self.ensenando = False
+            if self.pausado or self.ensenando:
                 time.sleep(0.3)
                 continue
             if self.dictando:  # dictando: todo lo que dices se escribe, sin decir «Jarvis»
@@ -556,16 +561,17 @@ class App:
             if self.oido.local and not manual:
                 # «Hey Jarvis» se detecta en el PC: no sale nada a internet hasta oírlo
                 texto = self.oido.esperar_jarvis(lambda: self.pausado or self.saliendo or not self.oido.local
-                                                 or time.time() < self.escucha_manual_hasta or self.dictando)
+                                                 or time.time() < self.escucha_manual_hasta or self.dictando
+                                                 or self.ensenando)
             elif manual or self.oido.local or not hasattr(self.oido, "esperar_frase_para_jarvis"):
                 texto = self.oido.escuchar(espera=8 if self.oido.local else None)
             else:
                 # Sin parar de escuchar mientras pasa a texto lo anterior: así no se pierde el «Jarvis»
                 texto = self.oido.esperar_frase_para_jarvis(
                     lambda: (self.pausado or self.saliendo or self.dictando or self.oido.local
-                             or time.time() < self.escucha_manual_hasta),
+                             or time.time() < self.escucha_manual_hasta or self.ensenando),
                     self._es_para_jarvis, lambda t: self.emitir({"tipo": "oido", "texto": t}))
-            if not texto or self.pausado:
+            if not texto or self.pausado or self.ensenando:
                 continue
             if self.dictando:  # ha empezado a dictar (con la tecla) mientras escuchaba
                 self.dictar(texto)
@@ -865,6 +871,7 @@ class Api:
 
     def __init__(self, app: App):
         self._app = app
+        self._grabaciones: dict = {}  # al enseñarle tu voz: número de frase -> audio
 
     def estado_inicial(self):
         a = self._app
@@ -978,6 +985,8 @@ class Api:
             "voz_grave": c.get("voz_grave", False), "voz_elevenlabs": c.get("voz_elevenlabs") or voz.VOZ_JARVIS,
             "voz_elevenlabs_nombre": c.get("voz_elevenlabs_nombre") or "Jarvis", "voces_microsoft": voz.VOCES_MICROSOFT,
             "voz_local_instalada": voz.voz_local_instalada(), "nvidia": voz.hay_nvidia(),
+            "perfiles_chrome": plataforma.perfiles_chrome(), "perfil_chrome": c.get("perfil_chrome", ""),
+            "voz_aprendida": personal.info(),
             "tiene_clave": {m: bool(claves.get(m)) for m in self.CLAVES},
             # Cómo acaba cada clave guardada, para saber cuál es sin enseñarla entera
             "final_clave": {m: claves[m].strip()[-4:] for m in self.CLAVES if len((claves.get(m) or "").strip()) > 8},
@@ -1064,6 +1073,77 @@ class Api:
             return {"ok": False, "error": f"No he podido abrir el instalador: {e}"}
         return {"ok": True}
 
+    # ---- Enseñarle tu voz: dices «Jarvis» unas veces y aprende a reconocerte (personal.py)
+
+    def ensenar_empezar(self):
+        a = self._app
+        a.ensenando, a.ensenando_hasta = True, time.time() + 180
+        self._grabaciones = {}
+        frases = personal.que_decir(a.config.get("idioma", "es-ES"))
+        return {"frases": frases, "con_jarvis": ["jarvis" in f.lower() for f in frases],
+                "segundos": personal.SEGUNDOS, "segundos_frase": personal.SEGUNDOS_FRASE}
+
+    def ensenar_grabar(self, n):
+        """Graba la frase n (unos segundos) y dice si vale."""
+        frases = personal.que_decir(self._app.config.get("idioma", "es-ES"))
+        if not self._app.ensenando or not 0 <= int(n) < len(frases):
+            return {"ok": False, "problema": "Vuelve a empezar."}
+        n = int(n)
+        self._app.ensenando_hasta = time.time() + 180
+        jarvis = "jarvis" in frases[n].lower()
+        try:
+            audio = personal.grabar(personal.SEGUNDOS if jarvis else personal.SEGUNDOS_FRASE)
+        except Exception as e:
+            return {"ok": False, "problema": f"No puedo usar el micrófono: {e}"}
+        problema = personal.revisar(audio, jarvis)
+        if not problema:
+            self._grabaciones[n] = audio
+        return {"ok": not problema, "problema": problema}
+
+    def ensenar_terminar(self):
+        """Aprende con lo grabado (en segundo plano: avisa con «ensenar_avance» y «ensenar_hecho»)."""
+        a = self._app
+        frases = personal.que_decir(a.config.get("idioma", "es-ES"))
+        if len(self._grabaciones) < len(frases):
+            return {"ok": False, "error": "Faltan grabaciones."}
+        orden = sorted(self._grabaciones)
+        grabaciones = [self._grabaciones[i] for i in orden]
+        con_jarvis = ["jarvis" in frases[i].lower() for i in orden]
+        a.ensenando_hasta = time.time() + 900
+
+        def aprender():
+            try:
+                r = personal.entrenar(grabaciones, con_jarvis, a.config.get("sensibilidad_jarvis", "alta"),
+                                      lambda t: a.emitir({"tipo": "ensenar_avance", "texto": t}))
+                a.config["detector_local"] = True  # lo aprendido lo usa el detector en el PC
+                ajustes.guardar(a.config)
+                if a.oido is not None:
+                    a.oido.detector = None
+                    a.oido.usar_detector(True)
+                a.emitir({"tipo": "ensenar_hecho", "ok": True, **{k: r[k] for k in ("antes", "despues", "pruebas")},
+                          "info": personal.info()})
+            except Exception as e:
+                print(f"(Enseñar la voz: {e!r})")
+                a.emitir({"tipo": "ensenar_hecho", "ok": False, "error": f"No he podido aprender tu voz: {e}"})
+            finally:
+                a.ensenando = False
+                self._grabaciones = {}
+
+        threading.Thread(target=aprender, daemon=True).start()
+        return {"ok": True}
+
+    def ensenar_cancelar(self):
+        self._app.ensenando = False
+        self._grabaciones = {}
+
+    def borrar_voz_aprendida(self):
+        personal.borrar()
+        a = self._app
+        if a.oido is not None and a.oido.detector is not None:
+            a.oido.detector = None
+            a.oido.usar_detector(a.config.get("detector_local", False))
+        return {"ok": True}
+
     def listar_modelos(self, motor, clave):
         clave = (clave or "").strip() or self._app.claves.get(motor)
         try:
@@ -1110,6 +1190,9 @@ class Api:
         a.config["motor"] = motor
         a.config["modelos"][motor] = (datos.get("modelo") or "").strip()
         a.config["usar_chrome"] = bool(datos.get("usar_chrome", True))
+        perfil = datos.get("perfil_chrome", a.config.get("perfil_chrome", ""))
+        if perfil == "" or any(p["carpeta"] == perfil for p in plataforma.perfiles_chrome()):
+            a.config["perfil_chrome"] = perfil
         a.config["control_pc"] = bool(datos.get("control_pc", True))
         a.config["idioma"] = datos.get("idioma") if datos.get("idioma") in IDIOMAS else "es-ES"
         if datos.get("esfuerzo") in cerebros.ESFUERZOS:

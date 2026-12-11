@@ -541,3 +541,13 @@ body.sin-3d::after { display: none; }
   .grafica { display: none; }
   .frase { font-size: 1.25em; }
 }
+
+/* Enseñarle tu voz */
+.ensenar { margin-top: 10px; padding: 12px; border: 1px solid var(--linea-viva); border-radius: 8px; }
+.ensenar-paso { margin: 0; color: var(--tenue); font-size: .85em; }
+.ensenar-frase { margin: 6px 0 10px; font-size: 1.4em; color: var(--cian); text-align: center; }
+.ensenar-frase.grabando { animation: latido 1s ease-in-out infinite; }
+.ensenar-barra { height: 4px; background: var(--linea); border-radius: 2px; overflow: hidden; }
+.ensenar-barra span { display: block; height: 100%; width: 0; background: var(--cian); transition: width .3s; }
+@keyframes latido { 50% { opacity: .55; } }
+#fila-perfil-chrome { margin-top: 12px; }

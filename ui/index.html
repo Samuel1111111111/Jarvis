@@ -341,6 +341,21 @@
         Detectar «Jarvis» en el PC, sin internet (beta)
       </label>
       <p class="ayuda">Más rápido y privado: no se envía nada hasta que dices «Jarvis» (o «Hey Jarvis»), en castellano, catalán o inglés. Lo que dices después se pasa a texto como elijas en «Cómo te oye». Si no te reconoce bien, sube «Cómo de fácil reacciona a Jarvis» o apágalo.</p>
+      <div class="fila-boton">
+        <button class="boton" id="ensenar-voz" type="button">Enseñarle mi voz</button>
+        <button class="boton pequeno" id="borrar-voz" type="button" hidden>Olvidar mi voz</button>
+      </div>
+      <p class="ayuda" id="estado-voz-aprendida">Dices «Jarvis» 8 veces y 2 frases sin él (un minuto). Aprende en tu PC, sin internet, a reconocerte a ti con tu micrófono. Activa la detección en el PC.</p>
+      <div id="ensenar" class="ensenar" hidden>
+        <p class="ensenar-paso" id="ensenar-paso"></p>
+        <p class="ensenar-frase" id="ensenar-frase"></p>
+        <div class="ensenar-barra"><span id="ensenar-progreso"></span></div>
+        <p class="ayuda" id="ensenar-aviso"></p>
+        <div class="fila-boton">
+          <button class="boton primario" id="ensenar-grabar" type="button">Grabar</button>
+          <button class="boton" id="ensenar-cancelar" type="button">Cancelar</button>
+        </div>
+      </div>
     </fieldset>
 
     <fieldset id="grupo-pc">
@@ -361,6 +376,11 @@
       </label>
       <p class="ayuda" id="ayuda-chrome-claude">Cuando Jarvis usa Chrome, lo pone delante para que lo veas trabajar.
         Ábrelo con «Jarvis, abre Chrome» para que no salga el aviso amarillo de arriba.</p>
+      <div id="fila-perfil-chrome" hidden>
+        <label for="perfil-chrome">Perfil de Chrome que usa Jarvis</label>
+        <select id="perfil-chrome"></select>
+        <p class="ayuda" id="ayuda-perfil-chrome"></p>
+      </div>
       <div id="chrome-otras" hidden>
         <p class="ayuda">Sin nada más, Jarvis abre su propio Chrome: inicia sesión allí una vez (Moodle, Gmail…) y
           se queda guardado. Para que use <b>tu</b> Chrome con tus sesiones, instala la

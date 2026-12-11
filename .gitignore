@@ -10,3 +10,5 @@ navegador/
 uso_ia.csv
 dist/
 build/
+jarvis_personal.npz
+jarvis_personal.tmp.npz

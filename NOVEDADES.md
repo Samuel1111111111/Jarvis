@@ -3,6 +3,23 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.12.0
+
+- **Enséñale tu voz.** En *Ajustes*, debajo de *Detectar «Jarvis» en el PC*, el botón *Enseñarle mi voz*:
+  - Dices «Jarvis» 8 veces y 2 frases sin él. Si una grabación no vale (muy flojita, mucho ruido, cortada),
+    te pide repetirla.
+  - En un minuto, en tu PC y sin internet, ajusta el modelo de «Jarvis» a tu voz, tu micrófono y tu
+    habitación. Tus grabaciones no se guardan, solo lo aprendido. *Olvidar mi voz* lo borra.
+  - Donde más ayuda es donde el modelo de siempre falla: micrófonos malos, eco, voces muy graves o agudas. En
+    las pruebas, con eco y un micrófono malo pasó de oír «Jarvis» 12 de 30 veces a 28 de 30.
+    [Cómo se probó](modelos/LEEME.md#cómo-se-probó-1).
+- **Claude in Chrome con varios perfiles de Chrome.** La extensión solo funciona en el perfil donde está
+  instalada, y Jarvis abría Chrome con el último que usaste. Ahora busca el perfil que tiene la extensión y abre
+  Chrome con él. Si ya tienes Chrome abierto con otro perfil, abre una ventana del bueno.
+  - Si tienes la extensión en varios perfiles, o en ninguno, elige en *Ajustes → Perfil de Chrome que usa
+    Jarvis*. Si no la encuentra, te da el enlace para instalarla.
+  - Si aun así Claude no conecta con Chrome, te dice qué revisar.
+
 ## 1.11.1
 
 - **La voz de Jarvis en tu PC, más rápida con tarjeta NVIDIA**: usa TF32, que en las RTX 30 y más nuevas hace las

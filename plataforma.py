@@ -522,6 +522,82 @@ def ruta_chrome(config: dict | None = None) -> str | None:
     return next((r for r in rutas_chrome(config) if Path(r).exists()), None)
 
 
+# La extensión Claude in Chrome (la que usa Claude con tu plan) y dónde guarda Chrome sus perfiles
+ID_CLAUDE_CHROME = "fcoeoabgfenejglbffodgkkbkcdhcgfn"
+
+
+def carpeta_perfiles_chrome() -> Path | None:
+    if ES_WINDOWS:
+        opciones = [Path(os.environ.get("LOCALAPPDATA", "")) / "Google" / "Chrome" / "User Data"]
+    elif ES_MAC:
+        opciones = [Path.home() / "Library" / "Application Support" / "Google" / "Chrome"]
+    else:
+        opciones = [Path.home() / ".config" / n for n in ("google-chrome", "chromium")]
+    return next((c for c in opciones if (c / "Local State").is_file()), None)
+
+
+def _leer_json(ruta: Path) -> dict:
+    import json
+
+    try:
+        return json.loads(ruta.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _tiene_claude(carpeta: Path) -> bool:
+    """La extensión está instalada (y no desactivada) en ese perfil."""
+    if not (carpeta / "Extensions" / ID_CLAUDE_CHROME).is_dir():
+        return False
+    for archivo in ("Secure Preferences", "Preferences"):
+        datos = _leer_json(carpeta / archivo).get("extensions", {}).get("settings", {}).get(ID_CLAUDE_CHROME)
+        if isinstance(datos, dict):
+            return not datos.get("disable_reasons") and datos.get("state", 1) != 0
+    return True
+
+
+def perfiles_chrome() -> list[dict]:
+    """Los perfiles de Chrome: carpeta («Default», «Profile 1»…), nombre, si tienen Claude in Chrome y si
+    están abiertos ahora (Chrome lo apunta en «Local State» con unos segundos de retraso)."""
+    base = carpeta_perfiles_chrome()
+    if not base:
+        return []
+    estado = _leer_json(base / "Local State").get("profile", {})
+    info = estado.get("info_cache", {}) or {}
+    abiertos = set(estado.get("last_active_profiles", []) or [])
+    carpetas = list(info) or [c.name for c in base.iterdir() if c.name == "Default" or c.name.startswith("Profile ")]
+    perfiles = []
+    for carpeta in carpetas:
+        if not (base / carpeta).is_dir():
+            continue
+        datos = info.get(carpeta, {})
+        perfiles.append({"carpeta": carpeta, "nombre": datos.get("name") or carpeta,
+                         "cuenta": datos.get("user_name", ""), "claude": _tiene_claude(base / carpeta),
+                         "abierto": carpeta in abiertos, "ultimo": carpeta == estado.get("last_used")})
+    return perfiles
+
+
+def perfil_chrome(config: dict | None = None) -> str | None:
+    """El perfil con el que Jarvis abre Chrome: el elegido en los ajustes o, si no, el que tiene la extensión
+    Claude in Chrome (si hay varios, el último usado). None: el de siempre de Chrome."""
+    perfiles = perfiles_chrome()
+    elegido = (config or {}).get("perfil_chrome", "")
+    if elegido and any(p["carpeta"] == elegido for p in perfiles):
+        return elegido
+    con_claude = [p for p in perfiles if p["claude"]]
+    if not con_claude or len(con_claude) == len(perfiles):
+        return None  # en ninguno o en todos: da igual cuál
+    return next((p["carpeta"] for p in con_claude if p["ultimo"]), con_claude[0]["carpeta"])
+
+
+def perfil_abierto(carpeta: str) -> bool:
+    return any(p["carpeta"] == carpeta and p["abierto"] for p in perfiles_chrome())
+
+
+def nombre_perfil_chrome(carpeta: str) -> str:
+    return next((p["nombre"] for p in perfiles_chrome() if p["carpeta"] == carpeta), carpeta)
+
+
 def es_chrome(ruta: str) -> bool:
     nombre = Path(ruta).name.lower()
     return nombre in ("chrome.exe", "google chrome", "google-chrome", "google-chrome-stable", "chrome") \
@@ -552,17 +628,18 @@ def chrome_abierto() -> bool:
     return bool(_procesos_chrome())
 
 
-def traer_chrome_delante() -> None:
-    """Pone la ventana de Chrome delante (y la restaura si estaba minimizada), para ver cómo trabaja."""
+def traer_chrome_delante(perfil: str = "") -> None:
+    """Pone la ventana de Chrome delante (y la restaura si estaba minimizada), para ver cómo trabaja.
+    Con varios perfiles abiertos, Chrome pone su nombre en el título: se prefiere la ventana de `perfil`."""
     if ES_MAC:
         _lanzar("open", "-a", "Google Chrome")
     elif ES_LINUX:
         activar_ventana("Google Chrome") or activar_ventana("Chromium")
     else:
-        _chrome_delante_windows()
+        _chrome_delante_windows(nombre_perfil_chrome(perfil) if perfil else "")
 
 
-def _chrome_delante_windows() -> None:
+def _chrome_delante_windows(nombre_perfil: str = "") -> None:
     import ctypes
     from ctypes import wintypes
 
@@ -572,11 +649,13 @@ def _chrome_delante_windows() -> None:
     u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
     u.IsWindowVisible.argtypes = [wintypes.HWND]
+    u.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     u.IsIconic.argtypes = [wintypes.HWND]
     u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
     u.SetForegroundWindow.argtypes = [wintypes.HWND]
     u.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_void_p]
-    encontrada = []
+    encontrada, del_perfil = [], []
+    marca = f" - {nombre_perfil} - " if nombre_perfil else ""
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def revisar(hwnd, _):
@@ -587,8 +666,12 @@ def _chrome_delante_windows() -> None:
             u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             try:
                 if psutil.Process(pid.value).name().lower() == "chrome.exe":
-                    encontrada.append(hwnd)
-                    return False  # la primera es la de más arriba
+                    encontrada.append(hwnd)  # la primera es la de más arriba
+                    titulo = ctypes.create_unicode_buffer(512)
+                    u.GetWindowTextW(hwnd, titulo, 512)
+                    if not marca or marca in titulo.value:
+                        del_perfil.append(hwnd)
+                        return False
             except Exception:
                 pass
         return True
@@ -596,7 +679,7 @@ def _chrome_delante_windows() -> None:
     u.EnumWindows(revisar, 0)
     if not encontrada:
         return
-    hwnd = encontrada[0]
+    hwnd = (del_perfil or encontrada)[0]
     if u.IsIconic(hwnd):
         u.ShowWindow(hwnd, 9)  # SW_RESTORE
     # Windows solo deja cambiar la ventana activa tras una pulsación: se simula la tecla Alt

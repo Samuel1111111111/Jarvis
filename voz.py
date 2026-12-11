@@ -909,8 +909,17 @@ class DetectorJarvis:
         from openwakeword.model import Model
 
         self.np, self.pyaudio = numpy, pyaudio
+        # El aprendido con tu voz (Ajustes → «Enseñarle tu voz»), si lo hay, en lugar del general
+        self.personal = None
+        try:
+            import personal
+
+            if personal.existe():
+                self.personal = personal.Modelo()
+        except Exception as e:
+            print(f"[Jarvis] No he podido cargar lo aprendido de tu voz: {e}")
         rutas = [openwakeword.models["hey_jarvis"]["model_path"]]
-        if self.PROPIO.exists():
+        if self.PROPIO.exists() and not self.personal:
             rutas.append(str(self.PROPIO))
         self.modelo = Model(wakeword_model_paths=rutas)
         self.pa = pyaudio.PyAudio()
@@ -920,7 +929,10 @@ class DetectorJarvis:
 
     def salta(self, predicciones: dict) -> str | None:
         """¿Algún modelo está bastante seguro de haber oído «Jarvis»? Devuelve cuál («hey_jarvis» o «jarvis_es»)."""
-        umbrales = self.UMBRALES.get(self.nivel, self.UMBRALES["alta"])
+        umbrales = dict(self.UMBRALES.get(self.nivel, self.UMBRALES["alta"]))
+        if self.personal:  # mismas veces seguidas; el umbral, el calculado al aprender tu voz
+            umbrales["jarvis_es"] = (self.personal.umbrales.get(self.nivel, umbrales["jarvis_es"][0]),
+                                     umbrales["jarvis_es"][1])
         for nombre, valor in predicciones.items():
             clave = "hey_jarvis" if nombre.startswith("hey_jarvis") else "jarvis_es"
             umbral, veces = umbrales[clave]
@@ -958,7 +970,11 @@ class DetectorJarvis:
                 x = np.frombuffer(datos, dtype=np.int16)
                 previo = (previo + [datos])[-cabe:]
                 volumenes = (volumenes + [self._volumen(x)])[-60:]
-                cual = self.salta(self.modelo.predict(x))
+                predicciones = self.modelo.predict(x)
+                if self.personal:
+                    predicciones = {**predicciones,
+                                    "jarvis_es": self.personal(self.modelo.preprocessor.get_features(16))}
+                cual = self.salta(predicciones)
                 if cual:
                     ruido = float(np.median(volumenes)) if volumenes else 0.0
                     audio = self._grabar_orden(flujo, umbral_voz=max(ruido * 2.5, 300.0))

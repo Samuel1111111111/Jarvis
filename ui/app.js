@@ -396,6 +396,8 @@ window.jarvis = {
     else if (e.tipo === "aviso_tecla") $("ayuda-tecla").textContent = e.texto;
     else if (e.tipo === "voz_local_arreglada") { $("estado-voz-local").textContent = e.texto; $("arreglar-voz-local").disabled = false; if (e.ok) $("arreglar-voz-local").hidden = true; }
     else if (e.tipo === "actualizacion") mostrarActualizacion(e);
+    else if (e.tipo === "ensenar_avance") $("ensenar-aviso").textContent = e.texto;
+    else if (e.tipo === "ensenar_hecho") ensenarHecho(e);
   },
 };
 
@@ -463,6 +465,47 @@ function rellenarModelos(motor, lista, elegido) {
   sel.value = elegido || "";
 }
 
+// Claude in Chrome solo funciona en el perfil de Chrome donde está instalada la extensión
+function pintarPerfilesChrome() {
+  const perfiles = datosAjustes.perfiles_chrome || [];
+  const sel = $("perfil-chrome");
+  sel.replaceChildren();
+  const conClaude = perfiles.filter((p) => p.claude);
+  const auto = document.createElement("option");
+  auto.value = "";
+  auto.textContent = "Automático: el que tiene Claude in Chrome";
+  sel.appendChild(auto);
+  for (const p of perfiles) {
+    const o = document.createElement("option");
+    o.value = p.carpeta;
+    o.textContent = p.nombre + (p.cuenta ? ` (${p.cuenta})` : "") + (p.claude ? " ✓ Claude in Chrome" : "");
+    sel.appendChild(o);
+  }
+  sel.value = perfiles.some((p) => p.carpeta === datosAjustes.perfil_chrome) ? datosAjustes.perfil_chrome : "";
+  verFilaPerfil();
+  const ayuda = $("ayuda-perfil-chrome");
+  ayuda.replaceChildren();
+  if (!perfiles.length) {
+    ayuda.textContent = "No encuentro Chrome en este PC.";
+  } else if (!conClaude.length) {
+    ayuda.append("No encuentro la extensión Claude in Chrome en ningún perfil. ");
+    const a = document.createElement("a");
+    a.href = "#";
+    a.textContent = "Instálala";
+    a.onclick = (e) => { e.preventDefault(); api.abrir_web("https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn"); };
+    ayuda.append(a, " en el perfil donde tienes tus sesiones (Moodle, Gmail…) e inicia sesión en ella con tu cuenta de Claude.");
+  } else {
+    ayuda.textContent = "Jarvis abre Chrome con este perfil. Si tu cuenta de Claude está en otro, elígelo aquí.";
+  }
+}
+
+// Solo con Claude, y solo si hay algo que elegir o que avisar (con un único perfil que ya la tiene, no)
+function verFilaPerfil() {
+  const perfiles = datosAjustes.perfiles_chrome || [];
+  $("fila-perfil-chrome").hidden = motorElegido() !== "claude_code"
+    || (perfiles.length < 2 && perfiles.some((p) => p.claude));
+}
+
 function alCambiarMotor() {
   const motor = motorElegido();
   const info = datosAjustes.motores[motor];
@@ -473,6 +516,7 @@ function alCambiarMotor() {
   $("texto-chrome").textContent = esClaude ? "Dejar que use mi Chrome con la extensión Claude in Chrome"
                                            : "Dejar que use Chrome (entrar en webs, leer, rellenar…)";
   $("ayuda-chrome-claude").hidden = !esClaude;
+  verFilaPerfil();
   $("chrome-otras").hidden = esClaude;
   $("grupo-brave").hidden = esClaude;
   for (const [campo, motor, nombre] of [["clave-reserva-groq", "groq", "Groq"], ["clave-reserva-gemini", "gemini", "Gemini"]])
@@ -641,6 +685,97 @@ async function arreglarVozLocal() {
   $("estado-voz-local").textContent = "Arreglando en la otra ventana… Mientras, habla con Microsoft. Te aviso al acabar.";
 }
 
+/* Enseñarle tu voz: graba «Jarvis» varias veces y frases sin él, y aprende a reconocerte (personal.py) */
+let ensenando = null;  // {frases, con_jarvis, segundos, n}
+
+function pintarVozAprendida() {
+  const info = datosAjustes.voz_aprendida;
+  $("borrar-voz").hidden = !info;
+  $("ensenar-voz").textContent = info ? "Volver a enseñarle mi voz" : "Enseñarle mi voz";
+  if (info) $("estado-voz-aprendida").textContent = `Ya conoce tu voz (desde el ${info.fecha}). ${resultadoPrueba(info)}`;
+}
+
+function resultadoPrueba(r) {
+  const base = `En la prueba, con grabaciones que no usó para aprender, te reconoció ${r.despues} de ${r.pruebas}`;
+  return r.antes >= r.pruebas ? `${base}. Ya te entendía bien así; ahora está afinado a tu voz y tu micrófono.`
+                              : `${base} (sin enseñarle, ${r.antes}).`;
+}
+
+function pintarPasoEnsenar() {
+  const { frases, con_jarvis, n } = ensenando;
+  $("ensenar-paso").textContent = `${n + 1} de ${frases.length}`
+    + (con_jarvis[n] ? " · Pulsa Grabar y dilo como le hablas normalmente" : " · Ahora una frase sin «Jarvis», normal");
+  $("ensenar-frase").textContent = con_jarvis[n] ? `«${frases[n]}»` : frases[n];
+  $("ensenar-progreso").style.width = `${(100 * n) / frases.length}%`;
+}
+
+async function empezarEnsenar() {
+  if (!api.ensenar_empezar) return;
+  ensenando = { ...(await api.ensenar_empezar()), n: 0 };
+  $("ensenar").hidden = false;
+  $("ensenar-voz").disabled = true;
+  $("ensenar-grabar").disabled = false;
+  $("ensenar-cancelar").disabled = false;
+  $("ensenar-aviso").textContent = "Mientras, Jarvis no te escucha. Mejor en un sitio tranquilo y con el micrófono de siempre.";
+  pintarPasoEnsenar();
+}
+
+async function grabarEnsenar() {
+  const boton = $("ensenar-grabar"), frase = $("ensenar-frase");
+  boton.disabled = true;
+  $("ensenar-cancelar").disabled = true;
+  frase.classList.add("grabando");
+  const segundos = ensenando.con_jarvis[ensenando.n] ? ensenando.segundos : (ensenando.segundos_frase || ensenando.segundos);
+  $("ensenar-aviso").textContent = `Ahora: dilo (${segundos} segundos)…`;
+  const r = await api.ensenar_grabar(ensenando.n);
+  frase.classList.remove("grabando");
+  boton.disabled = false;
+  $("ensenar-cancelar").disabled = false;
+  if (!ensenando) return;
+  if (!r.ok) { $("ensenar-aviso").textContent = r.problema + " Pulsa Grabar otra vez."; return; }
+  ensenando.n += 1;
+  if (ensenando.n < ensenando.frases.length) {
+    $("ensenar-aviso").textContent = "¡Bien! La siguiente.";
+    pintarPasoEnsenar();
+    return;
+  }
+  $("ensenar-progreso").style.width = "100%";
+  $("ensenar-paso").textContent = "Hecho";
+  $("ensenar-frase").textContent = "Aprendiendo…";
+  boton.disabled = true;
+  $("ensenar-cancelar").disabled = true;
+  $("ensenar-aviso").textContent = "Tarda un minuto más o menos.";
+  const t = await api.ensenar_terminar();
+  if (!t.ok) ensenarHecho({ ok: false, error: t.error });
+}
+
+function ensenarHecho(e) {
+  ensenando = null;
+  $("ensenar").hidden = true;
+  $("ensenar-voz").disabled = false;
+  if (!e.ok) { $("estado-voz-aprendida").textContent = e.error; return; }
+  datosAjustes.voz_aprendida = e.info;
+  datosAjustes.detector_local = true;
+  $("detector-local").checked = true;
+  ponerPalabra(true);
+  pintarVozAprendida();
+  $("estado-voz-aprendida").textContent = `¡Listo! Ya conoce tu voz. ${resultadoPrueba(e)} La detección en el PC queda activada.`;
+}
+
+async function cancelarEnsenar() {
+  ensenando = null;
+  $("ensenar").hidden = true;
+  $("ensenar-voz").disabled = false;
+  await api.ensenar_cancelar();
+}
+
+async function borrarVoz() {
+  await api.borrar_voz_aprendida();
+  datosAjustes.voz_aprendida = null;
+  pintarVozAprendida();
+  $("estado-voz-aprendida").textContent = "Olvidada. Usa otra vez el modelo general.";
+}
+
 /* Una clave guardada: se dice cómo acaba (para saber cuál es), se cambia pegando otra y se puede borrar */
 function pintarClave(campo, nombre) {
   const guardada = !!datosAjustes.tiene_clave[nombre], final = (datosAjustes.final_clave || {})[nombre];
@@ -749,6 +884,7 @@ async function abrirAjustes() {
   $("fila-al-encender").hidden = datosAjustes.abrir_al_encender == null;
   $("abrir-al-encender").checked = !!datosAjustes.abrir_al_encender;
   $("usar-chrome").checked = datosAjustes.usar_chrome;
+  pintarPerfilesChrome();
   $("esfuerzo").value = datosAjustes.esfuerzo;
   $("control-pc").checked = datosAjustes.control_pc;
   $("nuevo-chat-tema").checked = datosAjustes.nuevo_chat_al_cambiar_tema;
@@ -756,6 +892,7 @@ async function abrirAjustes() {
   $("tecla-hablar").value = datosAjustes.tecla_hablar ?? "ctrl+alt+j";
   $("tecla-dictado").value = datosAjustes.tecla_dictado ?? "ctrl+alt+d";
   $("detector-local").checked = datosAjustes.detector_local;
+  pintarVozAprendida();
   $("sensibilidad-jarvis").value = datosAjustes.sensibilidad_jarvis || "alta";
   $("actualizar-solo").checked = datosAjustes.actualizar_solo !== false;
   $("interrumpir-hablando").checked = datosAjustes.interrumpir_hablando !== false;
@@ -805,6 +942,7 @@ async function abrirAjustes() {
 }
 
 function cerrarAjustes() {
+  if (ensenando && !$("ensenar-grabar").disabled) cancelarEnsenar();  // a medias: que vuelva a escuchar
   $("velo").hidden = true;
   document.body.classList.remove("con-ajustes");
   $("ajustes").classList.remove("abierto");
@@ -840,7 +978,7 @@ async function guardarAjustes() {
   boton.disabled = true; boton.textContent = "Guardando…";
   const r = await api.guardar_ajustes({
     motor: motorElegido(), modelo: $("modelo").value, clave: $("clave").value,
-    usar_chrome: $("usar-chrome").checked, idioma: $("idioma").value, atajos,
+    usar_chrome: $("usar-chrome").checked, perfil_chrome: $("perfil-chrome").value, idioma: $("idioma").value, atajos,
     esfuerzo: $("esfuerzo").value, control_pc: $("control-pc").checked, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
     frase_espera: $("frase-espera").checked, tecla_hablar: $("tecla-hablar").value,
     tecla_dictado: $("tecla-dictado").value,
@@ -934,6 +1072,10 @@ function conectarBotones() {
   $("buscar-voces").onclick = buscarVoces;
   $("probar-voz").onclick = probarVoz;
   $("arreglar-voz-local").onclick = arreglarVozLocal;
+  $("ensenar-voz").onclick = empezarEnsenar;
+  $("ensenar-grabar").onclick = grabarEnsenar;
+  $("ensenar-cancelar").onclick = cancelarEnsenar;
+  $("borrar-voz").onclick = borrarVoz;
   $("borrar-clave-elevenlabs").onclick = () => borrarClave("clave-elevenlabs");
   $("borrar-clave").onclick = () => borrarClave("clave");
   $("ver-clave-elevenlabs").onclick = () => {

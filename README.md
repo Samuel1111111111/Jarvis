@@ -471,7 +471,10 @@ Botón de la rueda (arriba a la derecha):
   y copia archivos directamente, sin ratón ni capturas. Solo dentro de tu carpeta de usuario, nunca
   sobrescribe nada, y para borrar los manda a la papelera y te pide permiso.
 - **Usar Chrome**:
-  - Con **Claude** usa la extensión Claude in Chrome (con la misma cuenta).
+  - Con **Claude** usa la extensión Claude in Chrome (con la misma cuenta). La extensión solo funciona en el
+    perfil de Chrome donde está instalada: Jarvis busca ese perfil y abre Chrome con él (si ya tienes Chrome
+    abierto con otro perfil, abre una ventana del bueno). Si tienes varios, elige cuál en *Ajustes → Perfil de
+    Chrome que usa Jarvis*.
   - Con **las demás IA** usa Playwright MCP. Sin hacer nada más, Jarvis abre **su propio Chrome**:
     inicia sesión allí una vez en tus webs (Moodle, Gmail…) y se queda guardado. Si prefieres que use
     **tu Chrome de siempre** con tus sesiones, instala la
@@ -504,6 +507,10 @@ Botón de la rueda (arriba a la derecha):
   - Cuando cree oír «Jarvis» con el modelo propio, pasa a texto también esos últimos segundos para comprobar
     que de verdad lo has dicho. Así, «Travis» o «Javier» no lo activan.
   - *Cómo de fácil reacciona a «Jarvis»* también cambia lo seguro que tiene que estar.
+  - **Enseñarle tu voz**: en *Ajustes*, debajo de esta opción, pulsa *Enseñarle mi voz*. Dices «Jarvis» 8 veces y
+    2 frases sin él, y en un minuto aprende a reconocerte a ti, con tu micrófono y tu habitación. Se hace en tu
+    PC, sin internet, y tus grabaciones no se guardan: solo lo aprendido (`jarvis_personal.npz`, en la carpeta
+    de Jarvis). *Olvidar mi voz* lo borra. Cómo funciona: [modelos/LEEME.md](modelos/LEEME.md#enseñarle-tu-voz).
 - **Ahorro**: modelo según lo difícil que sea, lo fácil con la IA de tu PC, reservas cuando se acaba el uso de tu
   IA (con sus claves gratis) y el contador de lo que has ahorrado hoy. Ver [Gastar menos](#gastar-menos-y-el-modo-gratis).
 - **Tu día**: tu ciudad (para el tiempo), el resumen al encender por la mañana y la memoria automática.
@@ -624,8 +631,11 @@ Botón de la rueda (arriba a la derecha):
   - **Falta el permiso «Text to Speech»**: crea una clave nueva con ese permiso.
 - **Tarda en empezar a hablar**: habla frase a frase, así que la primera suena enseguida. Con la voz de Jarvis
   en tu PC y sin tarjeta NVIDIA, cada frase tarda unos segundos en prepararse; con ElevenLabs o Microsoft no.
-- **Con «Detectar «Jarvis» en el PC» no reacciona**: di «Jarvis» claro y seguido, o pon *Cómo de fácil
-  reacciona a «Jarvis»* en *Fácil*. Si aun así no, apaga la opción: sin ella, Jarvis te oye igual.
+- **Con «Detectar «Jarvis» en el PC» no reacciona**: pulsa *Enseñarle mi voz* en *Ajustes*, o pon *Cómo de
+  fácil reacciona a «Jarvis»* en *Fácil*. Si aun así no, apaga la opción: sin ella, Jarvis te oye igual.
+- **«No consigo conectar con Chrome»** (con Claude): la extensión Claude in Chrome tiene que estar instalada y
+  con tu cuenta de Claude iniciada en el perfil de Chrome que usa Jarvis. Si la tienes en otro perfil, elígelo en
+  *Ajustes → Perfil de Chrome que usa Jarvis*, o instálala en el que abre Jarvis.
 - **Una rutina no se activa**: di su nombre tal cual («Jarvis, modo clase»). Si la frase es muy larga, lo toma
   como una orden normal.
 
