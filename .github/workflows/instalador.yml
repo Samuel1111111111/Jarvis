@@ -2,6 +2,7 @@
 #   Windows -> Jarvis-Instalador.exe (Inno Setup)
 #   Mac     -> Jarvis-Mac.dmg (chip M) y Jarvis-Mac-Intel.dmg
 #   Linux   -> Jarvis-Ubuntu.deb (Ubuntu, Debian, Mint...) y Jarvis-Fedora.rpm
+#   Android -> Jarvis-Android.apk (ver android.yml)
 # - En cada cambio en main: quedan como «artifacts» en la pestaña Actions (para probarlas).
 # - Si VERSION tiene un número que aún no está en Releases (o al subir una etiqueta v…), se publican allí, donde
 #   las descarga todo el mundo. Para sacar una versión nueva: cambia el número de VERSION.
@@ -11,7 +12,8 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths-ignore: ["docs/**", "README.md", "NOVEDADES.md", ".github/ISSUE_TEMPLATE/**"]
+    paths-ignore: ["docs/**", "README.md", "NOVEDADES.md", ".github/ISSUE_TEMPLATE/**", "android/**",
+                   ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
@@ -174,8 +176,12 @@ jobs:
             dist/Jarvis-Ubuntu.deb
             dist/Jarvis-Fedora.rpm
 
+  android:
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+
   publicar:
-    needs: [windows, mac, linux]
+    needs: [windows, mac, linux, android]
     if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -209,6 +215,7 @@ jobs:
           | **Mac** con Intel | `Jarvis-Mac-Intel.dmg` | Igual que el de chip M. |
           | **Ubuntu**, Debian, Linux Mint | `Jarvis-Ubuntu.deb` | Doble clic (o `sudo apt install ./Jarvis-Ubuntu.deb`). |
           | **Fedora** | `Jarvis-Fedora.rpm` | Doble clic (o `sudo dnf install ./Jarvis-Fedora.rpm`). |
+          | **Android** 8 o más nuevo | `Jarvis-Android.apk` | Ábrelo desde el móvil y acepta «Instalar apps de origen desconocido» para el navegador. Para que use tu PC: en el PC, Ajustes → «Jarvis en el móvil». |
 
           Todas las novedades: [NOVEDADES.md](https://github.com/""" + __import__("os").environ["GITHUB_REPOSITORY"] + "/blob/main/NOVEDADES.md).\n")
           EOF

@@ -271,6 +271,10 @@ Normas para "respuesta" (se lee en voz alta):
 - Si la petición combina varias cosas ("abre Google y entra al Moodle"), pon todas las acciones.
 - El reconocimiento de voz comete errores: interpreta lo que quiso decir
   (p. ej. "xarxes locals", "charges locales" o "redes locales" es el atajo del Moodle de Xarxes Locals)."""
+    trato = " ".join((config.get("tratamiento") or "").split())
+    if trato:
+        texto += (f"\n- Llámale «{trato}» de vez en cuando (al saludar o al confirmar algo importante), nunca en cada"
+                  " frase: sería una parodia. Con el tono de Jarvis: educado, tranquilo y con un humor seco.")
     if con_busqueda_web:
         herramienta = "la búsqueda web" if es_claude else "buscar_web (y leer_web para ver una página)"
         texto += f"\n- Para preguntas de actualidad (tiempo, noticias, resultados) usa {herramienta}."

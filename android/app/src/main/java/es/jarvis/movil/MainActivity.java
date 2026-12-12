@@ -90,7 +90,6 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         estadoTexto.setText(queCerebro());
-        nubeGroq = nubeGemini = null;  // por si han cambiado las claves en Ajustes
     }
 
     @Override
@@ -399,11 +398,12 @@ public class MainActivity extends Activity {
         String motor = modo.equals(Nube.GEMINI) || (!modo.equals(Nube.GROQ) && datos.s("clave_groq").isEmpty())
                 ? Nube.GEMINI : Nube.GROQ;
         if (datos.s("clave_" + motor).isEmpty()) return null;
-        if (motor.equals(Nube.GROQ)) {
-            if (nubeGroq == null) nubeGroq = new Nube(motor, datos.s("clave_groq"), datos.s("modelo_groq"));
+        String clave = datos.s("clave_" + motor);
+        if (motor.equals(Nube.GROQ)) {  // nueva si has cambiado la clave en Ajustes (si no, sigue la conversación)
+            if (nubeGroq == null || !nubeGroq.clave.equals(clave)) nubeGroq = new Nube(motor, clave, datos.s("modelo_groq"));
             return nubeGroq;
         }
-        if (nubeGemini == null) nubeGemini = new Nube(motor, datos.s("clave_gemini"), datos.s("modelo_gemini"));
+        if (nubeGemini == null || !nubeGemini.clave.equals(clave)) nubeGemini = new Nube(motor, clave, datos.s("modelo_gemini"));
         return nubeGemini;
     }
 

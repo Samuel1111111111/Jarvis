@@ -212,6 +212,21 @@ final class Acciones {
         return null;
     }
 
+    /** Las apps se llaman según el idioma del móvil: «càmera», «cámara» y «camera» son la misma. */
+    private static final String[][] MISMA_APP = {
+            {"camara", "camera", "camera"}, {"telefono", "telefon", "phone"}, {"mensajes", "missatges", "messages"},
+            {"reloj", "rellotge", "clock"}, {"calendario", "calendari", "calendar"}, {"contactos", "contactes", "contacts"},
+            {"galeria", "galeria", "gallery"}, {"fotos", "fotos", "photos"}, {"correo", "correu", "gmail"},
+            {"mapas", "mapes", "maps"}, {"tienda", "botiga", "play store"}, {"notas", "notes", "keep"},
+            {"archivos", "fitxers", "files"}, {"calculadora", "calculadora", "calculator"}, {"musica", "musica", "music"},
+            {"grabadora", "gravadora", "recorder"}, {"navegador", "navegador", "chrome"}};
+
+    private static String[] otrosNombres(String buscado) {
+        for (String[] grupo : MISMA_APP)
+            for (String n : grupo) if (n.equals(buscado)) return grupo;
+        return new String[]{buscado};
+    }
+
     private String abrirApp(String nombre, boolean ca) {
         String buscado = Texto.normalizar(nombre);
         if (buscado.matches("ajustes|configuracion|configuracio|ajustos|preferencias")) {
@@ -221,15 +236,18 @@ final class Acciones {
         PackageManager pm = c.getPackageManager();
         List<ResolveInfo> apps = pm.queryIntentActivities(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+        String[] nombres = otrosNombres(buscado);
         ResolveInfo mejor = null;
         int nivel = 0;
         for (ResolveInfo r : apps) {
             String etiqueta = Texto.normalizar(String.valueOf(r.loadLabel(pm)));
-            int este = etiqueta.equals(buscado) ? 3 : etiqueta.startsWith(buscado) ? 2
-                    : (etiqueta.contains(buscado) || buscado.contains(etiqueta)) && etiqueta.length() > 2 ? 1 : 0;
-            if (este > nivel) {
-                nivel = este;
-                mejor = r;
+            for (String b : nombres) {
+                int este = etiqueta.equals(b) ? 3 : etiqueta.startsWith(b) ? 2
+                        : (etiqueta.contains(b) || b.contains(etiqueta)) && etiqueta.length() > 2 ? 1 : 0;
+                if (este > nivel) {
+                    nivel = este;
+                    mejor = r;
+                }
             }
         }
         if (mejor != null) {

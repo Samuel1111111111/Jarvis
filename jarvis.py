@@ -11,6 +11,7 @@ Uso:
     python  jarvis.py --texto    -> sin ventana ni micrófono, escribiendo en la consola (para probar)
 """
 
+import datetime
 import inspect
 import json
 import os
@@ -45,6 +46,7 @@ import dictado
 import enrutador
 import extras
 import idioma
+import movil
 import personal
 import plataforma
 import rapido
@@ -130,6 +132,9 @@ class App:
         self.ocupado = threading.Lock()  # una orden cada vez
         self.estado = "iniciando"
         self.pausado = False
+        self.para_movil: list | None = None  # atendiendo una orden de la app del móvil (ver movil.py)
+        self.movil: movil.Servidor | None = None
+        self.sin_confirmar_movil = False
         self.ensenando = False  # grabando tu voz para aprender «Jarvis» (Ajustes): no escucha órdenes
         self.ensenando_hasta = 0.0  # por si se cierra la ventana a medias: vuelve a escuchar solo
         self.oido: voz.Oido | None = None
@@ -206,6 +211,9 @@ class App:
         """catalan: si la frase va en catalán (None: se mira la propia frase)."""
         self.n_hablado = self.n_orden  # si aún no ha sonado «Un momento», ya no hace falta
         self.mensaje("jarvis", texto)
+        if self.para_movil is not None:  # lo ha pedido el móvil: lo dice el móvil
+            self.para_movil.append(texto)
+            return
         if MODO_TEXTO or self.interrumpido:  # cortado: lo que quedaba por decir solo se escribe
             return
         self.poner_estado("hablando")
@@ -218,57 +226,77 @@ class App:
             print(f"  (chat nuevo{': ' + motivo if motivo else ''})")
             self.emitir({"tipo": "nuevo_chat", "motivo": motivo})
 
-    def atender(self, orden: str, nueva_interaccion: bool = False) -> None:
-        """nueva_interaccion: la orden empieza con «Jarvis» o viene de la ventana (puede ser otro tema)."""
+    def atender(self, orden: str, nueva_interaccion: bool = False, para_movil: list | None = None) -> None:
+        """nueva_interaccion: la orden empieza con «Jarvis» o viene de la ventana (puede ser otro tema).
+        para_movil: viene de la app del móvil; lo que contesta se apunta ahí en vez de decirlo en el PC."""
         orden = FIN_DE_ORDEN.sub("", orden).strip() or orden
         with self.ocupado:
-            self.mensaje("tu", orden)
-            self.poner_estado("pensando")
-            rutina = acciones.buscar_rutina(orden)
-            ca = idioma.en_catalan(self.config, orden)  # ¿en catalán? (si hablas los dos, según cómo le hables)
-            self.catalan, self.dicho_espera = ca, False
-            self.n_orden += 1
-            if self.config.get("idioma") == "es-ca":
-                self.config["ultima_lengua"] = "ca" if ca else "es"  # para el resumen de la mañana
-            pedido = None if rutina else dictado.entender(orden)
-            if pedido is not None:  # «dicta» o «dicta hola qué tal»: sin IA
-                extras.contar(self.config, "sin_ia")
-                if pedido["texto"]:
-                    self.escritor.reiniciar()
-                    escrito = self.escritor.escribir(dictado.limpiar(pedido["texto"], ca))
-                    self.mensaje("jarvis", ("He escrit: " if ca else "He escrito: ") + escrito.strip())
-                else:
-                    self.empezar_dictado(ca)
-                return
-            directa = None if rutina else (rapido.orden_directa(orden, ca) or extras.orden_sin_ia(self.config, orden, ca))
-            if directa:  # la hora, el volumen, abrir algo, recordatorios, el tiempo, notas…: al instante y sin IA
-                extras.contar(self.config, "sin_ia")
-                self.hablar(directa, ca)
-                return
-            if self.cerebro is None:
-                self.crear_cerebro()  # quizá ya se ha arreglado (Ollama abierto, etc.)
-            if self.cerebro is None:
-                self.poner_estado("error")
-                self.hablar(self.error_cerebro or "No tengo ninguna IA configurada.")
-                return
-            if rutina is None and (nueva_interaccion and self.config.get("nuevo_chat_al_cambiar_tema", True)
-                                   and self.cerebro.tiene_conversacion() and not self.cerebro.mismo_tema(orden)):
-                self.nuevo_chat("otro tema")
+            self.para_movil = para_movil
             try:
-                if rutina:
-                    self.hablar(self.hacer_rutina(rutina))
-                else:
-                    respuesta = self.cerebro.pensar(orden)
-                    extras.contar(self.config, getattr(self.cerebro, "ultimo_tipo", "completo"))
-                    self.hablar(respuesta)
-                    extras.aprender_en_segundo_plano(self.config, orden, self._apuntado)
-            except cerebros.ErrorCerebro as e:
-                self.poner_estado("error")
-                self.hablar(str(e))
-            except Exception as e:
-                print(f"(Error inesperado: {e!r})")
-                self.poner_estado("error")
-                self.hablar("Algo ha fallado. Mira el registro.")
+                self._atender(orden, nueva_interaccion)
+            finally:
+                self.para_movil = None
+
+    def atender_movil(self, orden: str, ca: bool = False) -> str:
+        """Una orden de la app del móvil: se contesta igual que en el PC, pero la respuesta va al móvil."""
+        dicho: list[str] = []
+        self.ultima_actividad = time.time()
+        self.sin_confirmar_movil = False
+        self.atender(orden, nueva_interaccion=True, para_movil=dicho)
+        self.poner_estado("esperando")
+        if self.sin_confirmar_movil:  # algo delicado (apagar, un comando…): solo con el PC delante
+            return ("Això només ho faig si m'ho confirmes a l'ordinador." if self.catalan
+                    else "Eso solo lo hago si me lo confirmas en el PC.")
+        return " ".join(dicho) or ("Fet." if ca else "Hecho.")
+
+    def _atender(self, orden: str, nueva_interaccion: bool) -> None:
+        self.mensaje("tu", ("Desde el móvil: " if self.para_movil is not None else "") + orden)
+        self.poner_estado("pensando")
+        rutina = acciones.buscar_rutina(orden)
+        ca = idioma.en_catalan(self.config, orden)  # ¿en catalán? (si hablas los dos, según cómo le hables)
+        self.catalan, self.dicho_espera = ca, False
+        self.n_orden += 1
+        if self.config.get("idioma") == "es-ca":
+            self.config["ultima_lengua"] = "ca" if ca else "es"  # para el resumen de la mañana
+        pedido = None if rutina or self.para_movil is not None else dictado.entender(orden)
+        if pedido is not None:  # «dicta» o «dicta hola qué tal»: sin IA
+            extras.contar(self.config, "sin_ia")
+            if pedido["texto"]:
+                self.escritor.reiniciar()
+                escrito = self.escritor.escribir(dictado.limpiar(pedido["texto"], ca))
+                self.mensaje("jarvis", ("He escrit: " if ca else "He escrito: ") + escrito.strip())
+            else:
+                self.empezar_dictado(ca)
+            return
+        directa = None if rutina else (rapido.orden_directa(orden, ca) or extras.orden_sin_ia(self.config, orden, ca))
+        if directa:  # la hora, el volumen, abrir algo, recordatorios, el tiempo, notas…: al instante y sin IA
+            extras.contar(self.config, "sin_ia")
+            self.hablar(directa, ca)
+            return
+        if self.cerebro is None:
+            self.crear_cerebro()  # quizá ya se ha arreglado (Ollama abierto, etc.)
+        if self.cerebro is None:
+            self.poner_estado("error")
+            self.hablar(self.error_cerebro or "No tengo ninguna IA configurada.")
+            return
+        if rutina is None and (nueva_interaccion and self.config.get("nuevo_chat_al_cambiar_tema", True)
+                               and self.cerebro.tiene_conversacion() and not self.cerebro.mismo_tema(orden)):
+            self.nuevo_chat("otro tema")
+        try:
+            if rutina:
+                self.hablar(self.hacer_rutina(rutina))
+            else:
+                respuesta = self.cerebro.pensar(orden)
+                extras.contar(self.config, getattr(self.cerebro, "ultimo_tipo", "completo"))
+                self.hablar(respuesta)
+                extras.aprender_en_segundo_plano(self.config, orden, self._apuntado)
+        except cerebros.ErrorCerebro as e:
+            self.poner_estado("error")
+            self.hablar(str(e))
+        except Exception as e:
+            print(f"(Error inesperado: {e!r})")
+            self.poner_estado("error")
+            self.hablar("Algo ha fallado. Mira el registro.")
 
     # ---------------------------------------------------------------- dictado
     def empezar_dictado(self, ca: bool | None = None) -> None:
@@ -362,7 +390,8 @@ class App:
         """La IA se pone a trabajar (buscar, mirar la pantalla…): se ve qué hace y, la primera vez, dice
         «Un momento» para que no parezca colgado. Lo dice por detrás: la IA sigue trabajando mientras."""
         self.emitir({"tipo": "trabajando", "texto": idioma.que_hace(nombre, self.catalan)})
-        if self.dicho_espera or MODO_TEXTO or not self.config.get("frase_espera", True):
+        if (self.dicho_espera or MODO_TEXTO or not self.config.get("frase_espera", True)
+                or self.para_movil is not None):
             return
         self.dicho_espera = True
         threading.Thread(target=self._decir_espera, args=(idioma.frase_espera(self.catalan), self.catalan,
@@ -380,12 +409,24 @@ class App:
 
     def bucle_recordatorios(self) -> None:
         """Avisa de los recordatorios y temporizadores cuando toca (aunque Jarvis esté esperando)."""
+        vueltas = 0
         while not self.saliendo:
             for r, tarde in extras.recordatorios_vencidos(self.config):
                 with self.ocupado:  # si está contestando otra cosa, espera a que acabe
                     self.hablar(extras.aviso_de(r, tarde))
                     self.poner_estado("esperando")
+            if vueltas % 10 == 0:  # cada 20 s: las rutinas con hora («todos los días a las 8:00»)
+                for nombre in extras.rutinas_que_tocan(self.config):
+                    if not self.pausado and not self.ensenando:
+                        threading.Thread(target=self.rutina_programada, args=(nombre,), daemon=True).start()
+            vueltas += 1
             time.sleep(2)
+
+    def rutina_programada(self, nombre: str) -> None:
+        self.mensaje("sistema", f"Toca la rutina «{nombre}» (programada a las "
+                                f"{self.config.get('horarios', {}).get(nombre, {}).get('hora', '?')}).")
+        self.atender(nombre)
+        self.poner_estado("esperando")
 
     def hacer_rutina(self, nombre: str) -> str:
         """Los pasos simples los hace Jarvis solo (rápido y sin gastar IA); el resto, la IA de una vez."""
@@ -508,6 +549,10 @@ class App:
 
     def confirmar(self, pregunta: str) -> bool:
         """Antes de algo delicado: pregunta por voz o, sin micrófono, con botones en la ventana."""
+        if self.para_movil is not None:  # desde el móvil no se confirma nada delicado
+            self.mensaje("sistema", f"Desde el móvil no se hace sin confirmar: {pregunta}")
+            self.sin_confirmar_movil = True
+            return False
         if MODO_TEXTO:
             return input(f"{pregunta} (s/n): ").strip().lower().startswith("s")
         self.emitir({"tipo": "confirmar", "pregunta": pregunta})
@@ -765,7 +810,8 @@ class App:
             for paso in (lambda: self.nuevo_chat("Jarvis cerrado"),
                          lambda: self.cerebro.cancelar() if self.cerebro is not None else None,
                          lambda: self.cerebro.cerrar() if self.cerebro is not None else None,
-                         voz.servidor_local.parar):
+                         voz.servidor_local.parar,
+                         lambda: self.movil.parar() if self.movil is not None else None):
                 try:
                     paso()
                 except Exception as e:
@@ -841,6 +887,7 @@ class App:
         threading.Thread(target=self.bucle_voz, daemon=True).start()
         threading.Thread(target=self.rutina_al_encender, daemon=True).start()
         threading.Thread(target=self.bucle_recordatorios, daemon=True).start()
+        self.poner_movil()
         if not MODO_TEXTO:
             threading.Thread(target=self.bucle_actualizaciones, daemon=True).start()
         if not MODO_TEXTO:
@@ -865,6 +912,23 @@ class App:
                                     "el teclado por ti y las teclas rápidas no funcionan en todas las ventanas. Para "
                                     "que funcione todo, al iniciar sesión elige «Ubuntu en Xorg» (la rueda de abajo "
                                     "a la derecha).")
+
+    def poner_movil(self) -> None:
+        """Enciende o apaga el enlace con la app del móvil, según Ajustes (ver movil.py)."""
+        if self.movil is not None:
+            self.movil.parar()
+            self.movil = None
+        if MODO_TEXTO or not self.config.get("movil_activo"):
+            return
+        if not movil.limpiar_codigo(self.claves.get("movil", "")):
+            self.claves["movil"] = movil.codigo_nuevo()
+            ajustes.guardar_claves(self.claves)
+        try:
+            servidor = movil.Servidor(self.claves["movil"], self.atender_movil)
+            servidor.empezar()
+            self.movil = servidor
+        except OSError as e:
+            self.mensaje("sistema", f"No he podido abrir el enlace con el móvil (puerto {movil.PUERTO}): {e}")
 
     def al_cerrar(self) -> bool:
         if self.saliendo or self.icono is None:
@@ -983,6 +1047,8 @@ class Api:
             "oido_motor": c.get("oido_motor", "google"), "modelo_whisper": c.get("modelo_whisper", "small"),
             "whisper_instalado": voz.whisper_instalado(),
             "ciudad": c.get("ciudad", ""), "resumen_al_encender": c.get("resumen_al_encender", True),
+            "noticias_resumen": c.get("noticias_resumen", True), "noticias_url": c.get("noticias_url", ""),
+            "tratamiento": c.get("tratamiento", ""), "horarios": c.get("horarios", {}),
             "memoria_automatica": c.get("memoria_automatica", True), "wikipedia": c.get("wikipedia", True),
             "ahorro": extras.ahorro_de_hoy(c),
             "ultimo_gasto": cerebros.gasto_dicho(cerebros.ULTIMO_GASTO) if cerebros.ULTIMO_GASTO else "",
@@ -994,6 +1060,7 @@ class Api:
             "voz_elevenlabs_nombre": c.get("voz_elevenlabs_nombre") or "Jarvis", "voces_microsoft": voz.VOCES_MICROSOFT,
             "voz_local_instalada": voz.voz_local_instalada(), "nvidia": voz.hay_nvidia(),
             "perfiles_chrome": plataforma.perfiles_chrome(), "perfil_chrome": c.get("perfil_chrome", ""),
+            "movil": self._estado_movil(),
             "voz_aprendida": personal.info(),
             "tiene_clave": {m: bool(claves.get(m)) for m in self.CLAVES},
             # Cómo acaba cada clave guardada, para saber cuál es sin enseñarla entera
@@ -1003,6 +1070,22 @@ class Api:
             "programas": {"claude": bool(plataforma.buscar_claude()), "codex": bool(cerebros._buscar_codex()),
                           "ollama": plataforma.ollama_instalado()},
         }
+
+    def _estado_movil(self) -> dict:
+        a = self._app
+        servidor = getattr(a, "movil", None)
+        return {"activo": bool(a.config.get("movil_activo")), "funcionando": servidor is not None,
+                "codigo": movil.codigo_bonito(a.claves.get("movil", "")), "ip": movil.ip_local(),
+                "puerto": movil.PUERTO, "ultimo": servidor.ultimo_movil if servidor else ""}
+
+    def movil_otro_codigo(self):
+        """Código nuevo: los móviles emparejados con el anterior dejan de funcionar."""
+        a = self._app
+        a.claves["movil"] = movil.codigo_nuevo()
+        ajustes.guardar_claves(a.claves)
+        if a.config.get("movil_activo"):
+            a.poner_movil()
+        return self._estado_movil()
 
     def instalar_programa(self, nombre):
         """Mac y Linux: abre una terminal con el instalador oficial de Claude Code, Codex u Ollama."""
@@ -1198,6 +1281,10 @@ class Api:
         a.config["motor"] = motor
         a.config["modelos"][motor] = (datos.get("modelo") or "").strip()
         a.config["usar_chrome"] = bool(datos.get("usar_chrome", True))
+        movil_antes = bool(a.config.get("movil_activo"))
+        a.config["movil_activo"] = bool(datos.get("movil_activo", movil_antes))
+        if a.config["movil_activo"] != movil_antes:
+            a.poner_movil()
         perfil = datos.get("perfil_chrome", a.config.get("perfil_chrome", ""))
         if perfil == "" or any(p["carpeta"] == perfil for p in plataforma.perfiles_chrome()):
             a.config["perfil_chrome"] = perfil
@@ -1234,6 +1321,10 @@ class Api:
         if normalizar(ciudad) != normalizar(a.config.get("ciudad", "")):
             a.config["ciudad"], a.config["ciudad_coordenadas"] = ciudad, {}
         a.config["resumen_al_encender"] = bool(datos.get("resumen_al_encender", True))
+        a.config["noticias_resumen"] = bool(datos.get("noticias_resumen", True))
+        url = (datos.get("noticias_url") or "").strip()
+        a.config["noticias_url"] = url if url.startswith(("https://", "http://")) else ""
+        a.config["tratamiento"] = " ".join(str(datos.get("tratamiento") or "").split())[:40]
         a.config["memoria_automatica"] = bool(datos.get("memoria_automatica", True))
         a.config["wikipedia"] = bool(datos.get("wikipedia", True))
         a.config["oido_motor"] = "whisper" if datos.get("oido_motor") == "whisper" else "google"
@@ -1246,6 +1337,20 @@ class Api:
         voz._descanso.clear()
         a.config["rutinas"] = {k.strip(): v.strip() for k, v in (datos.get("rutinas") or {}).items()
                                if k.strip() and v.strip()}
+        horarios = {}
+        for nombre, h in (datos.get("horarios") or {}).items():
+            limpio = extras.horario_valido(h)
+            if limpio and nombre.strip() in a.config["rutinas"]:
+                horarios[nombre.strip()] = limpio
+        ahora = datetime.datetime.now()
+        hechos = a.config.setdefault("horarios_hechos", {})
+        for nombre, h in horarios.items():  # hora nueva o cambiada: hoy toca solo si aún no ha pasado
+            if a.config.get("horarios", {}).get(nombre) != h:
+                if h["hora"] <= f"{ahora:%H:%M}":
+                    hechos[nombre] = ahora.date().isoformat()
+                else:
+                    hechos.pop(nombre, None)
+        a.config["horarios"] = horarios
         if isinstance(datos.get("memoria"), list):
             a.config["memoria"] = [m.strip() for m in datos["memoria"] if isinstance(m, str) and m.strip()]
         a.config["atajos"] = {k.strip(): v.strip() for k, v in (datos.get("atajos") or {}).items()
@@ -1269,7 +1374,7 @@ class Api:
         if habia_chat:
             a.emitir({"tipo": "nuevo_chat", "motivo": "ajustes cambiados"})
         a.emitir({"tipo": "motor", "valor": a.resumen_motor()})
-        return {"ok": True, "aviso": a.error_cerebro}
+        return {"ok": True, "aviso": a.error_cerebro, "movil": self._estado_movil()}
 
     def minimizar(self):
         if self._app.ventana is not None:

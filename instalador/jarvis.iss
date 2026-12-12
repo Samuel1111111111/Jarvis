@@ -46,7 +46,7 @@ Name: "escritorio"; Description: "Acceso directo en el escritorio"
 Name: "inicio"; Description: "Abrir Jarvis al encender el PC (escondido junto al reloj)"
 
 [Files]
-Source: "..\*"; DestDir: "{app}"; Excludes: "\.git\*,\.github\*,\dist\*,\instalador\*,\docs\*,\config.json,\claves.json,\uso_ia.csv,\.venv\*,\.voz_local\*,__pycache__\*,*.pyc,\muestras_voz\*"; Flags: recursesubdirs ignoreversion
+Source: "..\*"; DestDir: "{app}"; Excludes: "\.git\*,\.github\*,\android\*,\dist\*,\instalador\*,\docs\*,\config.json,\claves.json,\uso_ia.csv,\.venv\*,\.voz_local\*,__pycache__\*,*.pyc,\muestras_voz\*"; Flags: recursesubdirs ignoreversion
 ; Tus ajustes no se pisan al actualizar
 Source: "..\config.json"; DestDir: "{app}"; Flags: onlyifdoesntexist
 Source: "jarvis.ico"; DestDir: "{app}"; Flags: ignoreversion

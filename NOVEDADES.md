@@ -3,6 +3,25 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.13.0
+
+- **Jarvis en Android.** Nueva app para el móvil, `Jarvis-Android.apk`:
+  - Lo del móvil lo hace sola, sin IA y en castellano o catalán: alarmas, temporizadores, linterna, volumen,
+    llamar, WhatsApp, música (Spotify, YouTube), buscar y abrir apps.
+  - Para lo demás, le pregunta a **tu PC** por la wifi de casa, con tu plan de Claude, tus atajos y tu memoria.
+    También le puedes pedir cosas al PC: «pon música en el PC». O usa Groq o Gemini gratis, también de reserva
+    cuando estás fuera de casa.
+  - Se puede poner como asistente del móvil: mantienes pulsado el botón de inicio y te escucha.
+  - En el PC, *Ajustes → Jarvis en el móvil*. Va cifrado y firmado, solo por tu red, y está apagado hasta que lo
+    activas. [Cómo funciona](README.md#jarvis-en-el-móvil).
+- **Rutinas a una hora** (idea de las tareas programadas de [OpenJarvis](https://github.com/open-jarvis/OpenJarvis)):
+  en cada rutina, *Sola a las* y los días. Por ejemplo, «noticias» a las 8:00 de lunes a viernes. Si el PC estaba
+  dormido, la hace al despertar (hasta una hora tarde).
+- **Noticias en el resumen de la mañana** (como su *morning digest*): tres titulares de Google Noticias en tu
+  idioma, o del RSS que quieras. Se quita en *Ajustes → Tu día*.
+- **Cómo quieres que te llame**: pon «señor» (o tu nombre) en *Ajustes → Tu día*. Te saluda así por la mañana y
+  la IA lo usa de vez en cuando, no en cada frase.
+
 ## 1.12.1
 
 - **Gasta bastante menos plan de Claude.**

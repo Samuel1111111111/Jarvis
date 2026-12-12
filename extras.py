@@ -449,7 +449,9 @@ def resumen(config: dict, saludo: bool = True, ca: bool = False) -> str:
     ahora = datetime.datetime.now()
     hora = idioma.hora_dicha(ahora.hour, ahora.minute, ca).rstrip(".")
     dia = idioma.DIAS["ca" if ca else "es"][ahora.weekday()]
-    buenos = _t(ca, "Buenos días. ", "Bon dia. ") if saludo and 5 <= ahora.hour < 14 else ""
+    trato = tratamiento(config, ca)
+    buenos = (_t(ca, "Buenos días", "Bon dia") + (f", {trato}. " if trato else ". ")
+              if saludo and 5 <= ahora.hour < 14 else "")
     partes = [f"{buenos}{hora}, {dia} {ahora.day} {idioma.de_mes(ahora.month, ca)}."]
     tiempo = el_tiempo(config, corto=True, ca=ca)
     if tiempo:
@@ -463,7 +465,98 @@ def resumen(config: dict, saludo: bool = True, ca: bool = False) -> str:
         partes.append(_t(ca, f"Hoy tienes: {lista}.", f"Avui tens: {lista}."))
     elif saludo:
         partes.append(_t(ca, "No tienes recordatorios para hoy.", "No tens recordatoris per avui."))
+    if config.get("noticias_resumen", True):
+        noticias = titulares(config, ca)
+        if noticias:
+            partes.append(_t(ca, "En las noticias: ", "A les notícies: ") + ". ".join(noticias) + ".")
     return " ".join(partes)
+
+
+# ---------- Rutinas a una hora (las tareas programadas de OpenJarvis, a la manera de Jarvis) ----------
+
+LETRAS_DIAS = "LMXJVSD"
+
+
+def horario_valido(datos) -> dict | None:
+    """{"hora": "HH:MM", "dias": [0..6]} limpio, o None si no está bien."""
+    if not isinstance(datos, dict):
+        return None
+    hora = str(datos.get("hora") or "").strip()
+    m = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", hora)
+    dias = sorted({int(d) for d in datos.get("dias", range(7)) if str(d).isdigit() and 0 <= int(d) <= 6})
+    if not m or not dias:
+        return None
+    return {"hora": f"{int(m[1]):02d}:{m[2]}", "dias": dias}
+
+
+def rutinas_que_tocan(config: dict, ahora: datetime.datetime | None = None) -> list[str]:
+    """Las rutinas cuya hora ya ha llegado hoy (hasta una hora tarde, por si el PC estaba dormido) y que aún no se
+    han hecho hoy. Las apunta como hechas para no repetirlas."""
+    ahora = ahora or datetime.datetime.now()
+    hoy = ahora.date().isoformat()
+    hechas = config.setdefault("horarios_hechos", {})
+    tocan = []
+    for nombre, datos in (config.get("horarios") or {}).items():
+        h = horario_valido(datos)
+        if h is None or nombre not in config.get("rutinas", {}) or ahora.weekday() not in h["dias"]:
+            continue
+        hora, minuto = map(int, h["hora"].split(":"))
+        cuando = ahora.replace(hour=hora, minute=minuto, second=0, microsecond=0)
+        if hechas.get(nombre) != hoy and cuando <= ahora < cuando + datetime.timedelta(hours=1):
+            hechas[nombre] = hoy
+            tocan.append(nombre)
+    if tocan:
+        ajustes.guardar(config)
+    return tocan
+
+
+# ---------- Titulares para el resumen (RSS, sin clave; idea del «morning digest» de OpenJarvis) ----------
+
+NOTICIAS_POR_DEFECTO = {"es": "https://news.google.com/rss?hl=es&gl=ES&ceid=ES:es",
+                        "ca": "https://news.google.com/rss?hl=ca&gl=ES&ceid=ES:ca"}
+_titulares_guardados: dict = {}  # url -> (cuándo, titulares): no se piden más de una vez cada 30 minutos
+
+
+def _leer_titulares(xml: bytes, cuantos: int) -> list[str]:
+    import xml.etree.ElementTree as ET
+
+    raiz = ET.fromstring(xml)
+    titulos = [t.text or "" for t in raiz.iter("title")][1:]  # el primero es el nombre del canal
+    if not titulos:  # Atom
+        titulos = [t.text or "" for t in raiz.iter("{http://www.w3.org/2005/Atom}title")][1:]
+    vistos, salen = set(), []
+    for t in titulos:
+        t = re.sub(r"\s+[-–|]\s+[^-–|]{2,40}$", "", " ".join(t.split()))  # «… - El País»: sin el periódico
+        if t and normalizar(t) not in vistos:
+            vistos.add(normalizar(t))
+            salen.append(t.rstrip("."))
+        if len(salen) >= cuantos:
+            break
+    return salen
+
+
+def titulares(config: dict, ca: bool = False, cuantos: int = 3) -> list[str]:
+    url = (config.get("noticias_url") or "").strip() or NOTICIAS_POR_DEFECTO["ca" if ca else "es"]
+    guardado = _titulares_guardados.get(url)
+    if guardado and time.time() - guardado[0] < 1800:
+        return guardado[1][:cuantos]
+    try:
+        peticion = urllib.request.Request(url, headers={"User-Agent": "Jarvis (asistente de voz)"})
+        with urllib.request.urlopen(peticion, timeout=5) as r:
+            lista = _leer_titulares(r.read(2_000_000), 6)
+    except Exception:
+        return []
+    _titulares_guardados[url] = (time.time(), lista)
+    return lista[:cuantos]
+
+
+def tratamiento(config: dict, ca: bool = False) -> str:
+    """Cómo quiere que le llame («señor», «Samuel»…), o "" si no quiere nada."""
+    t = " ".join((config.get("tratamiento") or "").split())
+    if ca:
+        t = {"señor": "senyor", "señora": "senyora", "señorita": "senyoreta", "jefe": "cap",
+             "jefa": "cap"}.get(t.lower(), t)
+    return t
 
 
 def orden_resumen(config: dict, orden: str, ca: bool = False) -> str | None:

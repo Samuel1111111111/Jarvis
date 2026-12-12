@@ -21,6 +21,9 @@ POR_DEFECTO = {
     # Extras (ver extras.py)
     "ciudad": "",  # para el tiempo y el resumen de la mañana
     "resumen_al_encender": True,  # el primer arranque de la mañana, el resumen del día
+    "noticias_resumen": True,  # tres titulares en el resumen (RSS sin clave; vacío: Google Noticias en tu idioma)
+    "noticias_url": "",
+    "tratamiento": "",  # cómo quieres que te llame («señor», tu nombre…); vacío: nada
     "memoria_automatica": True,  # la IA de tu PC apunta lo que cuentas de ti (solo con «Lo fácil, con una IA en tu PC»)
     "recordatorios": [],
     # Más órdenes sin IA (ver ordenes.py)
@@ -58,7 +61,9 @@ POR_DEFECTO = {
     "voz_elevenlabs_nombre": "Jarvis",
     "ruta_navegador": "",  # vacío: Chrome donde lo instala Google (ver plataforma.rutas_chrome)
     "atajos": {},
+    "movil_activo": False,  # la app de Android puede usar este PC por la wifi de casa (ver movil.py)
     "rutinas": {},  # nombre -> pasos (uno por línea)
+    "horarios": {},  # nombre de rutina -> {"hora": "08:00", "dias": [0..6]}: se hace sola (0 = lunes)
     "memoria": [],  # lo que le has pedido que recuerde
     "aplicaciones": {},
 }

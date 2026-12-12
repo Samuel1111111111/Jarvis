@@ -559,7 +559,10 @@ function botonQuitar(titulo, alPulsar) {
   return b;
 }
 
-function filaRutina(nombre = "", pasos = "") {
+const LETRAS_DIAS = ["L", "M", "X", "J", "V", "S", "D"];
+const NOMBRES_DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+
+function filaRutina(nombre = "", pasos = "", horario = null) {
   const fila = document.createElement("div");
   fila.className = "rutina";
   const n = document.createElement("input");
@@ -568,7 +571,29 @@ function filaRutina(nombre = "", pasos = "") {
   p.placeholder = "abre moodle xarxes locals\nabre la carpeta de apuntes de Xarxes\nsilencia";
   p.value = pasos;
   p.rows = Math.max(3, pasos.split("\n").length + 1);
-  fila.append(n, botonQuitar("Quitar rutina", () => fila.remove()), p);
+  // Hora y días para que se haga sola (vacío: solo cuando se la pides)
+  const cuando = document.createElement("div");
+  cuando.className = "rutina-cuando";
+  const etiqueta = elemento("span", "rutina-sola", "Sola a las");
+  const hora = document.createElement("input");
+  hora.type = "time"; hora.className = "rutina-hora"; hora.value = horario ? horario.hora : "";
+  hora.setAttribute("aria-label", "Hora a la que se hace sola (vacío: nunca)");
+  const dias = document.createElement("div");
+  dias.className = "rutina-dias";
+  const marcados = new Set(horario ? horario.dias : [0, 1, 2, 3, 4, 5, 6]);
+  LETRAS_DIAS.forEach((letra, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = letra; b.dataset.dia = i;
+    b.title = NOMBRES_DIAS[i]; b.setAttribute("aria-label", NOMBRES_DIAS[i]);
+    b.setAttribute("aria-pressed", marcados.has(i) ? "true" : "false");
+    b.onclick = () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+    dias.appendChild(b);
+  });
+  const pintarDias = () => { dias.hidden = !hora.value; };
+  hora.oninput = pintarDias;
+  pintarDias();
+  cuando.append(etiqueta, hora, dias);
+  fila.append(n, botonQuitar("Quitar rutina", () => fila.remove()), p, cuando);
   $("lista-rutinas").appendChild(fila);
   return n;
 }
@@ -931,7 +956,12 @@ async function abrirAjustes() {
   $("lista-atajos").replaceChildren();
   for (const [n, u] of Object.entries(datosAjustes.atajos)) filaAtajo(n, u);
   $("lista-rutinas").replaceChildren();
-  for (const [n, p] of Object.entries(datosAjustes.rutinas || {})) filaRutina(n, p);
+  for (const [n, p] of Object.entries(datosAjustes.rutinas || {})) filaRutina(n, p, (datosAjustes.horarios || {})[n]);
+  $("movil-activo").checked = !!(datosAjustes.movil && datosAjustes.movil.activo);
+  pintarMovil(datosAjustes.movil);
+  $("noticias-resumen").checked = datosAjustes.noticias_resumen !== false;
+  $("noticias-url").value = datosAjustes.noticias_url || "";
+  $("tratamiento").value = datosAjustes.tratamiento || "";
   memoria = [...(datosAjustes.memoria || [])];
   pintarMemoria();
   $("aviso-ajustes").textContent = "";
@@ -939,6 +969,20 @@ async function abrirAjustes() {
   document.body.classList.add("con-ajustes");
   $("ajustes").classList.add("abierto");
   $("ajustes").setAttribute("aria-hidden", "false");
+}
+
+function pintarMovil(m) {
+  const activo = $("movil-activo").checked;
+  $("movil-datos").hidden = !(activo && m && m.codigo);
+  if (m && m.codigo) {
+    $("movil-codigo").textContent = m.codigo;
+    $("movil-ip").textContent = `${m.ip}:${m.puerto}`;
+  }
+  let estado = "";
+  if (activo && !(m && m.codigo)) estado = "Al guardar, saldrá aquí el código para el móvil.";
+  else if (activo && m && !m.funcionando) estado = "Se pondrá en marcha al guardar.";
+  else if (activo && m && m.ultimo) estado = `Último móvil: ${m.ultimo}.`;
+  $("movil-estado").textContent = estado;
 }
 
 function cerrarAjustes() {
@@ -969,10 +1013,14 @@ async function guardarAjustes() {
     const [n, u] = fila.querySelectorAll("input");
     if (n.value.trim() && u.value.trim()) atajos[n.value.trim()] = u.value.trim();
   }
-  const rutinas = {};
+  const rutinas = {}, horarios = {};
   for (const fila of $("lista-rutinas").querySelectorAll(".rutina")) {
     const n = fila.querySelector("input"), p = fila.querySelector("textarea");
-    if (n.value.trim() && p.value.trim()) rutinas[n.value.trim()] = p.value.trim();
+    if (!n.value.trim() || !p.value.trim()) continue;
+    rutinas[n.value.trim()] = p.value.trim();
+    const hora = fila.querySelector(".rutina-hora").value;
+    const dias = [...fila.querySelectorAll(".rutina-dias button[aria-pressed=true]")].map(b => Number(b.dataset.dia));
+    if (hora && dias.length) horarios[n.value.trim()] = { hora, dias };
   }
   const boton = $("guardar-ajustes");
   boton.disabled = true; boton.textContent = "Guardando…";
@@ -988,7 +1036,10 @@ async function guardarAjustes() {
     modelo_segun_dificultad: $("modelo-auto").checked,
     reservas_automaticas: $("reservas").checked,
     oido_motor: $("oido-motor").value, modelo_whisper: $("modelo-whisper").value,
-    ciudad: $("ciudad").value.trim(), resumen_al_encender: $("resumen-manana").checked,
+    ciudad: $("ciudad").value.trim(), resumen_al_encender: $("resumen-manana").checked, horarios,
+    movil_activo: $("movil-activo").checked,
+    noticias_resumen: $("noticias-resumen").checked, noticias_url: $("noticias-url").value.trim(),
+    tratamiento: $("tratamiento").value.trim(),
     memoria_automatica: $("memoria-auto").checked, wikipedia: $("wikipedia").checked,
     ia_local: $("ia-local").checked, modelo_local: $("modelo-local").value.trim(), rutinas, memoria, tema: $("tema").value,
     efectos_3d: $("efectos-3d").checked, pantalla_completa: $("pantalla-completa").checked, ...datosVoz(),
@@ -1011,6 +1062,14 @@ async function guardarAjustes() {
   ponerPalabra($("detector-local").checked);
   ponerEstado(estado);
   if (r.aviso) { $("aviso-ajustes").textContent = `Guardado, pero: ${r.aviso}`; return; }
+  const antes = datosAjustes && datosAjustes.movil;
+  if (r.movil && r.movil.activo && r.movil.funcionando && !(antes && antes.funcionando)) {
+    datosAjustes.movil = r.movil;  // recién activado: que se vea el código para escribirlo en el móvil
+    pintarMovil(r.movil);
+    $("movil-datos").scrollIntoView({ block: "center", behavior: "smooth" });
+    $("aviso-ajustes").textContent = "Guardado. Pon el código en el móvil.";
+    return;
+  }
   cerrarAjustes();
 }
 
@@ -1083,6 +1142,13 @@ function conectarBotones() {
     c.type = c.type === "password" ? "text" : "password";
     $("ver-clave-elevenlabs").textContent = c.type === "password" ? "Ver" : "Ocultar";
   };
+  $("movil-activo").onchange = () => pintarMovil(datosAjustes && datosAjustes.movil);
+  $("movil-otro").onclick = async () => {
+    const m = await api.movil_otro_codigo();
+    if (datosAjustes) datosAjustes.movil = m;
+    pintarMovil(m);
+  };
+  $("enlace-apk").onclick = (e) => { e.preventDefault(); api.abrir_web("https://github.com/Samuel1111111111/Jarvis/releases/latest"); };
   $("enlace-elevenlabs").onclick = (e) => { e.preventDefault(); api.abrir_web("https://elevenlabs.io/app/settings/api-keys"); };
   $("enlace-clave").onclick = (e) => { e.preventDefault(); if (e.target.dataset.url) api.abrir_web(e.target.dataset.url); };
   $("salir-jarvis").onclick = () => api.salir();

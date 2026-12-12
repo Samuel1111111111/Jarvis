@@ -413,7 +413,7 @@ body[data-estado="escuchando"] .dock-btn.principal svg { animation: latido .9s e
 fieldset { border: 0; margin: 0 0 22px; padding: 0; }
 legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--tenue); }
 
-.ajustes input[type="password"], .ajustes input[type="text"], .ajustes input[type="url"], .ajustes select {
+.ajustes input[type="password"], .ajustes input[type="text"], .ajustes input[type="url"], .ajustes input[type="time"], .ajustes select {
   width: 100%;
   padding: 9px 12px;
   background: var(--panel);
@@ -471,6 +471,14 @@ body[data-sistema="mac"] .barra { padding-left: 84px; }
 .lista-rutinas { display: grid; gap: 12px; margin: 10px 0; }
 .lista-rutinas .rutina { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
 .lista-rutinas .rutina textarea { grid-column: 1 / -1; }
+.rutina-cuando { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rutina-sola { font-size: 12px; opacity: .75; }
+.ajustes input.rutina-hora { flex: 0 0 auto; width: 130px; color-scheme: dark; padding-top: 4px; padding-bottom: 4px; }
+.rutina-dias { display: flex; gap: 3px; }
+.rutina-dias[hidden] { display: none; }
+.rutina-dias button { width: 26px; height: 26px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--acento) 45%, transparent);
+  background: transparent; color: inherit; font: inherit; font-size: 11px; cursor: pointer; opacity: .5; }
+.rutina-dias button[aria-pressed=true] { opacity: 1; background: color-mix(in srgb, var(--acento) 22%, transparent); }
 .ajustes textarea {
   width: 100%; resize: vertical; padding: 10px 12px; border-radius: 8px;
   background: var(--fondo); border: 1px solid var(--linea); color: var(--texto); font: inherit; line-height: 1.45;
@@ -551,3 +559,9 @@ body.sin-3d::after { display: none; }
 .ensenar-barra span { display: block; height: 100%; width: 0; background: var(--cian); transition: width .3s; }
 @keyframes latido { 50% { opacity: .55; } }
 #fila-perfil-chrome { margin-top: 12px; }
+
+/* Jarvis en el móvil: el código para emparejar */
+.movil-datos { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 8px 0; }
+.movil-datos[hidden] { display: none; }
+.movil-etiqueta { display: block; font-size: 11px; opacity: .65; text-transform: uppercase; letter-spacing: .08em; }
+.movil-datos code { font-size: 17px; letter-spacing: .08em; color: var(--acento); user-select: all; }

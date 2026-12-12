@@ -267,6 +267,13 @@
         <span></span>
         Al encenderlo por la mañana, darme el resumen del día
       </label>
+      <label class="interruptor">
+        <input type="checkbox" id="noticias-resumen">
+        <span></span>
+        Con tres titulares de las noticias
+      </label>
+      <input type="text" id="noticias-url" autocomplete="off" aria-label="Noticias de (dirección RSS)" placeholder="Noticias de (RSS; vacío: Google Noticias)">
+      <input type="text" id="tratamiento" autocomplete="off" maxlength="40" aria-label="Cómo quieres que te llame" placeholder="Cómo quieres que te llame (p. ej. señor, o tu nombre)">
       <p class="ayuda">La hora, el tiempo y tus recordatorios de hoy. También cuando dices «buenos días». Los recordatorios no gastan IA: «avísame en 10 minutos de sacar la pizza», «recuérdame a las 18:00 entregar la práctica», «¿qué recordatorios tengo?».</p>
       <label class="interruptor">
         <input type="checkbox" id="memoria-auto">
@@ -493,9 +500,25 @@
 
     <fieldset>
       <legend>Rutinas</legend>
-      <p class="ayuda">Varias cosas de una vez diciendo su nombre: «Jarvis, modo clase». Escribe un paso por línea, como se lo dirías. Lo simple (abrir un atajo, una web o un programa, el volumen) lo hace al momento sin gastar IA. Si la llamas «al encender», se hace sola al arrancar el PC.</p>
+      <p class="ayuda">Varias cosas de una vez diciendo su nombre: «Jarvis, modo clase». Escribe un paso por línea, como se lo dirías. Lo simple (abrir un atajo, una web o un programa, el volumen) lo hace al momento sin gastar IA. Si la llamas «al encender», se hace sola al arrancar el PC. Con una hora, se hace sola esos días (si el PC estaba dormido, hasta una hora tarde): p. ej. «noticias», a las 8:00 de lunes a viernes, con «dime el tiempo y las noticias».</p>
       <div id="lista-rutinas" class="lista-rutinas"></div>
       <button class="boton" id="anadir-rutina" type="button">Añadir rutina</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>Jarvis en el móvil</legend>
+      <label class="interruptor">
+        <input type="checkbox" id="movil-activo">
+        <span></span>
+        Dejar que la app de Android use este PC
+      </label>
+      <p class="ayuda">Desde el móvil, con la wifi de casa, le preguntas a la misma IA que aquí (con tu plan, tus atajos y tu memoria) y le pides cosas al PC: «pon música en el PC». Instala <a href="#" id="enlace-apk">la app de Android</a> (el archivo Jarvis-Android.apk) y escribe en ella este código. Todo va cifrado y solo por tu red; si Windows pregunta por el firewall, permite las redes privadas.</p>
+      <div id="movil-datos" class="movil-datos" hidden>
+        <div><span class="movil-etiqueta">Código</span><code id="movil-codigo"></code></div>
+        <div><span class="movil-etiqueta">PC</span><code id="movil-ip"></code></div>
+        <button class="boton pequeno" id="movil-otro" type="button" title="Los móviles emparejados tendrán que poner el nuevo">Otro código</button>
+      </div>
+      <p class="ayuda" id="movil-estado"></p>
     </fieldset>
 
     <fieldset>

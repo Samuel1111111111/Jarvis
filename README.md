@@ -2,7 +2,7 @@
 
 # JARVIS
 
-### El asistente de voz de Iron Man, para Windows, Mac y Linux. En Español y en Català.
+### El asistente de voz de Iron Man, para Windows, Mac, Linux y Android. En Español y en Català.
 
 Le hablas y hace cosas en tu PC: entra en webs con tu sesión iniciada, usa tus programas, maneja tus archivos,
 te avisa, te pone música… Con tu plan de Claude o de ChatGPT, o **totalmente gratis**.
@@ -11,6 +11,7 @@ te avisa, te pone música… Con tu plan de Claude o de ChatGPT, o **totalmente 
 [![Descargar para Mac](https://img.shields.io/badge/Mac-Jarvis--Mac.dmg-2ea7ff?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Mac.dmg)
 [![Descargar para Ubuntu](https://img.shields.io/badge/Ubuntu-Jarvis--Ubuntu.deb-2ea7ff?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Ubuntu.deb)
 [![Descargar para Fedora](https://img.shields.io/badge/Fedora-Jarvis--Fedora.rpm-2ea7ff?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Fedora.rpm)
+[![Descargar para Android](https://img.shields.io/badge/Android-Jarvis--Android.apk-2ea7ff?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Android.apk)
 
 [![Última versión](https://img.shields.io/github/v/release/Samuel1111111111/Jarvis?label=versi%C3%B3n)](NOVEDADES.md)
 [![Descargas](https://img.shields.io/github/downloads/Samuel1111111111/Jarvis/total?label=descargas)](https://github.com/Samuel1111111111/Jarvis/releases)
@@ -38,6 +39,7 @@ te avisa, te pone música… Con tu plan de Claude o de ChatGPT, o **totalmente 
 | **Dictado gratis** | «Jarvis, dicta» y lo que digas se escribe en cualquier programa, con puntos y comas. Sin IA. |
 | **Castellano y catalán** | A la vez: te contesta en el que le hables. |
 | **En tu sistema** | Windows (un `.exe` con asistente), Mac (`.dmg`), Ubuntu (`.deb`) y Fedora (`.rpm`). Python incluido. |
+| **Y en el móvil** | La app de Android usa la IA de tu PC por la wifi de casa (cifrado), o Groq/Gemini gratis. |
 | **Con cuidado** | Pregunta antes de lo que no se puede deshacer y la IA no puede abrir tus claves ni contraseñas. |
 
 ## Qué hace
@@ -133,6 +135,12 @@ Queda en el menú de aplicaciones y se abre solo al encender (se puede quitar en
 en otras ventanas ni use teclas globales. Jarvis te oye, habla, abre cosas y usa Chrome igual, pero para
 *Controlar todo el PC*, el dictado y las teclas elige **«Ubuntu en Xorg»** (o «GNOME en Xorg») en la rueda de
 la pantalla de inicio de sesión.
+
+### Android (8 o más nuevo)
+
+Descarga **[Jarvis-Android.apk](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Android.apk)**
+desde el móvil y ábrelo. Android pedirá permiso para «instalar apps de origen desconocido» al navegador: acéptalo
+(solo para esta). Lo que hace está en [Jarvis en el móvil](#jarvis-en-el-móvil).
 
 ### Lo que va igual en todos
 
@@ -257,6 +265,11 @@ Luego dices **«Jarvis, modo clase»** (o «activa el modo clase»). Los pasos s
 o un programa, subir, bajar o quitar el volumen) los hace al momento, sin gastar IA. El resto se lo pide a la IA
 de una vez. Si llamas a una rutina **al encender**, se hace sola cada vez que arranca el PC.
 
+**A una hora**: debajo de cada rutina, *Sola a las* y los días (L M X J V S D). Por ejemplo, una rutina
+**noticias** a las 8:00 de lunes a viernes con «dime el tiempo y las noticias», o una **fin de clase** a las
+14:30 que silencie y abra tu música. Si el PC estaba dormido a esa hora, la hace al despertar (hasta una hora
+tarde; más tarde, ya no). Mientras Jarvis está en pausa no se hacen.
+
 ### Memoria
 
 - «Jarvis, **recuerda que** la clase de Xarxes Locals es los martes a las 15:00.»
@@ -284,10 +297,13 @@ Si Jarvis estaba apagado cuando tocaba, te lo dice al encenderlo.
 Pon tu ciudad en *Ajustes → Tu día*. Luego, sin gastar IA:
 
 - «Jarvis, **¿qué tiempo hace?**» · «**¿va a llover mañana?**» · «¿qué tiempo hace en Girona?»
-- «Jarvis, **buenos días**» o «**dame el resumen**»: la hora, el tiempo y tus recordatorios de hoy.
-  También te lo da solo la primera vez que lo enciendes por la mañana (se puede apagar).
+- «Jarvis, **buenos días**» o «**dame el resumen**»: la hora, el tiempo, tus recordatorios de hoy y tres
+  titulares de las noticias. También te lo da solo la primera vez que lo enciendes por la mañana (se puede
+  apagar).
 
-El tiempo viene de [Open-Meteo](https://open-meteo.com), gratis y sin clave.
+El tiempo viene de [Open-Meteo](https://open-meteo.com), gratis y sin clave. Las noticias, de Google Noticias
+en tu idioma (o del RSS que pongas en *Ajustes → Tu día*). En *Cómo quieres que te llame* puedes poner
+«señor» (o tu nombre): te saluda así y la IA lo usa de vez en cuando, no en cada frase.
 
 ### Más cosas que hace sin gastar IA
 
@@ -372,6 +388,39 @@ confundirá.
 Los diccionarios solo eligen entre lo que ha entendido el reconocimiento de voz. Si con Google sigue
 confundiendo palabras y tienes tarjeta NVIDIA, prueba *Ajustes → Cómo te oye → Whisper*, con el modelo
 «El mejor»: entiende mejor el catalán y los nombres.
+
+## Jarvis en el móvil
+
+La app de Android hace sola, al momento y sin IA, lo del móvil, en castellano y en catalán:
+
+- «Pon una alarma a las 7 y media» · «despiértame a las 8 menos cuarto» · «posa'm una alarma a les set»
+- «Pon un temporizador de 10 minutos» · «avísame en 5 minutos de sacar la pizza»
+- «Enciende la linterna» · «sube el volumen» · «silencia el móvil»
+- «Llama a mamá» · «manda un WhatsApp a Pablo diciendo que llego tarde»
+- «Pon Bad Bunny en Spotify» · «pon música» · «busca recetas de lentejas» · «abre WhatsApp»
+- «¿Qué hora es?» · «¿qué día es hoy?»
+
+Para lo demás piensa con una IA, que eliges en sus *Ajustes* (⚙):
+
+- **Mi PC**: le pregunta al Jarvis de tu ordenador por la wifi de casa. Así usa tu plan de Claude o de ChatGPT,
+  tus atajos y tu memoria, y le puedes pedir cosas al PC: «pon música en el PC», «¿qué tengo en el Moodle?».
+  En el PC: *Ajustes → Jarvis en el móvil* → activa *Dejar que la app de Android use este PC*. Sale un código de
+  12 letras: escríbelo en la app y toca *Buscar mi PC y probar* (lo encuentra solo en la wifi).
+- **Groq** o **Gemini**, gratis con tu clave (se queda solo en el móvil). Si eliges *Mi PC* y estás fuera de
+  casa, puede usar estas de reserva.
+
+Para abrirlo sin buscarlo, ponlo como asistente del móvil (*Ajustes de Android → Aplicaciones → Aplicaciones
+predeterminadas → Asistente digital → Jarvis*): al mantener pulsado el botón de inicio, se abre escuchando.
+También manteniendo pulsado su icono → *Hablar*. Cuando hay una versión nueva, te lo dice arriba.
+
+**Seguridad del enlace con el PC**: está apagado hasta que lo activas y solo escucha en tu red. El código no
+viaja nunca: con él, el móvil y el PC sacan una clave para cifrar y otra para firmar cada mensaje, con la hora
+y un número que no se repite (no se pueden leer, cambiar ni repetir). Si alguien prueba códigos, se le ignora un
+rato. Lo delicado (apagar, comandos) no se hace desde el móvil: hay que confirmarlo en el PC. *Otro código*
+desempareja los móviles. En Windows, si pregunta por el firewall, permite las redes privadas.
+
+La app se firma con una clave que está en el repositorio (así cada versión se instala encima de la anterior).
+Descárgala solo de la página de [Releases](https://github.com/Samuel1111111111/Jarvis/releases).
 
 ## La pantalla principal
 
@@ -685,7 +734,9 @@ Botón de la rueda (arriba a la derecha):
 | `actualizar.py` | El actualizador: mira en Releases, descarga la versión de tu sistema, comprueba su huella SHA-256 y la instala. |
 | `idioma.py` | Saber si le hablas en castellano o en catalán (sin IA) y decir la hora y la fecha en los dos. |
 | `enrutador.py` | Cada orden a la IA más barata que pueda con ella, el modelo según la dificultad y las reservas. |
-| `extras.py` | Recordatorios, el tiempo, el resumen del día, la memoria automática y el contador de ahorro. |
+| `extras.py` | Recordatorios, el tiempo, el resumen del día (con titulares), las rutinas a una hora, la memoria automática y el contador de ahorro. |
+| `movil.py` | El enlace con la app de Android: un servidor en tu red que solo acepta mensajes cifrados y firmados con el código de emparejamiento. |
+| `android/` | La app de Android (Java, sin librerías de fuera). La compila GitHub Actions (`.github/workflows/android.yml`). |
 | `acciones.py` | Lo que puede hacer en el PC: abrir webs, programas, volumen, comandos (PowerShell, zsh o bash). |
 | `diccionario.py` | Los diccionarios de castellano y catalán: elegir la frase con sentido, saber el idioma y corregir hacia tus palabras. |
 | `voz.py` | Hablar (la voz de Jarvis en tu PC, ElevenLabs, voces de Microsoft con [edge-tts](https://github.com/rany2/edge-tts) o Windows), escuchar (micrófono, con Google o con Whisper en tu PC) y detectar «Jarvis» en el PC (openWakeWord y el modelo propio de `modelos/`). |
@@ -710,7 +761,7 @@ Para probarlo sin micrófono ni ventana: `.venv\Scripts\python jarvis.py --texto
 
 ## In English
 
-**JARVIS is an Iron Man–style voice assistant for Windows, macOS and Linux (Ubuntu, Fedora).** The app and docs are in Spanish, and it
+**JARVIS is an Iron Man–style voice assistant for Windows, macOS, Linux (Ubuntu, Fedora) and Android.** The app and docs are in Spanish, and it
 understands **Spanish and Catalan at the same time** (it can also be set to English). Talk to it and it acts
 on your PC: it browses with your logged-in Chrome, uses any program by looking at the screen and moving the
 mouse and keyboard, manages your files, sets reminders, plays your music and more.
@@ -730,12 +781,15 @@ mouse and keyboard, manages your files, sets reminders, plays your music and mor
   [Jarvis-Mac-Intel.dmg](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Mac-Intel.dmg); unsigned, so allow it in *System Settings → Privacy &
   Security → Open Anyway*. Linux: [Jarvis-Ubuntu.deb](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Ubuntu.deb) or
   [Jarvis-Fedora.rpm](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Fedora.rpm); screen/keyboard control needs an Xorg session.
+- **Android**: [Jarvis-Android.apk](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Android.apk) handles phone
+  commands (alarms, timers, calls, WhatsApp, music, flashlight, apps) without AI and asks your PC's Jarvis over
+  your home Wi-Fi (encrypted and authenticated with a 12-character pairing code), or Groq/Gemini for free.
 
 Issues and pull requests in English are welcome. MIT licensed.
 
 ## En català
 
-**JARVIS és un assistent de veu per a Windows, Mac i Linux, a l'estil del d'Iron Man**, que t'entén en **català i castellà
+**JARVIS és un assistent de veu per a Windows, Mac, Linux i Android, a l'estil del d'Iron Man**, que t'entén en **català i castellà
 alhora** i et contesta en la llengua que li parlis. Li parles i fa coses a l'ordinador: entra a webs amb la
 sessió iniciada (Moodle, Gmail…), fa servir programes, gestiona els fitxers, et posa recordatoris i música…
 
@@ -748,6 +802,9 @@ sessió iniciada (Moodle, Gmail…), fa servir programes, gestiona els fitxers, 
 - **Per instal·lar-lo**: baixa [Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Instalador.exe) (Windows),
   [Jarvis-Mac.dmg](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Mac.dmg) (Mac), [Jarvis-Ubuntu.deb](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Ubuntu.deb) (Ubuntu) o
   [Jarvis-Fedora.rpm](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Fedora.rpm) (Fedora) i segueix l'assistent o obre'l amb doble clic. Després, a *Ajustes → Idioma*, tria **«Español y català a la vez»**.
+- **Al mòbil**: [Jarvis-Android.apk](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Android.apk). Posa alarmes,
+  temporitzadors, truca, envia WhatsApps, posa música i obre apps sense IA («posa'm una alarma a les set»), i per
+  a la resta pregunta al Jarvis del teu ordinador per la wifi de casa (xifrat) o a Groq/Gemini gratis.
 - Porta els **diccionaris complets** de català i castellà: tria la frase que té sentit i corregeix les paraules
   que sonen com els teus programes, dreceres i rutines («obre el mudel» → «obre el moodle»).
 
