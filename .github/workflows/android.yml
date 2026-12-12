@@ -1,0 +1,61 @@
+# Monta la app de Android (Jarvis-Android.apk).
+# - Al cambiar algo de android/: queda como «artifact» en la pestaña Actions (para probarla).
+# - instalador.yml la llama también al sacar una versión, para publicarla en Releases con las demás.
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK (la plataforma 35)
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "sdk.dir=$SDK" > android/local.properties
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;34.0.0" > /dev/null
+
+      - name: Compilar
+        working-directory: android
+        env:
+          # Si algún día se pone una clave de firma propia en los secretos del repositorio, se usa esa
+          JARVIS_KEYSTORE_B64: ${{ secrets.JARVIS_KEYSTORE_B64 }}
+          JARVIS_KEYSTORE_PASS: ${{ secrets.JARVIS_KEYSTORE_PASS }}
+          JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
+          JARVIS_KEY_PASS: ${{ secrets.JARVIS_KEY_PASS }}
+        run: |
+          if [ -n "$JARVIS_KEYSTORE_B64" ]; then
+            echo "$JARVIS_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/propia.jks"
+            export JARVIS_KEYSTORE="$RUNNER_TEMP/propia.jks"
+          else
+            unset JARVIS_KEYSTORE_PASS JARVIS_KEY_ALIAS JARVIS_KEY_PASS
+          fi
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release.apk ../dist/Jarvis-Android.apk
+
+      - name: Comprobar el APK
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          AAPT="$(ls -d "$SDK"/build-tools/*/ | sort -V | tail -1)aapt"
+          "$AAPT" dump badging dist/Jarvis-Android.apk | head -5
+          "$(ls -d "$SDK"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs dist/Jarvis-Android.apk | head -3
+          ls -lh dist/Jarvis-Android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-Android
+          path: dist/Jarvis-Android.apk

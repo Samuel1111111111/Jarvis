@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+// La versión es la de todo Jarvis (el archivo VERSION de arriba): 1.13.0 -> versionCode 11300
+def version = rootProject.file("../VERSION").text.trim()
+def numeros = (version.tokenize('.') + ['0', '0', '0']).take(3).collect { it.replaceAll(/\D/, '').toInteger() }
+
+android {
+    namespace 'es.jarvis.movil'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'es.jarvis.movil'
+        minSdk 26
+        targetSdk 35
+        versionName version
+        versionCode numeros[0] * 10000 + numeros[1] * 100 + numeros[2]
+    }
+
+    // Firma: si hay una clave propia en las variables de entorno (secretos de GitHub), esa; si no, la pública del
+    // repositorio, que es la misma siempre (así cada versión se instala encima de la anterior).
+    signingConfigs {
+        jarvis {
+            storeFile file(System.getenv("JARVIS_KEYSTORE") ?: "jarvis-publica.jks")
+            storePassword System.getenv("JARVIS_KEYSTORE_PASS") ?: "jarvis-android"
+            keyAlias System.getenv("JARVIS_KEY_ALIAS") ?: "jarvis"
+            keyPassword System.getenv("JARVIS_KEY_PASS") ?: "jarvis-android"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.jarvis
+        }
+        debug {
+            signingConfig signingConfigs.jarvis
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

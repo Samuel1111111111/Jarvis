@@ -1,0 +1,4 @@
+// La app de Android de Jarvis: solo Java y lo que trae Android (sin librerías de fuera).
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}
