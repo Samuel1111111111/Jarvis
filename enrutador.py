@@ -5,6 +5,8 @@
 2. Lo fácil y sin herramientas lo contesta la IA de tu PC (Ollama), gratis, si la has activado.
 3. Lo demás va a tu IA principal. Con Claude o ChatGPT con tu plan, el modelo y el esfuerzo se eligen según la
    dificultad (nunca más caros que los que has puesto en los ajustes): así el límite de tu plan dura mucho más.
+   Con Claude, lo que no necesita manejar Chrome ni el PC va «ligero»: sin cargar esas herramientas ni el chat
+   guardado (Claude in Chrome solo ya son unos 12.000 tokens en cada paso).
 4. Si a tu IA principal se le acaba el uso (el límite del plan o el uso gratis del día), Jarvis sigue solo con
    otra gratis que tengas (Groq, Gemini o la de tu PC) y vuelve a la tuya pasado un rato.
 Todas comparten lo último que se ha hablado, para que la conversación siga aunque cambie quién contesta.
@@ -92,6 +94,34 @@ def modelo_para(motor: str, nivel: str, modelo: str, esfuerzo: str, herramientas
     if motor == "codex":
         return modelo, _mas_barato(_POR_NIVEL_ESFUERZO[nivel], esfuerzo, _COSTE_ESFUERZO)
     return modelo, esfuerzo
+
+
+# ---------- Respuestas ligeras (Claude sin Chrome ni herramientas del PC) ----------
+
+# «Abre el Moodle», «busca en Google…»: basta con las acciones de Jarvis (abrir una web, un atajo, un programa)
+_VERBOS_ABRIR = {"abre", "abrir", "abreme", "busca", "buscame", "buscar"}
+_SITIOS = {"google", "youtube", "web", "pagina", "chrome", "navegador", "internet", "moodle", "gmail", "correo",
+           "email", "whatsapp", "calendario", "agenda"}
+_BUSCAR = re.compile(r"\b(?:busca|buscame|buscar|averigua|consulta)\b")
+_POR_NIVEL_LIGERO = {"facil": ("haiku", "low"), "normal": ("sonnet", "low")}
+
+
+def basta_ligero(texto: str, info: dict) -> bool:
+    """¿Se puede contestar sin manejar Chrome ni el PC? (Si se equivoca, Claude lo dice y va a la completa.)"""
+    if not info["herramientas"]:
+        return True
+    o = normalizar(texto)
+    palabras = set(_HERRAMIENTAS.findall(o))
+    return (palabras <= _VERBOS_ABRIR | _SITIOS and bool(palabras & _VERBOS_ABRIR) and len(o) <= 90
+            and not _PASOS.search(o))
+
+
+def modelo_ligero(nivel: str, modelo: str, esfuerzo: str, elegir: bool = True) -> tuple[str, str]:
+    """Lo fácil con Haiku, lo normal con Sonnet y esfuerzo bajo, lo difícil con lo de los ajustes."""
+    if not elegir or nivel not in _POR_NIVEL_LIGERO:
+        return modelo, esfuerzo
+    m, e = _POR_NIVEL_LIGERO[nivel]
+    return _mas_barato(m, modelo, _COSTE_CLAUDE), _mas_barato(e, esfuerzo, _COSTE_ESFUERZO)
 
 
 # ---------- La IA de tu PC ----------
@@ -288,8 +318,34 @@ class CerebroHibrido(cerebros.Cerebro):
         self.ultima_ruta, self.ultimo_tipo = "local", "local"
         return salida
 
+    def _puede_ligero(self, texto: str, info: dict) -> bool:
+        return (self.motor == "claude_code" and self.config.get("respuestas_ligeras", True)
+                and hasattr(self.principal, "preguntar_ligero") and basta_ligero(texto, info))
+
+    def _preguntar_ligero(self, texto: str, info: dict) -> dict | None:
+        """Claude sin Chrome, sin herramientas del PC y sin chat guardado: None si dice que hacen falta."""
+        p = self.principal
+        m, e = modelo_ligero(info["nivel"], self.modelo_base, self.esfuerzo_base, self.elegir_modelo)
+        antes = "\n".join(f"Usuario: {q[-500:]}\nJarvis: {r[:500]}" for q, r in self.recientes[-4:])
+        buscar = info.get("actualidad", False) or bool(_BUSCAR.search(normalizar(texto)))
+        salida = dict(p.preguntar_ligero(texto, m, e, buscar, antes))
+        if salida.pop("necesito_herramientas", False):
+            print("(La respuesta ligera no basta: va a la completa)")
+            return None
+        respuesta = str(salida.get("respuesta", "")).strip()
+        if not respuesta and not salida.get("acciones"):
+            return None
+        self.sin_contar_al_principal.append((texto, respuesta))
+        self.agotadas.pop(self.motor, None)
+        self.ultima_ruta, self.ultimo_tipo = f"ligero · {m} · {e}", "ligero"
+        return salida
+
     def _preguntar_principal(self, texto: str, info: dict) -> dict:
         p = self.principal
+        if self._puede_ligero(texto, info):
+            salida = self._preguntar_ligero(texto, info)
+            if salida is not None:
+                return salida
         if self.elegir_modelo and hasattr(p, "esfuerzo"):
             m, e = modelo_para(self.motor, info["nivel"], self.modelo_base, self.esfuerzo_base,
                                info.get("herramientas", False), info.get("codigo", False))
@@ -338,6 +394,7 @@ def envolver(config: dict, claves: dict, principal: cerebros.Cerebro) -> cerebro
             copia = {**config, "modelos": {**config.get("modelos", {}), "ollama": modelo_local}}
             local = cerebros.CerebroCompatible(copia, "ollama", None, claves, con_herramientas=False)
     reservas = reservas_posibles(config, claves)
-    if local is None and not elegir_modelo and not reservas:
+    ligero = motor == "claude_code" and config.get("respuestas_ligeras", True)
+    if local is None and not elegir_modelo and not reservas and not ligero:
         return principal
     return CerebroHibrido(config, principal, local, elegir_modelo, claves, reservas)

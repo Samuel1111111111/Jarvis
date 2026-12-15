@@ -3,6 +3,18 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.13.1
+
+- **Gasta mucho menos plan de Claude en cosas sencillas.** Una pregunta tonta («¿qué tal estás?») leía unos
+  40.000 tokens; ahora, unos 3.300. Las tareas en Chrome o en el PC, la mitad.
+  - Lo que no necesita manejar Chrome ni el PC (charlar, preguntas, abrir algo, el volumen…) va **ligero**:
+    sin cargar esas herramientas (solo Claude in Chrome ya son unos 12.000 tokens en cada paso) y con Haiku o
+    Sonnet según lo difícil que sea. Si hacía falta Chrome o el PC, Jarvis lo repite con todo.
+  - Claude entrega la respuesta a la primera. Antes la escribía como texto y Claude Code le pedía repetirla,
+    así que cada orden se releía dos veces.
+  - Claude Code ya no carga tus conectores de claude.ai, plugins, skills ni comandos en Jarvis, que no los usa.
+  - [Cómo funciona](README.md#gastar-menos-y-el-modo-gratis).
+
 ## 1.13.0
 
 - **Jarvis en Android.** Nueva app para el móvil, `Jarvis-Android.apk`:

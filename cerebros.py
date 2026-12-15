@@ -75,6 +75,15 @@ ESQUEMA = {
     "required": ["respuesta", "acciones"],
 }
 
+# La versión ligera (sin navegador ni PC): si para hacerlo hacen falta, lo dice y lo hace la completa
+ESQUEMA_LIGERO = {**ESQUEMA, "properties": {**ESQUEMA["properties"], "necesito_herramientas": {
+    "type": "boolean", "description": "true si para hacerlo hay que manejar Chrome por dentro, el PC o leer archivos."}}}
+
+AVISO_LIGERO = ("Ahora solo tienes las acciones de arriba: no puedes manejar Chrome por dentro (leer o rellenar una web,"
+                " el correo, el Moodle), ni ver o controlar la pantalla, ni leer archivos. Si lo que pide necesita eso, "
+                "no lo intentes ni lo expliques: contesta {\"respuesta\": \"\", \"acciones\": [], "
+                "\"necesito_herramientas\": true}. Abrir una web, un atajo, un programa o buscar en Google sí puedes.")
+
 
 # Lo pone la app: se llama en cuanto la IA empieza a usar una herramienta (buscar, mirar la pantalla…), para
 # decir «Un momento» y enseñar qué está haciendo. Recibe el nombre de la herramienta.
@@ -234,11 +243,15 @@ def instrucciones(config: dict, con_chrome: bool, con_busqueda_web: bool, con_pc
     """El texto de sistema. Claude usa sus herramientas (Claude in Chrome, Read…); las demás IAs, las de Jarvis."""
     atajos = "\n".join(f"- {k}: {v}" for k, v in config.get("atajos", {}).items()) or "(ninguno)"
     memoria = "\n".join(f"- {m}" for m in config.get("memoria", [])) or "(nada todavía)"
+    # Claude Code entrega el JSON con su herramienta StructuredOutput: si lo escribe como texto, Claude Code le
+    # pide otra vuelta para que llame a la herramienta, y cada vuelta relee todo (casi el doble de tokens)
+    como_respondes = ("Respondes SIEMPRE llamando directamente a la herramienta StructuredOutput (sin escribir antes "
+                      "el JSON ni ningún texto)" if es_claude else "Respondes SIEMPRE con un objeto JSON")
     texto = f"""Eres JARVIS, el asistente de voz del ordenador {plataforma.NOMBRE} del usuario.
 Hablas siempre como Jarvis: no menciones Claude, Claude Code, Anthropic, extensiones ni herramientas
 (di «lo abro», no «uso la extensión para abrirlo»). Solo si el usuario pregunta expresamente qué IA hay
 detrás, dile la verdad.
-Respondes SIEMPRE con un objeto JSON con dos campos:
+{como_respondes} con dos campos:
   "respuesta": lo que dirás en voz alta.
   "acciones": lista de lo que el PC debe hacer, en orden (lista vacía si no hay que hacer nada).
 Cada acción es {{"tipo": ..., "valor": ..., "explicacion": ...}}. Ejemplo:
@@ -417,6 +430,13 @@ def gasto_dicho(fila: dict | None, ca: bool = False) -> str:
             f"{miles(escritos)} escritos, con {fila['modelo']}.")
 
 
+_OPCIONES_DE_RECORTE = ("strict-mcp-config", "safe-mode", "disable-slash-commands", "--settings", "no-chrome")
+
+
+class _OpcionRechazada(Exception):
+    pass
+
+
 class CerebroClaudeCode(Cerebro):
     """Claude con tu plan Pro, a través de Claude Code (sin API de pago)."""
 
@@ -436,10 +456,12 @@ class CerebroClaudeCode(Cerebro):
             self.esfuerzo = "high"
         self.control_pc = config.get("control_pc", True)
         self.archivo_sistema = DATOS / ".jarvis_sistema.txt"
+        self.archivo_ligero = DATOS / ".jarvis_sistema_ligero.txt"
         self.sesion: str | None = None
         self.proceso: subprocess.Popen | None = None
         self.cancelado = False
         self.para_seguir = ""  # al empezar otro chat porque este pesaba demasiado: lo último, para no perder el hilo
+        self.sin_recortes = False  # si este Claude Code no acepta las opciones para gastar menos
 
     def reiniciar(self) -> None:
         self.sesion = None
@@ -452,11 +474,35 @@ class CerebroClaudeCode(Cerebro):
         _matar_con_hijos(self.proceso.pid)
         return True
 
+    def _recortes(self, ligero: bool = False) -> list[str]:
+        return [] if self.sin_recortes else recortes_claude(self.ejecutable, ligero)
+
     def _ejecutar(self, orden: list[str], entrada: str, tiempo: int = 900) -> dict:
+        try:
+            return self._ejecutar_una_vez(orden, entrada, tiempo)
+        except _OpcionRechazada as e:
+            # Algún Claude Code (p. ej. con MCP de empresa) no acepta alguna de las opciones para gastar menos:
+            # se repite sin ellas y no se vuelven a poner
+            print(f"(Claude Code no acepta las opciones para gastar menos: {e}; sigo sin ellas)")
+            self.sin_recortes = True
+            todas = set(recortes_claude(self.ejecutable, True))
+            limpia, saltar = [], False
+            for i, a in enumerate(orden):
+                if saltar:
+                    saltar = False
+                    continue
+                if a in todas and a.startswith("--"):
+                    saltar = a == "--settings"
+                    continue
+                limpia.append(a)
+            return self._ejecutar_una_vez(limpia, entrada, tiempo)
+
+    def _ejecutar_una_vez(self, orden: list[str], entrada: str, tiempo: int = 900) -> dict:
         self.cancelado = False
         self.proceso = subprocess.Popen(orden, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                                        cwd=DATOS, creationflags=acciones.SIN_VENTANA)
+                                        cwd=DATOS, creationflags=acciones.SIN_VENTANA,
+                                        env={**os.environ, **ENTORNO_CLAUDE})
         final: dict = {}
 
         def al_leer(linea: str) -> None:
@@ -484,6 +530,8 @@ class CerebroClaudeCode(Cerebro):
         datos = final
         if not datos:
             print(f"(Salida de claude: {(salida + errores).strip()[-500:]})")
+            if not self.sin_recortes and any(o in errores for o in _OPCIONES_DE_RECORTE):
+                raise _OpcionRechazada(errores.strip()[-200:])
             raise ErrorCerebro("Claude Code ha dado un error. Mira el registro para más detalles.")
         if datos.get("is_error") or not datos.get("structured_output"):
             print(f"(Error de claude: {datos.get('api_error_status')} {datos.get('result') or datos.get('subtype')})")
@@ -494,7 +542,7 @@ class CerebroClaudeCode(Cerebro):
         # Haiku, rápido y sin herramientas: solo decide si es el mismo tema
         datos = self._ejecutar([self.ejecutable, "-p", "--output-format", "json",
                                 "--json-schema", json.dumps(ESQUEMA_TEMA), "--model", "haiku",
-                                "--effort", "low", "--tools", "", "--no-session-persistence"],
+                                "--effort", "low", "--tools", "", "--no-session-persistence", *self._recortes(True)],
                                pregunta, tiempo=60)
         return datos["structured_output"]["mismo_tema"]
 
@@ -511,6 +559,7 @@ class CerebroClaudeCode(Cerebro):
             "--system-prompt-file", str(self.archivo_sistema),
             "--model", self.modelo,
             "--effort", self.esfuerzo,
+            *self._recortes(),
         ]
         # Con control del PC, también las herramientas de Claude Code para leer y buscar archivos
         # (texto, PDF, imágenes) dentro de la carpeta del usuario: mucho más rápido que abrirlos en pantalla.
@@ -544,6 +593,26 @@ class CerebroClaudeCode(Cerebro):
             self.sesion = None
             self.para_seguir = f"Usuario: {texto[-600:]}\nJarvis: {str(salida.get('respuesta', ''))[:600]}"
         return salida
+
+
+    def preguntar_ligero(self, texto: str, modelo: str, esfuerzo: str, con_busqueda: bool = False,
+                         antes: str = "") -> dict:
+        """Para charlar, preguntas y acciones sencillas (abrir algo, el volumen, recordar…): sin Chrome, sin
+        herramientas del PC y sin chat guardado. Así cada pregunta relee unos pocos miles de tokens en vez de
+        decenas de miles (solo las herramientas de Chrome ya son unos 12.000). Lo hablado va dentro del texto."""
+        sistema = instrucciones(self.config, False, con_busqueda, False, avisos=[AVISO_LIGERO])
+        self.archivo_ligero.write_text(sistema, encoding="utf-8")
+        integradas = "WebSearch" if con_busqueda else ""
+        orden = [self.ejecutable, "-p", "--output-format", "stream-json", "--verbose",
+                 "--json-schema", json.dumps(ESQUEMA_LIGERO, ensure_ascii=False),
+                 "--system-prompt-file", str(self.archivo_ligero),
+                 "--model", modelo, "--effort", esfuerzo,
+                 "--tools", integradas, *(["--allowedTools", integradas] if integradas else []),
+                 "--no-session-persistence", *self._recortes(True)]
+        pedir = f"[Fecha y hora del PC: {_hora()}]\n" + (f"[Lo último que se ha hablado:\n{antes}]\n\n" if antes else "")
+        datos = self._ejecutar(orden, pedir + texto, tiempo=180)
+        apuntar_uso("claude_code", modelo, esfuerzo, texto, datos)
+        return datos["structured_output"]
 
 
 def _estricto(esquema):
@@ -826,6 +895,47 @@ def _sesion_iniciada(ejecutable: str) -> bool:
         return True
 
 
+_OPCIONES: dict[str, set[str]] = {}
+
+
+def opciones_claude(ejecutable: str) -> set[str]:
+    """Las opciones que entiende este Claude Code (las versiones antiguas no tienen todas). Se mira una vez."""
+    if ejecutable not in _OPCIONES:
+        try:
+            r = subprocess.run([ejecutable, "--help"], capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=30, creationflags=acciones.SIN_VENTANA)
+            _OPCIONES[ejecutable] = set(re.findall(r"(?<![\w-])--[a-z][a-z0-9-]+", r.stdout + r.stderr))
+        except Exception as e:
+            print(f"(No he podido ver las opciones de Claude Code: {e!r})")
+            return set()
+    return _OPCIONES[ejecutable]
+
+
+# Que Claude Code no cargue lo que Jarvis no usa: los conectores de claude.ai (cada uno trae decenas de herramientas
+# que se releen en cada paso), las skills, los plugins y los comandos. Los MCP que Jarvis pasa (escritorio) y Claude in
+# Chrome siguen funcionando con --strict-mcp-config.
+AJUSTES_JARVIS = {"disableClaudeAiConnectors": True, "disableBundledSkills": True}
+ENTORNO_CLAUDE = {"ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
+
+
+def recortes_claude(ejecutable: str, ligero: bool = False) -> list[str]:
+    """Las opciones para gastar menos que entiende este Claude Code."""
+    hay = opciones_claude(ejecutable)
+    orden = []
+    if "--strict-mcp-config" in hay:
+        orden.append("--strict-mcp-config")
+    if "--disable-slash-commands" in hay:
+        orden.append("--disable-slash-commands")
+    if "--settings" in hay:
+        orden += ["--settings", json.dumps(AJUSTES_JARVIS)]
+    if ligero:
+        if "--safe-mode" in hay:
+            orden.append("--safe-mode")  # sin CLAUDE.md, plugins, hooks ni MCP: solo la pregunta
+        if "--no-chrome" in hay:
+            orden.append("--no-chrome")  # aunque lo tengas activado por defecto en Claude Code
+    return orden
+
+
 def config_escritorio() -> dict:
     """Las herramientas de ratón, teclado y pantalla (escritorio_mcp.py), con el Python de Jarvis sin ventana."""
     orden = plataforma.orden_python("escritorio_mcp")
@@ -981,7 +1091,7 @@ class CerebroCompatible(Cerebro):
     def _sin_herramientas(self) -> str:
         import openai
 
-        sistema = {"role": "system", "content": instrucciones(self.config, False, False)}
+        sistema = {"role": "system", "content": instrucciones(self.config, False, False, es_claude=False)}
         mensajes = [sistema] + self.historial[-20:]
         try:
             extra = {"response_format": {"type": "json_object"}} if self.usar_formato_json else {}

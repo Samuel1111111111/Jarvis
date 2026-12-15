@@ -71,6 +71,7 @@ Type: filesandordirs; Name: "{app}\.codex_jarvis"
 Type: files; Name: "{app}\instalacion.log"
 Type: files; Name: "{app}\jarvis.log"
 Type: files; Name: "{app}\.jarvis_sistema.txt"
+Type: files; Name: "{app}\.jarvis_sistema_ligero.txt"
 
 [Code]
 var

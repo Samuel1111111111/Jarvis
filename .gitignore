@@ -2,6 +2,7 @@
 __pycache__/
 jarvis.log
 .jarvis_sistema.txt
+.jarvis_sistema_ligero.txt
 claves.json
 navegador/
 .playwright-mcp/

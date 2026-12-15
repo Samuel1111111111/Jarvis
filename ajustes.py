@@ -15,6 +15,7 @@ POR_DEFECTO = {
     "esfuerzo": "high",
     # Ahorro (ver enrutador.py): con Claude o ChatGPT con tu plan, modelo y esfuerzo según lo difícil que sea
     "modelo_segun_dificultad": True,
+    "respuestas_ligeras": True,  # con Claude: lo que no necesita Chrome ni el PC, sin cargar esas herramientas
     "ia_local": False,  # lo fácil lo contesta una IA en tu PC (Ollama), gratis
     "modelo_local": "qwen3:8b",
     "reservas_automaticas": True,  # si se acaba el uso de tu IA, sigue con otra gratis (Groq, Gemini, Ollama)

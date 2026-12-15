@@ -206,7 +206,17 @@ que pueda con ella.
      hablado a precio completo, que gasta más. Al cambiar de tema, o pasados unos minutos, vuelve a elegir.
    - Si un chat se hace muy largo (páginas y capturas de una tarea larga en Chrome), lo siguiente va en uno nuevo
      con solo lo último que hablasteis. Así no arrastra todo eso en cada orden.
-4. **Reservas**: si se acaba el uso de tu IA (el límite del plan o el cupo gratis del día), Jarvis sigue con
+4. **Respuestas ligeras** (con Claude, encendido por defecto): lo que no necesita manejar Chrome ni el PC
+   (charlar, preguntas, explicar algo, abrir una web o un programa, el volumen, recordar algo…) va sin cargar
+   esas herramientas y sin chat guardado: lo último que habéis hablado va dentro de la pregunta. Lo fácil, con
+   Haiku; lo normal, con Sonnet y esfuerzo bajo; lo difícil, con tu modelo. Si para hacerlo hacía falta Chrome
+   o el PC, Claude lo dice y Jarvis lo repite con todo. Una pregunta tonta pasa de unos 40.000 tokens leídos a
+   unos 3.300. En todas las órdenes, además:
+   - Claude Code no carga tus conectores de claude.ai, plugins, skills ni comandos: Jarvis no los usa y se
+     releían en cada paso. Claude in Chrome y las herramientas del PC de Jarvis siguen igual.
+   - Claude entrega la respuesta a la primera. Antes la escribía como texto y Claude Code le pedía repetirla,
+     así que cada orden releía todo dos veces.
+5. **Reservas**: si se acaba el uso de tu IA (el límite del plan o el cupo gratis del día), Jarvis sigue con
    otra gratis que tengas (Groq, Gemini o la de tu PC), te avisa una vez y a la media hora vuelve a probar con
    la tuya. Las claves gratis de reserva se ponen en *Ajustes → Ahorro*.
 
