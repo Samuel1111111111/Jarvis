@@ -80,11 +80,33 @@ def normalizar(texto: str) -> str:
     return "".join(c for c in texto if unicodedata.category(c) != "Mn").strip()
 
 
+def _sistema_en_ingles() -> bool:
+    """¿El ordenador está en inglés? (solo se mira la primera vez, para empezar en el idioma de quien lo instala)."""
+    import os
+    import sys
+
+    lengua = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
+    try:
+        if sys.platform == "darwin" and not lengua:
+            import subprocess
+            lengua = subprocess.run(["defaults", "read", "-g", "AppleLocale"], capture_output=True, text=True,
+                                    timeout=3).stdout.strip()
+        elif os.name == "nt":
+            import ctypes
+            import locale
+            lengua = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), "")
+    except Exception:
+        return False
+    return lengua.lower().startswith("en")
+
+
 def cargar() -> dict:
     if ARCHIVO_CONFIG.exists():
         datos = json.loads(ARCHIVO_CONFIG.read_text(encoding="utf-8"))
     elif (BASE / "config.json").exists():  # la app recién instalada: los ajustes de partida que trae
         datos = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
+        if _sistema_en_ingles():
+            datos["idioma"] = "en-US"  # el ordenador está en inglés: Jarvis empieza en inglés
     else:
         datos = {}
     config = {**POR_DEFECTO, **datos}

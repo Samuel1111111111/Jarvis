@@ -22,9 +22,10 @@ _EMPEZAR = re.compile(r"^(?:dicta|dictado|modo dictado|empieza a dictar|vamos a 
 _UNA_VEZ = re.compile(r"^(?:dicta|dicta'm|dictame)\s*:?\s+(?P<texto>.+)$")
 _FIN = re.compile(r"^(?:jarvis )?(?:fin del dictado|fin de dictado|termina(?:r)? (?:el )?dictado|para de dictar|"
                   r"deja de dictar|sal del dictado|acaba el dictado|fi del dictat|fi de dictat|atura el dictat|"
-                  r"deixa de dictar|acaba el dictat|prou de dictar)$")
+                  r"deixa de dictar|acaba el dictat|prou de dictar|"
+                  r"end (?:of )?dictation|stop dictat(?:ing|ion)|finish dictation|exit dictation|dictation off)$")
 _BORRAR = re.compile(r"^(?:borra|borrar|esborra) (?:eso|lo ultimo|la ultima frase|esto|aixo|l'ultim|l'ultima frase|"
-                     r"el darrer|la darrera frase)$")
+                     r"el darrer|la darrera frase)$|^(?:delete|erase|undo|scratch) (?:that|the last (?:bit|sentence|part))$")
 
 
 def entender(orden: str) -> dict | None:
@@ -56,26 +57,35 @@ _I = "[ií]"
 _O = "[oó]"
 # (cómo se dice, qué se escribe). Primero los largos: «punto y coma» antes que «punto».
 _SIGNOS = [
-    (rf"punto y aparte|punt i a part", ".\n"),
-    (rf"nuevo p{_A}rrafo|nou par{_A}graf", "\n\n"),
-    (rf"nueva l{_I}nea|salto de l{_I}nea|l{_I}nia nova|salt de l{_I}nia", "\n"),
-    (rf"punto y coma|punt i coma", ";"),
+    (rf"punto y aparte|punt i a part|full stop new paragraph|period new paragraph", ".\n"),
+    (rf"nuevo p{_A}rrafo|nou par{_A}graf|new paragraph", "\n\n"),
+    (rf"nueva l{_I}nea|salto de l{_I}nea|l{_I}nia nova|salt de l{_I}nia|new line|next line", "\n"),
+    (rf"punto y coma|punt i coma|semicolon|semi colon", ";"),
     (rf"punto y seguido|punto final|punt i seguit|punt final", "."),
+    (rf"dos puntos|dos punts|full stop", "."),
+    (r"(?<!\bsemi )colon", ":"),
     (rf"dos puntos|dos punts", ":"),
-    (r"(?:punto|punt)(?=[\s.,]*$)", "."),  # «punto» solo al final de lo dicho (no «a punto de»)
-    (r"(?<!\ben )(?<!\bun )(?<!\bel )(?<!\bal )(?<!\buna )coma", ","),  # no «en coma», «una coma»
+    (r"(?:punto|punt|period)(?=[\s.,]*$)", "."),  # «punto» solo al final de lo dicho (no «a punto de»)
+    (r"(?<!\ben )(?<!\bun )(?<!\bel )(?<!\bal )(?<!\buna )(?<!\ba )coma", ","),  # no «en coma», «una coma»
+    (r"(?<!\ba )comma", ","),
+    (r"question mark", "?"),
+    (r"exclamation (?:mark|point)", "!"),
     (rf"abre (?:signo de )?interrogaci{_O}n|obre (?:l')?interrogant", "¿"),
     (rf"cierra (?:signo de )?interrogaci{_O}n|tanca (?:l')?interrogant", "?"),
     (rf"abre (?:signo de )?exclamaci{_O}n|obre (?:l')?exclamaci{_O}", "¡"),
     (rf"cierra (?:signo de )?exclamaci{_O}n|tanca (?:l')?exclamaci{_O}", "!"),
     (rf"abre par{_E}ntesis|obre (?:el )?par{_E}ntesi", "("),
     (rf"cierra par{_E}ntesis|tanca (?:el )?par{_E}ntesi", ")"),
+    (r"open (?:parenthesis|parentheses|bracket)", "("),
+    (r"close (?:parenthesis|parentheses|bracket)", ")"),
+    (r"open (?:quote|quotes|quotation marks?)", "“"),
+    (r"close (?:quote|quotes|quotation marks?)|end (?:quote|quotes)|unquote", "”"),
     (rf"abre comillas|obre (?:les )?cometes", "«"),
     (rf"cierra comillas|tanca (?:les )?cometes", "»"),
 ]
 # Se come la puntuación que Whisper pone alrededor de lo dicho («Punto y aparte.»); tras un signo de cierre se
 # deja el punto, que puede ser el final de la frase («(opcional).»)
-_PATRON_SIGNOS = [(re.compile(rf"[\s,.]*\b(?:{dicho})\b" + (r"[\s,]*" if signo in "?!)»" else r"[\s,.]*"), re.I), signo)
+_PATRON_SIGNOS = [(re.compile(rf"[ \t,.]*\b(?:{dicho})\b" + (r"[ \t,]*" if signo in "?!)»”" else r"[ \t,.]*"), re.I), signo)
                   for dicho, signo in _SIGNOS]
 # Muletillas sueltas. «em» solo en castellano: en catalán es una palabra («em dic Pau»).
 _MULETILLAS = re.compile(r",?\s*(?<![\w'])(?:e+h+m*|m{2,}|m+h+m+|u+h+m*|u+m+|a+h+)(?![\w'])[,…]*", re.I)
@@ -88,19 +98,19 @@ def limpiar(texto: str, ca: bool = False, inicio: bool = True) -> str:
     if not ca:
         t = _EM.sub(" ", t)
     for patron, signo in _PATRON_SIGNOS:
-        t = patron.sub(lambda m, s=signo: f" {s} " if s in "¿¡(«" else f"{s} ", t)
+        t = patron.sub(lambda m, s=signo: f" {s} " if s in "¿¡(«“" else f"{s} ", t)
     t = re.sub(r"[ \t]+", " ", t)
     t = re.sub(r" ?\n ?", "\n", t)
-    t = re.sub(r"\s+([,.:;?!)»])", r"\1", t)  # sin espacio antes de , . : ; ? ! ) »
-    t = re.sub(r"([¿¡(«])\s+", r"\1", t)  # ni después de ¿ ¡ ( «
+    t = re.sub(r"\s+([,.:;?!)»”])", r"\1", t)  # sin espacio antes de , . : ; ? ! ) » ”
+    t = re.sub(r"([¿¡(«“])\s+", r"\1", t)  # ni después de ¿ ¡ ( « “
     t = re.sub(r"([.,:;])[.,]+", r"\1", t)  # «..» o «.,» de Whisper y de lo dicho
-    t = re.sub(r"([?!»])\.", r"\1", t)
+    t = re.sub(r"([?!»”])\.", r"\1", t)
     t = re.sub(r"^[ ,.;:]+", "", t)
     t = t.strip(" ")
     # Mayúscula al empezar y después de . ? ! o de un salto de línea
-    t = re.sub(r"([.?!]\s+|\n)([¿¡«(]*)(\w)", lambda m: m[1] + m[2] + m[3].upper(), t)
+    t = re.sub(r"([.?!]\s+|\n)([¿¡«(“]*)(\w)", lambda m: m[1] + m[2] + m[3].upper(), t)
     if inicio:
-        t = re.sub(r"^([¿¡«(]*)(\w)", lambda m: m[1] + m[2].upper(), t)
+        t = re.sub(r"^([¿¡«(“]*)(\w)", lambda m: m[1] + m[2].upper(), t)
     return t
 
 
@@ -141,7 +151,7 @@ class Escritor:
     def preparar(self, texto: str) -> str:
         """Con un espacio delante si hace falta."""
         previo = self.anterior + self.ultimo
-        if texto and previo and not previo[-1].isspace() and texto[0] not in ",.:;?!)»\n":
+        if texto and previo and not previo[-1].isspace() and texto[0] not in ",.:;?!)»”\n":
             texto = " " + texto
         return texto
 

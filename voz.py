@@ -38,6 +38,7 @@ VOCES_MICROSOFT = {
 }
 VOZ_POR_DEFECTO = "es-ES-AlvaroNeural"
 VOZ_CATALAN = "ca-ES-EnricNeural"  # la que habla cuando contesta en catalán
+VOZ_INGLES = "en-GB-RyanNeural"  # la que habla si Jarvis va en inglés: un mayordomo británico
 # La voz de Jarvis en ElevenLabs: original, diseñada para el proyecto (mayordomo británico que habla español).
 VOZ_JARVIS = "C51tWZh76Y1ePMWRNhHm"
 # Su «receta»: con la misma descripción, frase y semilla, ElevenLabs genera la misma voz en cualquier cuenta.
@@ -165,6 +166,8 @@ def _decir(texto: str, config: dict | None, claves: dict | None, catalan: bool |
             config.get("voz_catalan") or VOZ_CATALAN
         config = {**config, "voz_microsoft": voz_ca, "idioma": "ca-ES"}
         cadena = ["microsoft", "windows"]
+    elif str(config.get("idioma", "")).startswith("en") and not config.get("voz_microsoft", "").startswith("en-"):
+        config = {**config, "voz_microsoft": config.get("voz_ingles") or VOZ_INGLES}  # en inglés, voz inglesa
     elif not catalan and config.get("idioma") == "es-ca" and config.get("voz_microsoft", "").startswith("ca-"):
         config = {**config, "voz_microsoft": VOZ_POR_DEFECTO}  # en castellano, con voz castellana
     for m in cadena:
@@ -672,7 +675,9 @@ def hay_nvidia() -> bool:
 servidor_local = _ServidorLocal()
 # Lo que más dice Jarvis: se prepara al encender, para que suene al momento (y no tarde en un PC sin gráfica)
 FRASES_HECHAS = {"es": ["¿Sí?", "Hasta luego.", "Un momento, señor.", "Comprobando.", "Enseguida, señor.",
-                        "Consultando.", "Lo miro, señor.", "Un instante."]}
+                        "Consultando.", "Lo miro, señor.", "Un instante."],
+                 "en": ["Yes?", "See you later.", "One moment, sir.", "Checking.", "Right away, sir.",
+                        "Looking into it.", "On it, sir.", "Just a moment."]}
 
 
 def _ruta_local(texto: str, idioma: str) -> Path:

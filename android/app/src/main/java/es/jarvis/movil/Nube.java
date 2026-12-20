@@ -108,7 +108,7 @@ final class Nube {
     }
 
     static String instrucciones(boolean ca, String tratamiento) {
-        String ahora = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm, EEEE", new Locale("es", "ES")));
+        String ahora = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm, EEEE", En.activo ? Locale.UK : new Locale("es", "ES")));
         String texto = "Eres JARVIS, el asistente de voz del móvil Android del usuario. Fecha y hora del móvil: " + ahora + ".\n"
                 + "Responde SIEMPRE con un objeto JSON: {\"respuesta\": lo que dirás en voz alta, \"accion\": null o "
                 + "{\"tipo\": ..., \"valor\": ...}}.\n"
@@ -116,11 +116,13 @@ final class Nube {
                 + "alarma (\"HH:MM|para qué\"), temporizador (segundos), llamar (nombre del contacto o número), "
                 + "whatsapp (\"nombre|mensaje\"), musica (qué poner, o \"qué|spotify\"), linterna (on u off).\n"
                 + "Normas para \"respuesta\": muy breve (una o dos frases), sin markdown, listas, emojis ni URLs; en el "
-                + "idioma del usuario (" + (ca ? "ahora habla en catalán: contesta en catalán" : "normalmente castellano; si habla en catalán, en catalán")
+                + "idioma del usuario (" + (ca ? "ahora habla en catalán: contesta en catalán"
+                        : En.activo ? "habla inglés: contesta SIEMPRE en inglés, natural, de mayordomo británico"
+                        : "normalmente castellano; si habla en catalán, en catalán")
                 + "). Si haces una acción, confírmalo corto. No inventes datos de actualidad: si no lo sabes, ofrece "
                 + "buscarlo con la acción buscar. El reconocimiento de voz se equivoca: interpreta lo que quiso decir.";
         if (tratamiento != null && !tratamiento.trim().isEmpty())
-            texto += "\nLlámale «" + tratamiento.trim() + "» de vez en cuando (no en cada frase), con el tono de Jarvis: "
+            texto += "\nLlámale «" + (En.activo && tratamiento.trim().equalsIgnoreCase("señor") ? "sir" : tratamiento.trim()) + "» de vez en cuando (no en cada frase), con el tono de Jarvis: "
                     + "educado, tranquilo y con un humor seco.";
         return texto;
     }

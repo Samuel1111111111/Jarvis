@@ -53,6 +53,7 @@ import rapido
 import teclas
 import ajustes
 import cerebros
+import ingles
 import voz
 from ajustes import BASE, DATOS, normalizar
 
@@ -90,25 +91,30 @@ FIN_DE_ORDEN = re.compile(r"[\s,.;:]*\b(?:(?:fin|final) de (?:la )?orden|fin del
 
 
 def es_parar(texto: str) -> bool:
-    """«Para», «calla», «prou»… dicho solo (no «para abrir Chrome», que es otra cosa)."""
+    """«Para», «calla», «prou», «stop»… dicho solo (no «para abrir Chrome», que es otra cosa)."""
     palabras = normalizar(texto).replace(",", " ").replace(".", " ").replace("!", " ").replace("¡", " ").split()
     if not palabras or len(palabras) > 5:
         return False
+    parar, relleno = PARAR_VOZ, RELLENO_PARAR
+    if ingles.ACTIVO:  # «stop», «that's enough», «shut up», «hold on»…
+        parar, relleno = parar | ingles.PARAR - {"up", "on", "shut", "hold"}, relleno | ingles.RELLENO_PARAR
+        if " ".join(palabras) in ("shut up", "hold on", "be quiet", "that's enough", "thats enough", "never mind"):
+            return True
     nucleo = {"ya esta", "ja esta"} & {" ".join(palabras)}  # «ya está» a secas también
-    return (bool(nucleo) or any(p in PARAR_VOZ for p in palabras)) and \
-        all(p in PARAR_VOZ or p in RELLENO_PARAR for p in palabras)
+    return (bool(nucleo) or any(p in parar for p in palabras)) and all(p in parar or p in relleno for p in palabras)
 
 
 def es_despedida(texto: str) -> bool:
     t = normalizar(texto)
-    return any(p in t for p in ("adios", "gracias jarvis", "eso es todo", "nada mas", "fins ara", "adeu"))
+    return any(p in t for p in ("adios", "gracias jarvis", "eso es todo", "nada mas", "fins ara", "adeu",
+                                *(ingles.DESPEDIDA if ingles.ACTIVO else ())))
 
 
 def es_si(texto: str) -> bool:
     """¿Ha dicho que sí? (en castellano o en catalán)"""
     return normalizar(texto or "").startswith(("si", "vale", "claro", "adelante", "confirmo", "ok", "yes", "hazlo",
                                                 "dale", "venga", "d'acord", "dacord", "endavant", "vinga", "fes-ho",
-                                                "fes ho", "es clar", "i tant"))
+                                                "fes ho", "es clar", "i tant", *ingles.SI))
 
 
 def pitido() -> None:
@@ -118,6 +124,7 @@ def pitido() -> None:
 class App:
     def __init__(self):
         self.config = ajustes.cargar()
+        ingles.activar(self.config)
         self.claves = ajustes.cargar_claves()
         acciones.config = self.config
         acciones.confirmar = self.confirmar
@@ -183,6 +190,7 @@ class App:
 
     # ------------------------------------------------------- avisar a la ventana
     def emitir(self, evento: dict) -> None:
+        evento = ingles.traducir_datos(evento)
         if self.ventana is not None:
             try:
                 self.ventana.evaluate_js(f"window.jarvis && jarvis.recibir({json.dumps(evento, ensure_ascii=False)})")
@@ -201,6 +209,8 @@ class App:
             self.icono.title = f"Jarvis: {estado}"
 
     def mensaje(self, quien: str, texto: str) -> None:
+        if quien != "tu":
+            texto = ingles.traducir(texto)
         nombre = {"tu": "Tú", "jarvis": "JARVIS", "sistema": "Aviso"}[quien]
         print(f"[{time.strftime('%H:%M:%S')}] {nombre}: {texto}")
         m = {"quien": quien, "texto": texto, "hora": time.strftime("%H:%M")}
@@ -210,6 +220,7 @@ class App:
     def hablar(self, texto: str, catalan: bool | None = None) -> None:
         """catalan: si la frase va en catalán (None: se mira la propia frase)."""
         self.n_hablado = self.n_orden  # si aún no ha sonado «Un momento», ya no hace falta
+        texto = ingles.traducir(texto)  # en inglés, las frases hechas de Jarvis (ver ingles.py)
         self.mensaje("jarvis", texto)
         if self.para_movil is not None:  # lo ha pedido el móvil: lo dice el móvil
             self.para_movil.append(texto)
@@ -250,7 +261,8 @@ class App:
         return " ".join(dicho) or ("Fet." if ca else "Hecho.")
 
     def _atender(self, orden: str, nueva_interaccion: bool) -> None:
-        self.mensaje("tu", ("Desde el móvil: " if self.para_movil is not None else "") + orden)
+        self.mensaje("tu", (ingles.traducir("Desde el móvil: {}").replace("{}", "") if self.para_movil is not None
+                            else "") + orden)
         self.poner_estado("pensando")
         rutina = acciones.buscar_rutina(orden)
         ca = idioma.en_catalan(self.config, orden)  # ¿en catalán? (si hablas los dos, según cómo le hables)
@@ -258,7 +270,8 @@ class App:
         self.n_orden += 1
         if self.config.get("idioma") == "es-ca":
             self.config["ultima_lengua"] = "ca" if ca else "es"  # para el resumen de la mañana
-        pedido = None if rutina or self.para_movil is not None else dictado.entender(orden)
+        local = ingles.a_castellano(orden)  # en inglés: «what time is it» -> «qué hora es», para lo que va sin IA
+        pedido = None if rutina or self.para_movil is not None else dictado.entender(local)
         if pedido is not None:  # «dicta» o «dicta hola qué tal»: sin IA
             extras.contar(self.config, "sin_ia")
             if pedido["texto"]:
@@ -268,7 +281,7 @@ class App:
             else:
                 self.empezar_dictado(ca)
             return
-        directa = None if rutina else (rapido.orden_directa(orden, ca) or extras.orden_sin_ia(self.config, orden, ca))
+        directa = None if rutina else (rapido.orden_directa(local, ca) or extras.orden_sin_ia(self.config, local, ca))
         if directa:  # la hora, el volumen, abrir algo, recordatorios, el tiempo, notas…: al instante y sin IA
             extras.contar(self.config, "sin_ia")
             self.hablar(directa, ca)
@@ -434,7 +447,7 @@ class App:
         pasos = [p.strip(" -•*\t") for p in texto.splitlines() if p.strip(" -•*\t")]
         resto, errores = [], []
         for paso in pasos:
-            accion = acciones.accion_directa(paso)
+            accion = acciones.accion_directa(ingles.a_castellano(paso))
             if accion:
                 errores += acciones.ejecutar([accion])
             else:
@@ -549,6 +562,7 @@ class App:
 
     def confirmar(self, pregunta: str) -> bool:
         """Antes de algo delicado: pregunta por voz o, sin micrófono, con botones en la ventana."""
+        pregunta = ingles.traducir(pregunta)
         if self.para_movil is not None:  # desde el móvil no se confirma nada delicado
             self.mensaje("sistema", f"Desde el móvil no se hace sin confirmar: {pregunta}")
             self.sin_confirmar_movil = True
@@ -843,12 +857,13 @@ class App:
             raise RuntimeError("el escritorio no tiene bandeja de iconos")
 
         menu = pystray.Menu(
-            pystray.MenuItem("Mostrar Jarvis", lambda: self.mostrar(), default=True),
-            pystray.MenuItem(lambda _: "Reanudar" if self.pausado else "Pausar (no escuchar)",
+            pystray.MenuItem(lambda _: ingles.traducir("Mostrar Jarvis"), lambda: self.mostrar(), default=True),
+            pystray.MenuItem(lambda _: ingles.traducir("Reanudar" if self.pausado else "Pausar (no escuchar)"),
                              lambda: self.alternar_pausa()),
-            pystray.MenuItem("Parar lo que está haciendo", lambda: self.parar()),
+            pystray.MenuItem(lambda _: ingles.traducir("Parar lo que está haciendo"), lambda: self.parar()),
             # En otro hilo: si no, el menú del icono se queda esperando a que acabe de cerrarse
-            pystray.MenuItem("Salir", lambda: threading.Thread(target=self.salir, daemon=True).start()),
+            pystray.MenuItem(lambda _: ingles.traducir("Salir"),
+                             lambda: threading.Thread(target=self.salir, daemon=True).start()),
         )
         self.icono = pystray.Icon("jarvis", dibujar_icono(COLORES_ICONO["esperando"]), "Jarvis", menu)
         self.icono.run_detached()
@@ -951,8 +966,12 @@ class Api:
                 "tema": a.config.get("tema", "azul"), "efectos_3d": a.config.get("efectos_3d", True),
                 "pantalla_completa": getattr(a, "en_pantalla_completa", False),
                 "detector_local": a.config.get("detector_local", False),
-                "sistema": plataforma.SISTEMA,
+                "sistema": plataforma.SISTEMA, "ingles": ingles.ACTIVO,
                 "actualizacion": a.actualizacion and {"version": a.actualizacion["version"], "estado": "disponible"}}
+
+    def traducciones(self):
+        """Las frases de Jarvis en castellano e inglés, para que la ventana traduzca también lo que le llega."""
+        return list(ingles.TEXTOS.items())
 
     def enviar(self, texto):
         if texto and texto.strip():
@@ -1290,6 +1309,7 @@ class Api:
             a.config["perfil_chrome"] = perfil
         a.config["control_pc"] = bool(datos.get("control_pc", True))
         a.config["idioma"] = datos.get("idioma") if datos.get("idioma") in IDIOMAS else "es-ES"
+        ingles.activar(a.config)
         if datos.get("esfuerzo") in cerebros.ESFUERZOS:
             a.config["esfuerzo"] = datos["esfuerzo"]
         a.config["nuevo_chat_al_cambiar_tema"] = bool(datos.get("nuevo_chat_al_cambiar_tema", True))
@@ -1374,7 +1394,8 @@ class Api:
         if habia_chat:
             a.emitir({"tipo": "nuevo_chat", "motivo": "ajustes cambiados"})
         a.emitir({"tipo": "motor", "valor": a.resumen_motor()})
-        return {"ok": True, "aviso": a.error_cerebro, "movil": self._estado_movil()}
+        return {"ok": True, "aviso": ingles.traducir(a.error_cerebro), "movil": self._estado_movil(),
+                "ingles": ingles.ACTIVO}
 
     def minimizar(self):
         if self._app.ventana is not None:

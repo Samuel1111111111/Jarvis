@@ -20,12 +20,15 @@ import urllib.request
 from pathlib import Path
 
 import acciones
+import ingles
 import plataforma
 from ajustes import normalizar
 from rapido import _limpiar
 
 
-def _t(ca: bool, castellano: str, catalan: str) -> str:
+def _t(ca: bool, castellano: str, catalan: str, en: str | None = None) -> str:
+    if en is not None and ingles.ACTIVO:  # Jarvis en inglés (ver ingles.py)
+        return en
     return catalan if ca else castellano
 
 
@@ -61,7 +64,7 @@ def _captura(ca: bool) -> str:
     try:
         from PIL import ImageGrab
     except ImportError:
-        return _t(ca, "No puedo hacer capturas: falta Pillow.", "No puc fer captures: falta Pillow.")
+        return _t(ca, "No puedo hacer capturas: falta Pillow.", "No puc fer captures: falta Pillow.", "I can't take screenshots: Pillow is missing.")
     carpeta = Path(plataforma.carpeta_usuario("imagenes")) / "Jarvis"
     carpeta.mkdir(parents=True, exist_ok=True)
     ruta = carpeta / f"captura {datetime.datetime.now():%Y-%m-%d %H.%M.%S}.png"
@@ -69,8 +72,8 @@ def _captura(ca: bool) -> str:
         (plataforma.captura() if plataforma.ES_LINUX else ImageGrab.grab(all_screens=True)).save(ruta)
     except Exception as e:
         print(f"(Captura: {e!r})")
-        return _t(ca, "No he podido hacer la captura.", "No he pogut fer la captura.")
-    return _t(ca, "Captura guardada en Imágenes, carpeta Jarvis.", "Captura desada a Imatges, carpeta Jarvis.")
+        return _t(ca, "No he podido hacer la captura.", "No he pogut fer la captura.", "I couldn't take the screenshot.")
+    return _t(ca, "Captura guardada en Imágenes, carpeta Jarvis.", "Captura desada a Imatges, carpeta Jarvis.", "Screenshot saved in Pictures, Jarvis folder.")
 
 
 def orden_sistema(config: dict, orden: str, ca: bool = False) -> str | None:
@@ -82,27 +85,27 @@ def orden_sistema(config: dict, orden: str, ca: bool = False) -> str | None:
         return _captura(ca)
     if que == "bloquear":
         if not plataforma.bloquear():
-            return _t(ca, "No he podido bloquear el ordenador.", "No he pogut bloquejar l'ordinador.")
-        return _t(ca, "Bloqueado.", "Bloquejat.")
+            return _t(ca, "No he podido bloquear el ordenador.", "No he pogut bloquejar l'ordinador.", "I couldn't lock the computer.")
+        return _t(ca, "Bloqueado.", "Bloquejat.", "Locked.")
     if que == "cancelar":
         plataforma.cancelar_apagado()
-        return _t(ca, "Vale, no lo apago.", "D'acord, no l'apago.")
+        return _t(ca, "Vale, no lo apago.", "D'acord, no l'apago.", "OK, I won't shut it down.")
     if not acciones.confirmar(_PREGUNTAS[que][ca]):
-        return _t(ca, "Vale, no hago nada.", "D'acord, no faig res.")
+        return _t(ca, "Vale, no hago nada.", "D'acord, no faig res.", "OK, I won't do anything.")
     if que == "apagar":
         hecho = plataforma.apagar(10)
         texto = _t(ca, "Apago el ordenador en 10 segundos. Si te arrepientes, di «cancela el apagado».",
-                   "Apago l'ordinador d'aquí a 10 segons. Si t'ho repenses, digues «cancel·la l'apagada».")
+                   "Apago l'ordinador d'aquí a 10 segons. Si t'ho repenses, digues «cancel·la l'apagada».", "Shutting down the computer in 10 seconds. If you change your mind, say “cancel the shutdown”.")
     elif que == "reiniciar":
         hecho = plataforma.reiniciar(10)
-        texto = _t(ca, "Reinicio el ordenador en 10 segundos.", "Reinicio l'ordinador d'aquí a 10 segons.")
+        texto = _t(ca, "Reinicio el ordenador en 10 segundos.", "Reinicio l'ordinador d'aquí a 10 segons.", "Restarting the computer in 10 seconds.")
     elif que == "cerrar_sesion":
         hecho = plataforma.cerrar_sesion()
-        texto = _t(ca, "Cerrando la sesión.", "Tancant la sessió.")
+        texto = _t(ca, "Cerrando la sesión.", "Tancant la sessió.", "Signing out.")
     else:  # suspender (después de hablar, para que se oiga la respuesta)
         hecho = plataforma.suspender()
-        texto = _t(ca, "Hasta luego.", "Fins després.")
-    return texto if hecho else _t(ca, "No he podido hacerlo.", "No ho he pogut fer.")
+        texto = _t(ca, "Hasta luego.", "Fins després.", "See you later.")
+    return texto if hecho else _t(ca, "No he podido hacerlo.", "No ho he pogut fer.", "I couldn't do it.")
 
 
 # ---------- Notas rápidas ----------
@@ -145,29 +148,29 @@ def orden_notas(config: dict, orden: str, ca: bool = False) -> str | None:
         ruta.parent.mkdir(parents=True, exist_ok=True)
         with open(ruta, "a", encoding="utf-8") as f:
             f.write(f"{datetime.datetime.now():%d/%m/%Y %H:%M} · {texto}\n")
-        return _t(ca, "Apuntado.", "Apuntat.")
+        return _t(ca, "Apuntado.", "Apuntat.", "Noted.")
     if _LEER.match(o):
         notas = _notas(config)
         if not notas:
-            return _t(ca, "No tienes ninguna nota.", "No tens cap nota.")
+            return _t(ca, "No tienes ninguna nota.", "No tens cap nota.", "You have no notes.")
         ultimas = [n.split(" · ", 1)[-1].rstrip(".") for n in notas[-5:]]
-        inicio = _t(ca, f"Tienes {len(notas)}", f"En tens {len(notas)}") if len(notas) > 1 else _t(ca, "Tienes una", "En tens una")
+        inicio = _t(ca, f"Tienes {len(notas)}", f"En tens {len(notas)}", f"You have {len(notas)}") if len(notas) > 1 else _t(ca, "Tienes una", "En tens una", "You have one")
         if len(notas) > 5:
-            inicio += _t(ca, "; las últimas", "; les últimes")
+            inicio += _t(ca, "; las últimas", "; les últimes", "; the latest")
         return f"{inicio}: " + "; ".join(ultimas) + "."
     if _ABRIR_NOTAS.match(o):
         ruta = archivo_notas(config)
         if not ruta.exists():
-            return _t(ca, "No tienes ninguna nota.", "No tens cap nota.")
+            return _t(ca, "No tienes ninguna nota.", "No tens cap nota.", "You have no notes.")
         plataforma.abrir(ruta)
-        return _t(ca, "Abriendo las notas.", "Obrint les notes.")
+        return _t(ca, "Abriendo las notas.", "Obrint les notes.", "Opening your notes.")
     if _BORRAR.match(o):
         if not _notas(config):
-            return _t(ca, "No tienes ninguna nota.", "No tens cap nota.")
-        if not acciones.confirmar(_t(ca, "¿Borro todas las notas?", "Vols que esborri totes les notes?")):
-            return _t(ca, "Vale, las dejo.", "D'acord, les deixo.")
+            return _t(ca, "No tienes ninguna nota.", "No tens cap nota.", "You have no notes.")
+        if not acciones.confirmar(_t(ca, "¿Borro todas las notas?", "Vols que esborri totes les notes?", "Shall I delete all your notes?")):
+            return _t(ca, "Vale, las dejo.", "D'acord, les deixo.", "OK, I'll keep them.")
         archivo_notas(config).unlink(missing_ok=True)
-        return _t(ca, "Notas borradas.", "Notes esborrades.")
+        return _t(ca, "Notas borradas.", "Notes esborrades.", "Notes deleted.")
     return None
 
 
@@ -238,9 +241,9 @@ def orden_musica(config: dict, orden: str, ca: bool = False) -> str | None:
         canciones = list(_canciones(config))
         random.shuffle(canciones)
         if not canciones:
-            return _t(ca, "No encuentro música en tu carpeta Música.", "No trobo música a la teva carpeta Música.")
+            return _t(ca, "No encuentro música en tu carpeta Música.", "No trobo música a la teva carpeta Música.", "I can't find any music in your Music folder.")
         _reproducir(canciones[:300])
-        return _t(ca, "Pongo tu música.", "Poso la teva música.")
+        return _t(ca, "Pongo tu música.", "Poso la teva música.", "Playing your music.")
     que = _original(orden, m["que"])
     canciones = sorted(buscar_canciones(config, m["que"]))[:300]
     if canciones:
@@ -248,11 +251,11 @@ def orden_musica(config: dict, orden: str, ca: bool = False) -> str | None:
         n = len(canciones)
         if n == 1:
             titulo = re.sub(r"^\d+[\s.\-_]*", "", canciones[0].stem) or canciones[0].stem  # sin «01 »
-            return _t(ca, f"Pongo {titulo}.", f"Poso {titulo}.")
-        return _t(ca, f"Pongo {n} canciones de {que}.", f"Poso {n} cançons de {que}.")
+            return _t(ca, f"Pongo {titulo}.", f"Poso {titulo}.", f"Playing {titulo}.")
+        return _t(ca, f"Pongo {n} canciones de {que}.", f"Poso {n} cançons de {que}.", f"Playing {n} songs by {que}.")
     acciones.abrir_web("https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(que))
     return _t(ca, f"No tengo {que} en tu carpeta Música; lo busco en YouTube.",
-              f"No tinc {que} a la teva carpeta Música; ho busco a YouTube.")
+              f"No tinc {que} a la teva carpeta Música; ho busco a YouTube.", f"I don't have {que} in your Music folder; I'm searching YouTube.")
 
 
 # ---------- Wikipedia ----------
@@ -263,11 +266,13 @@ _PREGUNTA = re.compile(r"^(?:quien es|quien era|quien fue|quienes son|quienes er
                        r"(?:dime|digues-me|explicame|explica'm) (?:quien|qui|que) (?:es|era|fue|va ser))"
                        r" (?P<que>.+)$")
 # Lo que no es una pregunta de enciclopedia: mejor que conteste la IA
-_NO_WIKI = re.compile(r"\b(?:mejor|peor|mas|menos|millor|pitjor|mes|menys|eso|esto|aquello|aixo|allo|aquest|aquesta|"
+_NO_WIKI = re.compile(r"\b(?:best|better|worse|more|less|this|that|my|your|today|now|tomorrow|weather|time|"
+                      r"difference|or|it|me|you|we|going on|happening|up|wrong|"
+                      r"mejor|peor|mas|menos|millor|pitjor|mes|menys|eso|esto|aquello|aixo|allo|aquest|aquesta|"
                       r"mi|mis|tu|tus|meu|meva|teu|teva|el que|la que|lo que|lo de|hoy|avui|ahora|ara|manana|dema|"
                       r"diferencia|o|vs|versus|tiempo|temps|hora|dia|nosotros|nosaltres|yo|jo|usted|"
                       r"este|esta|estos|estas|aqui|alli)\b|\d")
-_ARTICULOS = re.compile(r"^(?:el|la|los|las|un|una|unos|unas|l'|els|les|uns|unes|en|na)\s*")
+_ARTICULOS = re.compile(r"^(?:el|la|los|las|un|una|unos|unas|l'|els|les|uns|unes|en|na|the|a|an)\s*")
 _ACLARACIONES = re.compile(r"\s*\([^()]*\)|\s*\[[^\[\]]*\]")
 
 
@@ -307,7 +312,7 @@ def orden_wikipedia(config: dict, orden: str, ca: bool = False) -> str | None:
     que = _ARTICULOS.sub("", m["que"]).strip(" ?")
     if not que or len(que.split()) > 6 or _NO_WIKI.search(que):
         return None
-    lengua = "ca" if ca else "es"
+    lengua = "en" if ingles.ACTIVO else "ca" if ca else "es"
     try:
         pagina = _consultar_wikipedia(_original(orden, que), lengua)
     except Exception as e:
@@ -317,7 +322,8 @@ def orden_wikipedia(config: dict, orden: str, ca: bool = False) -> str | None:
         return None
     extracto = (pagina.get("extract") or "").strip()
     if not extracto or not _se_parece(que, pagina.get("title", "")) or re.search(
-            r"puede referirse a|pot referir-se a|puede hacer referencia a|pot fer referència a", extracto):
+            r"puede referirse a|pot referir-se a|puede hacer referencia a|pot fer referència a|may refer to|"
+            r"can refer to|may also refer to", extracto):
         return None
     return _resumir(extracto)
 

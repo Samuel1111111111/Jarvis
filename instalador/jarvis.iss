@@ -32,18 +32,34 @@ OutputDir=..\dist
 OutputBaseFilename=Jarvis-Instalador
 Compression=lzma2
 SolidCompression=yes
+; En el idioma de Windows (castellano o inglés); solo pregunta si no es ninguno de los dos
+ShowLanguageDialog=auto
 
 [Languages]
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-WelcomeLabel1=Bienvenido a Jarvis
-WelcomeLabel2=Tu asistente de voz para Windows: le hablas y hace cosas en tu PC.%n%nEste asistente te pregunta qué quieres hacer (usar tu plan de Claude o ChatGPT, o todo gratis), instala lo necesario y deja Jarvis listo.%n%nNecesitas internet: según lo que elijas, descarga desde unos cientos de MB hasta unos 10 GB.
-FinishedHeadingLabel=Jarvis está listo
+es.WelcomeLabel1=Bienvenido a Jarvis
+es.WelcomeLabel2=Tu asistente de voz para Windows: le hablas y hace cosas en tu PC.%n%nEste asistente te pregunta qué quieres hacer (usar tu plan de Claude o ChatGPT, o todo gratis), instala lo necesario y deja Jarvis listo.%n%nNecesitas internet: según lo que elijas, descarga desde unos cientos de MB hasta unos 10 GB.
+es.FinishedHeadingLabel=Jarvis está listo
+en.WelcomeLabel1=Welcome to Jarvis
+en.WelcomeLabel2=Your voice assistant for Windows: you talk to it and it does things on your PC.%n%nThis wizard asks what you want to do (use your Claude or ChatGPT plan, or everything free), installs what's needed and gets Jarvis ready.%n%nYou need internet: depending on what you choose, it downloads from a few hundred MB up to about 10 GB.
+en.FinishedHeadingLabel=Jarvis is ready
+
+[CustomMessages]
+es.Escritorio=Acceso directo en el escritorio
+en.Escritorio=Desktop shortcut
+es.AlEncender=Abrir Jarvis al encender el PC (escondido junto al reloj)
+en.AlEncender=Open Jarvis when the PC starts (hidden next to the clock)
+es.Comentario=Jarvis, asistente de voz
+en.Comentario=Jarvis, voice assistant
+es.AbrirAhora=Abrir Jarvis ahora
+en.AbrirAhora=Open Jarvis now
 
 [Tasks]
-Name: "escritorio"; Description: "Acceso directo en el escritorio"
-Name: "inicio"; Description: "Abrir Jarvis al encender el PC (escondido junto al reloj)"
+Name: "escritorio"; Description: "{cm:Escritorio}"
+Name: "inicio"; Description: "{cm:AlEncender}"
 
 [Files]
 Source: "..\*"; DestDir: "{app}"; Excludes: "\.git\*,\.github\*,\android\*,\dist\*,\instalador\*,\docs\*,\config.json,\claves.json,\uso_ia.csv,\.venv\*,\.voz_local\*,__pycache__\*,*.pyc,\muestras_voz\*"; Flags: recursesubdirs ignoreversion
@@ -52,12 +68,12 @@ Source: "..\config.json"; DestDir: "{app}"; Flags: onlyifdoesntexist
 Source: "jarvis.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"; AppUserModelID: "Jarvis.Asistente"; Comment: "Jarvis, asistente de voz"
-Name: "{autodesktop}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"; AppUserModelID: "Jarvis.Asistente"; Comment: "Jarvis, asistente de voz"; Tasks: escritorio
+Name: "{autoprograms}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"; AppUserModelID: "Jarvis.Asistente"; Comment: "{cm:Comentario}"
+Name: "{autodesktop}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"; AppUserModelID: "Jarvis.Asistente"; Comment: "{cm:Comentario}"; Tasks: escritorio
 Name: "{userstartup}\Jarvis"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"" --oculto"; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"; AppUserModelID: "Jarvis.Asistente"; Tasks: inicio
 
 [Run]
-Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; Description: "Abrir Jarvis ahora"; Flags: postinstall nowait skipifsilent; Check: PuedeAbrir
+Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; Description: "{cm:AbrirAhora}"; Flags: postinstall nowait skipifsilent; Check: PuedeAbrir
 ; Al actualizarse solo (desde Jarvis, en silencio): se vuelve a abrir
 Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: """{app}\jarvis.py"""; WorkingDir: "{app}"; Flags: nowait; Check: ReabrirTrasActualizar
 
@@ -85,6 +101,14 @@ var
 const
   MODO_PAGO = 0; MODO_MIXTO = 1; MODO_GRATIS = 2; MODO_LISTA = 3;
   EXTRA_IA_PC = 0; EXTRA_WHISPER = 1; EXTRA_VOZ = 2; EXTRA_CHROME = 3;
+
+{ ---------------------------------------------------------------- idioma }
+
+{ El instalador va en inglés si Windows está en inglés (o si lo eliges): T('castellano', 'inglés') }
+function T(Es, En: String): String;
+begin
+  if ActiveLanguage = 'en' then Result := En else Result := Es;
+end;
 
 { ---------------------------------------------------------------- lo elegido }
 
@@ -124,12 +148,12 @@ end;
 
 function NombreMotor(M: String): String;
 begin
-  if M = 'claude_code' then Result := 'Claude (tu plan Pro o Max)'
-  else if M = 'codex' then Result := 'ChatGPT (tu plan)'
-  else if M = 'openai' then Result := 'ChatGPT (clave de API)'
-  else if M = 'groq' then Result := 'Groq (gratis)'
-  else if M = 'gemini' then Result := 'Gemini (gratis)'
-  else Result := 'Ollama, la IA de tu PC (gratis)';
+  if M = 'claude_code' then Result := T('Claude (tu plan Pro o Max)', 'Claude (your Pro or Max plan)')
+  else if M = 'codex' then Result := T('ChatGPT (tu plan)', 'ChatGPT (your plan)')
+  else if M = 'openai' then Result := T('ChatGPT (clave de API)', 'ChatGPT (API key)')
+  else if M = 'groq' then Result := T('Groq (gratis)', 'Groq (free)')
+  else if M = 'gemini' then Result := T('Gemini (gratis)', 'Gemini (free)')
+  else Result := T('Ollama, la IA de tu PC (gratis)', 'Ollama, your PC''s AI (free)');
 end;
 
 function Extra(I: Integer): Boolean;
@@ -148,13 +172,13 @@ procedure AlElegirModo(Sender: TObject);
 begin
   case Modo of
     MODO_PAGO:
-      TextoModo.Caption := 'Jarvis usa tu suscripción de Claude o ChatGPT, sin pagar nada más. Gasta lo justo: lo sencillo lo hace sin IA o con un modelo más ligero, y lo difícil con el mejor.';
+      TextoModo.Caption := T('Jarvis usa tu suscripción de Claude o ChatGPT, sin pagar nada más. Gasta lo justo: lo sencillo lo hace sin IA o con un modelo más ligero, y lo difícil con el mejor.', 'Jarvis uses your Claude or ChatGPT subscription, with nothing more to pay. It spends just what''s needed: simple things without AI or with a lighter model, hard ones with the best.');
     MODO_MIXTO:
-      TextoModo.Caption := 'Tu plan de pago para lo difícil y, para lo fácil (chistes, datos, cuentas), una IA gratis que funciona en tu PC. Así el límite de tu plan dura mucho más. Va mejor con tarjeta gráfica.';
+      TextoModo.Caption := T('Tu plan de pago para lo difícil y, para lo fácil (chistes, datos, cuentas), una IA gratis que funciona en tu PC. Así el límite de tu plan dura mucho más. Va mejor con tarjeta gráfica.', 'Your paid plan for hard things and, for easy ones (jokes, facts, sums), a free AI that runs on your PC. That way your plan limit lasts much longer. Works better with a graphics card.');
     MODO_GRATIS:
-      TextoModo.Caption := 'Sin pagar nada: Groq (rápido y listo) como IA principal, Gemini de reserva y la IA de tu PC para lo fácil y para cuando se acabe el uso gratis del día. Te oye y te habla también en tu PC.';
+      TextoModo.Caption := T('Sin pagar nada: Groq (rápido y listo) como IA principal, Gemini de reserva y la IA de tu PC para lo fácil y para cuando se acabe el uso gratis del día. Te oye y te habla también en tu PC.', 'Without paying anything: Groq (fast and smart) as the main AI, Gemini as a backup and your PC''s AI for easy things and for when the day''s free use runs out. It also hears you and talks on your PC.');
   else
-    TextoModo.Caption := 'Eliges tú la IA de la lista: Claude, ChatGPT (con tu plan o con clave de API), Groq, Gemini u Ollama.';
+    TextoModo.Caption := T('Eliges tú la IA de la lista: Claude, ChatGPT (con tu plan o con clave de API), Groq, Gemini u Ollama.', 'You choose the AI from the list: Claude, ChatGPT (with your plan or an API key), Groq, Gemini or Ollama.');
   end;
 end;
 
@@ -178,7 +202,7 @@ var
 begin
   Boton := TNewButton.Create(PagClaves);
   Boton.Parent := PagClaves.Surface;
-  Boton.Caption := 'Conseguir clave';
+  Boton.Caption := T('Conseguir clave', 'Get a key');
   Boton.Tag := I;
   Boton.Width := ScaleX(120);
   Boton.Height := PagClaves.Edits[I].Height + ScaleY(2);
@@ -193,12 +217,12 @@ procedure InitializeWizard;
 begin
   HayNvidia := FileExists(ExpandConstant('{sys}\nvidia-smi.exe'));
 
-  PagModo := CreateInputOptionPage(wpLicense, '¿Qué quieres hacer?',
-    'Elige cómo quieres usar Jarvis. Todo se puede cambiar luego en Ajustes.', '', True, False);
-  PagModo.Add('Usar mi plan de pago (Claude o ChatGPT)');
-  PagModo.Add('Mixto: mi plan de pago y una IA gratis en mi PC para lo fácil');
-  PagModo.Add('Todo gratis');
-  PagModo.Add('Elegir yo la IA de una lista');
+  PagModo := CreateInputOptionPage(wpLicense, T('¿Qué quieres hacer?', 'What would you like to do?'),
+    T('Elige cómo quieres usar Jarvis. Todo se puede cambiar luego en Ajustes.', 'Choose how you want to use Jarvis. Everything can be changed later in Settings.'), '', True, False);
+  PagModo.Add(T('Usar mi plan de pago (Claude o ChatGPT)', 'Use my paid plan (Claude or ChatGPT)'));
+  PagModo.Add(T('Mixto: mi plan de pago y una IA gratis en mi PC para lo fácil', 'Mixed: my paid plan plus a free AI on my PC for easy things'));
+  PagModo.Add(T('Todo gratis', 'All free'));
+  PagModo.Add(T('Elegir yo la IA de una lista', 'Pick the AI myself from a list'));
   PagModo.SelectedValueIndex := MODO_PAGO;
   PagModo.CheckListBox.Height := ScaleY(104);
   PagModo.CheckListBox.OnClickCheck := @AlElegirModo;
@@ -212,35 +236,35 @@ begin
   TextoModo.Height := ScaleY(90);
   AlElegirModo(nil);
 
-  PagPlan := CreateInputOptionPage(PagModo.ID, 'Tu plan de pago', '¿Qué plan tienes?',
-    'Jarvis lo usa por detrás con tu cuenta: luego se abre el navegador para que inicies sesión.', True, False);
-  PagPlan.Add('Claude Pro o Max (recomendado)');
-  PagPlan.Add('ChatGPT Plus, Pro, Business, Edu o Enterprise');
+  PagPlan := CreateInputOptionPage(PagModo.ID, T('Tu plan de pago', 'Your paid plan'), T('¿Qué plan tienes?', 'Which plan do you have?'),
+    T('Jarvis lo usa por detrás con tu cuenta: luego se abre el navegador para que inicies sesión.', 'Jarvis uses it behind the scenes with your account: the browser will open afterwards so you can sign in.'), True, False);
+  PagPlan.Add(T('Claude Pro o Max (recomendado)', 'Claude Pro or Max (recommended)'));
+  PagPlan.Add(T('ChatGPT Plus, Pro, Business, Edu o Enterprise', 'ChatGPT Plus, Pro, Business, Edu or Enterprise'));
   PagPlan.SelectedValueIndex := 0;
 
-  PagLista := CreateInputOptionPage(PagPlan.ID, 'Elige la IA', '¿Qué inteligencia quieres que use Jarvis?', '', True, False);
-  PagLista.Add('Claude con tu plan Pro o Max (de pago, recomendado)');
-  PagLista.Add('ChatGPT con tu plan Plus, Pro, Business, Edu o Enterprise (de pago)');
-  PagLista.Add('ChatGPT con clave de la API de OpenAI (pago por uso)');
-  PagLista.Add('Groq (gratis; la opción gratis con más uso al día)');
-  PagLista.Add('Gemini (gratis; pocas peticiones al día)');
-  PagLista.Add('Ollama (en tu PC, sin límites; va mejor con un PC potente)');
+  PagLista := CreateInputOptionPage(PagPlan.ID, T('Elige la IA', 'Choose the AI'), T('¿Qué inteligencia quieres que use Jarvis?', 'Which AI do you want Jarvis to use?'), '', True, False);
+  PagLista.Add(T('Claude con tu plan Pro o Max (de pago, recomendado)', 'Claude with your Pro or Max plan (paid, recommended)'));
+  PagLista.Add(T('ChatGPT con tu plan Plus, Pro, Business, Edu o Enterprise (de pago)', 'ChatGPT with your Plus, Pro, Business, Edu or Enterprise plan (paid)'));
+  PagLista.Add(T('ChatGPT con clave de la API de OpenAI (pago por uso)', 'ChatGPT with an OpenAI API key (pay per use)'));
+  PagLista.Add(T('Groq (gratis; la opción gratis con más uso al día)', 'Groq (free; the free option with the most daily use)'));
+  PagLista.Add(T('Gemini (gratis; pocas peticiones al día)', 'Gemini (free; few requests a day)'));
+  PagLista.Add(T('Ollama (en tu PC, sin límites; va mejor con un PC potente)', 'Ollama (on your PC, no limits; better on a powerful PC)'));
   PagLista.SelectedValueIndex := 0;
 
-  PagClaves := CreateInputQueryPage(PagLista.ID, 'Claves gratis', 'Groq y Gemini son gratis y no piden tarjeta.',
-    'Pulsa «Conseguir clave», entra con tu cuenta (Google o correo), crea una clave y pégala aquí. Se guardan solo en este PC. Puedes dejarlas vacías y ponerlas luego en Ajustes.');
-  PagClaves.Add('Clave de Groq:', True);
-  PagClaves.Add('Clave de Gemini:', True);
-  PagClaves.Add('Clave de la API de OpenAI:', True);
+  PagClaves := CreateInputQueryPage(PagLista.ID, T('Claves gratis', 'Free keys'), T('Groq y Gemini son gratis y no piden tarjeta.', 'Groq and Gemini are free and don''t ask for a card.'),
+    T('Pulsa «Conseguir clave», entra con tu cuenta (Google o correo), crea una clave y pégala aquí. Se guardan solo en este PC. Puedes dejarlas vacías y ponerlas luego en Ajustes.', 'Press “Get a key”, sign in with your account (Google or email), create a key and paste it here. They are only saved on this PC. You can leave them empty and add them later in Settings.'));
+  PagClaves.Add(T('Clave de Groq:', 'Groq key:'), True);
+  PagClaves.Add(T('Clave de Gemini:', 'Gemini key:'), True);
+  PagClaves.Add(T('Clave de la API de OpenAI:', 'OpenAI API key:'), True);
   BotonClave(0);
   BotonClave(1);
   BotonClave(2);
 
-  PagExtras := CreateInputOptionPage(PagClaves.ID, 'Extras gratis', 'Elige qué más quieres instalar.', '', False, False);
-  PagExtras.Add('La IA de tu PC para lo fácil (Ollama, unos 5 GB)');
-  PagExtras.Add('Oírte con Whisper en tu PC: gratis, sin límite y privado (unos 500 MB)');
-  PagExtras.Add('La voz de Jarvis en tu PC: ilimitada y sin internet (unos 5 GB)');
-  PagExtras.Add('Usar mi Chrome con la extensión Claude in Chrome');
+  PagExtras := CreateInputOptionPage(PagClaves.ID, T('Extras gratis', 'Free extras'), T('Elige qué más quieres instalar.', 'Choose what else to install.'), '', False, False);
+  PagExtras.Add(T('La IA de tu PC para lo fácil (Ollama, unos 5 GB)', 'Your PC''s AI for easy things (Ollama, about 5 GB)'));
+  PagExtras.Add(T('Oírte con Whisper en tu PC: gratis, sin límite y privado (unos 500 MB)', 'Hear you with Whisper on your PC: free, unlimited and private (about 500 MB)'));
+  PagExtras.Add(T('La voz de Jarvis en tu PC: ilimitada y sin internet (unos 5 GB)', 'Jarvis''s voice on your PC: unlimited and offline (about 5 GB)'));
+  PagExtras.Add(T('Usar mi Chrome con la extensión Claude in Chrome', 'Use my Chrome with the Claude in Chrome extension'));
   PagExtras.CheckListBox.Height := ScaleY(110);
   TextoExtras := TNewStaticText.Create(PagExtras);
   TextoExtras.Parent := PagExtras.Surface;
@@ -251,11 +275,11 @@ begin
   TextoExtras.Width := PagExtras.SurfaceWidth;
   TextoExtras.Height := ScaleY(100);
   if HayNvidia then
-    TextoExtras.Caption := 'Tienes tarjeta NVIDIA: la IA, Whisper y la voz de tu PC irán rápidas.'
+    TextoExtras.Caption := T('Tienes tarjeta NVIDIA: la IA, Whisper y la voz de tu PC irán rápidas.', 'You have an NVIDIA card: the AI, Whisper and your PC''s voice will be fast.')
   else
-    TextoExtras.Caption := 'No veo tarjeta NVIDIA: la IA y la voz de tu PC funcionarán, pero más lentas (unos segundos por respuesta).';
+    TextoExtras.Caption := T('No veo tarjeta NVIDIA: la IA y la voz de tu PC funcionarán, pero más lentas (unos segundos por respuesta).', 'I don''t see an NVIDIA card: your PC''s AI and voice will work, but slower (a few seconds per answer).');
   TextoExtras.Caption := TextoExtras.Caption + #13#10#13#10 +
-    'La voz de Jarvis en tu PC necesita una vez tu clave gratis de ElevenLabs para copiar la voz (se pone en Ajustes). Sin ella, Jarvis habla con las voces de Microsoft, también gratis.';
+    T('La voz de Jarvis en tu PC necesita una vez tu clave gratis de ElevenLabs para copiar la voz (se pone en Ajustes). Sin ella, Jarvis habla con las voces de Microsoft, también gratis.', 'Jarvis''s voice on your PC needs your free ElevenLabs key once to copy the voice (it goes in Settings). Without it, Jarvis speaks with Microsoft''s voices, also free.');
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -293,23 +317,23 @@ begin
     PagClaves.PromptLabels[2].Visible := ConOpenAI;
     BotonOpenAI.Visible := ConOpenAI;
     if Modo = MODO_GRATIS then begin
-      PagClaves.PromptLabels[0].Caption := 'Clave de Groq (tu IA principal, recomendada):';
-      PagClaves.PromptLabels[1].Caption := 'Clave de Gemini (de reserva):';
+      PagClaves.PromptLabels[0].Caption := T('Clave de Groq (tu IA principal, recomendada):', 'Groq key (your main AI, recommended):');
+      PagClaves.PromptLabels[1].Caption := T('Clave de Gemini (de reserva):', 'Gemini key (backup):');
     end else begin
-      PagClaves.PromptLabels[0].Caption := 'Clave de Groq (de reserva, por si se acaba el uso de tu IA; opcional):';
-      PagClaves.PromptLabels[1].Caption := 'Clave de Gemini (otra reserva; opcional):';
+      PagClaves.PromptLabels[0].Caption := T('Clave de Groq (de reserva, por si se acaba el uso de tu IA; opcional):', 'Groq key (backup, in case your AI runs out; optional):');
+      PagClaves.PromptLabels[1].Caption := T('Clave de Gemini (otra reserva; opcional):', 'Gemini key (another backup; optional):');
     end;
   end
   else if CurPageID = PagExtras.ID then PonerExtras
   else if CurPageID = wpFinished then begin
     if FalloGrave then
-      WizardForm.FinishedLabel.Caption := 'No se ha podido terminar la instalación. Comprueba que tienes internet y vuelve a abrir el instalador: lo ya descargado no se repite. Los detalles están en instalacion.log, en la carpeta de Jarvis.'
+      WizardForm.FinishedLabel.Caption := T('No se ha podido terminar la instalación. Comprueba que tienes internet y vuelve a abrir el instalador: lo ya descargado no se repite. Los detalles están en instalacion.log, en la carpeta de Jarvis.', 'The installation couldn''t finish. Check your internet connection and open the installer again: what''s already downloaded won''t be repeated. Details are in instalacion.log, in the Jarvis folder.')
     else begin
-      WizardForm.FinishedLabel.Caption := 'Jarvis ya está instalado. Di «Jarvis» y lo que necesites, o escríbele en su ventana. Tus atajos (como el Moodle) se ponen en Ajustes.';
+      WizardForm.FinishedLabel.Caption := T('Jarvis ya está instalado. Di «Jarvis» y lo que necesites, o escríbele en su ventana. Tus atajos (como el Moodle) se ponen en Ajustes.', 'Jarvis is installed. Say “Jarvis” and what you need, or type to it in its window. Your shortcuts go in Settings.');
       if Extra(EXTRA_VOZ) then
-        WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + 'Para la voz de Jarvis en tu PC, pega una vez tu clave gratis de ElevenLabs en Ajustes → Voz de Jarvis.';
+        WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + T('Para la voz de Jarvis en tu PC, pega una vez tu clave gratis de ElevenLabs en Ajustes → Voz de Jarvis.', 'For Jarvis''s voice on your PC, paste your free ElevenLabs key once in Settings → Jarvis''s voice.');
       if Fallos <> '' then
-        WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + 'No se ha podido: ' + Fallos + '. Jarvis funciona sin eso; puedes volver a abrir el instalador para reintentarlo (detalles en instalacion.log).';
+        WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + T('No se ha podido: ', 'Couldn''t do: ') + Fallos + T('. Jarvis funciona sin eso; puedes volver a abrir el instalador para reintentarlo (detalles en instalacion.log).', '. Jarvis works without it; you can open the installer again to retry (details in instalacion.log).');
     end;
   end;
 end;
@@ -319,22 +343,22 @@ begin
   Result := True;
   if (CurPageID = PagClaves.ID) and (Modo = MODO_GRATIS) and
      (Trim(PagClaves.Values[0]) = '') and (Trim(PagClaves.Values[1]) = '') then
-    Result := MsgBox('Sin claves de Groq ni de Gemini, todo lo hará la IA de tu PC: funciona, pero es más lenta y se lía más con tareas largas.' + #13#10#13#10 + '¿Seguir así?', mbConfirmation, MB_YESNO) = IDYES;
+    Result := MsgBox(T('Sin claves de Groq ni de Gemini, todo lo hará la IA de tu PC: funciona, pero es más lenta y se lía más con tareas largas.', 'Without Groq or Gemini keys, your PC''s AI will do everything: it works, but it''s slower and gets confused more with long tasks.') + #13#10#13#10 + T('¿Seguir así?', 'Continue anyway?'), mbConfirmation, MB_YESNO) = IDYES;
 end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 var
   S: String;
 begin
-  S := 'Tu IA:' + NewLine + Space + NombreMotor(Motor) + NewLine;
-  if (Motor <> 'groq') and (Trim(PagClaves.Values[0]) <> '') then S := S + Space + 'Groq de reserva' + NewLine;
-  if (Motor <> 'gemini') and (Trim(PagClaves.Values[1]) <> '') then S := S + Space + 'Gemini de reserva' + NewLine;
-  S := S + NewLine + 'Se instala:' + NewLine + Space + 'Jarvis y Python (si no lo tienes)' + NewLine;
-  if Motor = 'claude_code' then S := S + Space + 'Claude Code (luego inicias sesión con tu cuenta)' + NewLine;
-  if Motor = 'codex' then S := S + Space + 'Codex y Node.js (luego inicias sesión con tu cuenta de ChatGPT)' + NewLine;
-  if IaDelPc then S := S + Space + 'Ollama, la IA de tu PC' + NewLine;
-  if Extra(EXTRA_WHISPER) then S := S + Space + 'Whisper, para oírte en tu PC' + NewLine;
-  if Extra(EXTRA_VOZ) then S := S + Space + 'La voz de Jarvis en tu PC' + NewLine;
+  S := T('Tu IA:', 'Your AI:') + NewLine + Space + NombreMotor(Motor) + NewLine;
+  if (Motor <> 'groq') and (Trim(PagClaves.Values[0]) <> '') then S := S + Space + T('Groq de reserva', 'Groq as backup') + NewLine;
+  if (Motor <> 'gemini') and (Trim(PagClaves.Values[1]) <> '') then S := S + Space + T('Gemini de reserva', 'Gemini as backup') + NewLine;
+  S := S + NewLine + T('Se instala:', 'Will be installed:') + NewLine + Space + T('Jarvis y Python (si no lo tienes)', 'Jarvis and Python (if you don''t have it)') + NewLine;
+  if Motor = 'claude_code' then S := S + Space + T('Claude Code (luego inicias sesión con tu cuenta)', 'Claude Code (you sign in with your account afterwards)') + NewLine;
+  if Motor = 'codex' then S := S + Space + T('Codex y Node.js (luego inicias sesión con tu cuenta de ChatGPT)', 'Codex and Node.js (you sign in with your ChatGPT account afterwards)') + NewLine;
+  if IaDelPc then S := S + Space + T('Ollama, la IA de tu PC', 'Ollama, your PC''s AI') + NewLine;
+  if Extra(EXTRA_WHISPER) then S := S + Space + T('Whisper, para oírte en tu PC', 'Whisper, to hear you on your PC') + NewLine;
+  if Extra(EXTRA_VOZ) then S := S + Space + T('La voz de Jarvis en tu PC', 'Jarvis''s voice on your PC') + NewLine;
   S := S + NewLine + MemoDirInfo + NewLine;
   if MemoTasksInfo <> '' then S := S + NewLine + MemoTasksInfo + NewLine;
   Result := S;
@@ -364,7 +388,7 @@ var
   Orden: String;
 begin
   WizardForm.StatusLabel.Caption := Titulo;
-  WizardForm.FilenameLabel.Caption := 'Puede tardar unos minutos. Los detalles quedan en instalacion.log.';
+  WizardForm.FilenameLabel.Caption := T('Puede tardar unos minutos. Los detalles quedan en instalacion.log.', 'It may take a few minutes. Details are kept in instalacion.log.');
   Orden := '-NoProfile -ExecutionPolicy Bypass -File instalar.ps1 -Paso ' + Paso + Parametros;
   if Visible then
     { Pasos en los que hay que iniciar sesión: se ve su ventana }
@@ -395,12 +419,12 @@ begin
   M := Motor;
   WizardForm.ProgressGauge.Style := npbstMarquee;
 
-  if not EjecutarPaso('python', 'Preparando Python', '', False) or
-     not EjecutarPaso('librerias', 'Instalando las librerías de Jarvis', '', False) then begin
+  if not EjecutarPaso('python', T('Preparando Python', 'Preparing Python'), '', False) or
+     not EjecutarPaso('librerias', T('Instalando las librerías de Jarvis', 'Installing Jarvis''s libraries'), '', False) then begin
     FalloGrave := True;
     if not EsActualizacion then
-    MsgBox('No se ha podido instalar lo básico de Jarvis. Comprueba que tienes internet y vuelve a abrir el instalador.' + #13#10 +
-           'Los detalles están en instalacion.log, en la carpeta de Jarvis.', mbError, MB_OK);
+    MsgBox(T('No se ha podido instalar lo básico de Jarvis. Comprueba que tienes internet y vuelve a abrir el instalador.', 'Jarvis''s basics couldn''t be installed. Check your internet connection and open the installer again.') + #13#10 +
+           T('Los detalles están en instalacion.log, en la carpeta de Jarvis.', 'Details are in instalacion.log, in the Jarvis folder.'), mbError, MB_OK);
     Exit;
   end;
   if EsActualizacion then begin
@@ -410,9 +434,13 @@ begin
 
   Opciones := '';
   if IaDelPc then begin
-    if EjecutarPaso('ollama', 'Instalando la IA de tu PC y descargando su modelo (varios GB)', '', False) then begin
+    if EjecutarPaso('ollama', T('Instalando la IA de tu PC y descargando su modelo (varios GB)', 'Installing your PC''s AI and downloading its model (several GB)'), '', False) then begin
       if Extra(EXTRA_IA_PC) then Opciones := 'ia_local';
     end;
+  end;
+  if ActiveLanguage = 'en' then begin
+    if Opciones <> '' then Opciones := Opciones + ',';
+    Opciones := Opciones + 'ingles';
   end;
   if (M = 'claude_code') and not Extra(EXTRA_CHROME) then begin
     if Opciones <> '' then Opciones := Opciones + ',';
@@ -432,21 +460,21 @@ begin
     SaveStringsToUTF8File(ExpandConstant('{app}\claves_nuevas.txt'), Claves, False);
     Parametros := Parametros + ' -ArchivoClaves claves_nuevas.txt';
   end;
-  EjecutarPaso('ajustes', 'Guardando lo que has elegido', Parametros, False);
+  EjecutarPaso('ajustes', T('Guardando lo que has elegido', 'Saving your choices'), Parametros, False);
   DeleteFile(ExpandConstant('{app}\claves_nuevas.txt'));
 
   if M = 'claude_code' then begin
     if Extra(EXTRA_CHROME) then Parametros := ' -Opciones chrome_claude' else Parametros := '';
-    EjecutarPaso('claude', 'Preparando Claude: inicia sesión en la ventana que se abre', Parametros, True);
+    EjecutarPaso('claude', T('Preparando Claude: inicia sesión en la ventana que se abre', 'Preparing Claude: sign in in the window that opens'), Parametros, True);
   end
   else if M = 'codex' then
-    EjecutarPaso('codex', 'Preparando ChatGPT: inicia sesión en la ventana que se abre', '', True);
+    EjecutarPaso('codex', T('Preparando ChatGPT: inicia sesión en la ventana que se abre', 'Preparing ChatGPT: sign in in the window that opens'), '', True);
   if (M <> 'claude_code') or (N > 0) then
-    EjecutarPaso('navegador', 'Preparando Chrome para Jarvis (Node.js y Playwright)', '', False);
+    EjecutarPaso('navegador', T('Preparando Chrome para Jarvis (Node.js y Playwright)', 'Preparing Chrome for Jarvis (Node.js and Playwright)'), '', False);
   if Extra(EXTRA_WHISPER) then
-    EjecutarPaso('whisper', 'Instalando Whisper para oírte en tu PC', '', False);
+    EjecutarPaso('whisper', T('Instalando Whisper para oírte en tu PC', 'Installing Whisper to hear you on your PC'), '', False);
   if Extra(EXTRA_VOZ) then
-    EjecutarPaso('voz', 'Instalando la voz de Jarvis en tu PC (unos 5 GB: es lo que más tarda)', '', False);
+    EjecutarPaso('voz', T('Instalando la voz de Jarvis en tu PC (unos 5 GB: es lo que más tarda)', 'Installing Jarvis''s voice on your PC (about 5 GB: this takes the longest)'), '', False);
 
   DeleteFile(ExpandConstant('{app}\paso.cmd'));
   WizardForm.ProgressGauge.Style := npbstNormal;
@@ -478,7 +506,7 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if (CurUninstallStep = usPostUninstall) and DirExists(ExpandConstant('{app}')) then
-    if MsgBox('¿Borrar también tus ajustes, tus claves y lo que Jarvis recuerda?' + #13#10 +
-              'Si vas a volver a instalarlo, di que no y lo encontrarás todo igual.', mbConfirmation, MB_YESNO) = IDYES then
+    if MsgBox(T('¿Borrar también tus ajustes, tus claves y lo que Jarvis recuerda?', 'Also delete your settings, your keys and what Jarvis remembers?') + #13#10 +
+              T('Si vas a volver a instalarlo, di que no y lo encontrarás todo igual.', 'If you''re going to reinstall it, say no and you''ll find everything as it was.'), mbConfirmation, MB_YESNO) = IDYES then
       DelTree(ExpandConstant('{app}'), True, True, True);
 end;

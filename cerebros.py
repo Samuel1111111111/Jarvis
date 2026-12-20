@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 import acciones
+import ingles
 import secretos
 import plataforma
 from ajustes import DATOS, normalizar
@@ -285,6 +286,11 @@ Normas para "respuesta" (se lee en voz alta):
 - El reconocimiento de voz comete errores: interpreta lo que quiso decir
   (p. ej. "xarxes locals", "charges locales" o "redes locales" es el atajo del Moodle de Xarxes Locals)."""
     trato = " ".join((config.get("tratamiento") or "").split())
+    if ingles.ACTIVO:
+        texto = texto.replace("- En el idioma del usuario (normalmente español; si habla en catalán, en catalán).",
+                              "- SIEMPRE en inglés: el usuario habla inglés (también \"explicacion\" y lo que "
+                              "recuerdes, en inglés). Inglés natural, de mayordomo británico.")
+        trato = {"señor": "sir", "señora": "madam"}.get(trato.lower(), trato)
     if trato:
         texto += (f"\n- Llámale «{trato}» de vez en cuando (al saludar o al confirmar algo importante), nunca en cada"
                   " frase: sería una parodia. Con el tono de Jarvis: educado, tranquilo y con un humor seco.")
@@ -421,6 +427,10 @@ def gasto_dicho(fila: dict | None, ca: bool = False) -> str:
     leidos, escritos = fila["tokens_leidos"], fila["tokens_escritos"]
     cache = round(100 * fila["de_cache"] / leidos) if leidos else 0
     miles = lambda n: f"{n:,}".replace(",", ".")  # 107.420, como se escribe en español y en catalán
+    if ingles.ACTIVO:
+        pasos = f" in {fila['pasos']} steps" if fila["pasos"] else ""
+        return (f"The last task{pasos} used {fila['tokens_leidos']:,} tokens read ({cache}% from cache) and "
+                f"{escritos:,} written, with {fila['modelo']}.")
     if ca:
         pasos = f" en {fila['pasos']} passos" if fila["pasos"] else ""
         return (f"L'última tasca{pasos} va gastar {miles(leidos)} tokens llegits (el {cache} % de memòria cau) i "

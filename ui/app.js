@@ -145,10 +145,10 @@ function ponerEstado(nuevo) {
   estado = ESTADOS[nuevo] ? nuevo : "esperando";
   document.body.dataset.estado = estado;
   const info = ESTADOS[estado];
-  $("estado-texto").textContent = info.pill;
-  $("estado-centro").textContent = info.pill;
+  $("estado-texto").textContent = Ingles.traducir(info.pill);
+  $("estado-centro").textContent = Ingles.traducir(info.pill);
   if (estado === "hablando" && antes !== "hablando") descifrar($("frase"), ultimaRespuesta);
-  else ponerFrase(info.frase ?? ultimaRespuesta);
+  else ponerFrase(info.frase == null ? ultimaRespuesta : Ingles.traducir(info.frase));
   nucleo?.ponerEstado(estado);
   $("btn-pausa").title = estado === "pausado" ? "Reanudar" : "Pausar (no escuchar)";
   $("btn-micro").classList.toggle("activo", estado === "escuchando");
@@ -404,8 +404,8 @@ window.jarvis = {
 /* ------------------------------------------------------------ reloj y equipo */
 function reloj() {
   const ahora = new Date();
-  $("hora").textContent = ahora.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
-  const fecha = ahora.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+  $("hora").textContent = ahora.toLocaleTimeString(Ingles.locale, { hour: "2-digit", minute: "2-digit" });
+  const fecha = ahora.toLocaleDateString(Ingles.locale, { weekday: "long", day: "numeric", month: "long" });
   $("fecha").textContent = fecha.charAt(0).toUpperCase() + fecha.slice(1);
 }
 
@@ -561,6 +561,7 @@ function botonQuitar(titulo, alPulsar) {
 
 const LETRAS_DIAS = ["L", "M", "X", "J", "V", "S", "D"];
 const NOMBRES_DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+const LETRAS_DAYS = ["M", "T", "W", "T", "F", "S", "S"];  // en inglés
 
 function filaRutina(nombre = "", pasos = "", horario = null) {
   const fila = document.createElement("div");
@@ -583,7 +584,7 @@ function filaRutina(nombre = "", pasos = "", horario = null) {
   const marcados = new Set(horario ? horario.dias : [0, 1, 2, 3, 4, 5, 6]);
   LETRAS_DIAS.forEach((letra, i) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = letra; b.dataset.dia = i;
+    b.type = "button"; b.textContent = Ingles.activo ? LETRAS_DAYS[i] : letra; b.dataset.dia = i;
     b.title = NOMBRES_DIAS[i]; b.setAttribute("aria-label", NOMBRES_DIAS[i]);
     b.setAttribute("aria-pressed", marcados.has(i) ? "true" : "false");
     b.onclick = () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
@@ -615,7 +616,7 @@ function ponerContadorAhorro(ahorro) {
   const total = Object.values(h).reduce((a, b) => a + b, 0);
   if (!total) { $("contador-ahorro").textContent = "Hoy todavía no me has pedido nada."; return; }
   const partes = [[h.sin_ia, "sin IA"], [h.local, "con la IA de tu PC"], [h.ligero, "con un modelo más ligero"],
-    [h.reserva, "con una IA de reserva"], [h.completo, "con tu IA al completo"]].filter(([n]) => n).map(([n, t]) => `${n} ${t}`);
+    [h.reserva, "con una IA de reserva"], [h.completo, "con tu IA al completo"]].filter(([n]) => n).map(([n, t]) => `${n} ${Ingles.traducir(t)}`);
   const ahorradas = (h.sin_ia || 0) + (h.local || 0) + (h.ligero || 0) + (h.reserva || 0);
   $("contador-ahorro").textContent = `Hoy: ${partes.join(" · ")}. Has ahorrado ${ahorradas} de ${total} (${Math.round(100 * ahorradas / total)} %).`;
 }
@@ -665,6 +666,10 @@ function alCambiarOido() {
 
 function alCambiarIdioma() {
   const ambos = $("idioma").value === "es-ca";
+  if ($("idioma").value.startsWith("en")) {
+    $("ayuda-idioma").textContent = "Háblale en inglés: te contesta en inglés, con la voz británica de Microsoft. La ventana se pone en inglés al guardar.";
+    return;
+  }
   $("ayuda-idioma").textContent = !ambos ? "" : $("oido-motor").value === "whisper"
     ? "Háblale en castellano o en catalán: te contesta en el mismo. En catalán habla con la voz catalana de Microsoft."
     : "Háblale en castellano o en catalán: Google escucha en los dos a la vez y Jarvis se queda con la frase que tiene sentido. Te contesta en el mismo idioma.";
@@ -728,7 +733,7 @@ function resultadoPrueba(r) {
 
 function pintarPasoEnsenar() {
   const { frases, con_jarvis, n } = ensenando;
-  $("ensenar-paso").textContent = `${n + 1} de ${frases.length}`
+  $("ensenar-paso").textContent = `${n + 1} ${Ingles.activo ? "of" : "de"} ${frases.length}`
     + (con_jarvis[n] ? " · Pulsa Grabar y dilo como le hablas normalmente" : " · Ahora una frase sin «Jarvis», normal");
   $("ensenar-frase").textContent = con_jarvis[n] ? `«${frases[n]}»` : frases[n];
   $("ensenar-progreso").style.width = `${(100 * n) / frases.length}%`;
@@ -1057,6 +1062,7 @@ async function guardarAjustes() {
     }
     return;
   }
+  if (!!r.ingles !== Ingles.activo) Ingles.activar(!!r.ingles, r.ingles ? await api.traducciones() : null);
   document.body.dataset.tema = $("tema").value;
   ponerEfectos3d($("efectos-3d").checked);
   ponerPalabra($("detector-local").checked);
@@ -1077,6 +1083,7 @@ async function guardarAjustes() {
 async function iniciar() {
   api = window.pywebview.api;
   const inicial = await api.estado_inicial();
+  if (inicial.ingles) Ingles.activar(true, await api.traducciones());
   document.body.dataset.tema = inicial.tema || "azul";
   ponerEfectos3d(inicial.efectos_3d);
   ponerCompleta(inicial.pantalla_completa);

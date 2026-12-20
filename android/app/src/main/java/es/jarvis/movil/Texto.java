@@ -59,7 +59,8 @@ final class Texto {
         String n = " " + normalizar(texto) + " ";
         for (String p : new String[]{" en el pc ", " en mi pc ", " del pc ", " al pc ", " el pc ", " en el ordenador ",
                 " del ordenador ", " al ordenador ", " en el portatil ", " a l'ordinador ", " de l'ordinador ",
-                " al meu pc ", " a l'ordinador ", " l'ordinador ", " el meu pc ", " en la tele del pc "}) {
+                " al meu pc ", " a l'ordinador ", " l'ordinador ", " el meu pc ", " en la tele del pc ",
+                " on the pc ", " on my pc ", " on the computer ", " on my computer ", " on the laptop ", " on my laptop "}) {
             if (n.contains(p)) return true;
         }
         return false;

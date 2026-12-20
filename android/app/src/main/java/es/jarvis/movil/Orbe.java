@@ -24,7 +24,7 @@ final class Orbe extends View {
         super(c);
         linea.setStyle(Paint.Style.STROKE);
         linea.setStrokeCap(Paint.Cap.ROUND);
-        setContentDescription("Hablar con Jarvis");
+        setContentDescription(En.t("Hablar con Jarvis"));
     }
 
     void ponerEstado(int e) {

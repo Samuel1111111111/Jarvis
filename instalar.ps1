@@ -6,7 +6,7 @@ param(
     [string]$Paso = "",
     [string]$Motor = "",
     [string]$ModeloPc = "",
-    [string]$Opciones = "",       # separadas por comas: ia_local, sin_chrome, chrome_claude
+    [string]$Opciones = "",       # separadas por comas: ia_local, sin_chrome, chrome_claude, ingles
     [string]$ArchivoClaves = ""   # archivo con «motor=clave» en cada línea; se borra nada más leerlo
 )
 $ErrorActionPreference = "Stop"
@@ -148,6 +148,7 @@ function PasoAjustes {
         if ($Motor -eq "ollama") { $codigo += "; c['modelos']['ollama'] = '$modelo'" }
     }
     if ($lista -contains "sin_chrome") { $codigo += "; c['usar_chrome'] = False" }
+    if ($lista -contains "ingles") { $codigo += "; c['idioma'] = 'en-US'" }  # el instalador iba en inglés
     Guardar $codigo
     if ($ArchivoClaves -and (Test-Path $ArchivoClaves)) {
         foreach ($linea in Get-Content $ArchivoClaves -Encoding UTF8) {

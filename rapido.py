@@ -9,6 +9,7 @@ import time
 
 import acciones
 import idioma
+import ingles
 from ajustes import normalizar
 
 DIAS, MESES = idioma.DIAS["es"], idioma.MESES["es"]
@@ -42,6 +43,8 @@ _MULTIMEDIA = [
 _RESPUESTAS = {"subir_volumen": ("Subido.", "Apujat."), "bajar_volumen": ("Bajado.", "Abaixat."),
                "silenciar": ("Hecho.", "Fet."), "play_pausa": ("Hecho.", "Fet."),
                "siguiente": ("Siguiente.", "Següent."), "anterior": ("Anterior.", "Anterior.")}
+_RESPUESTAS_EN = {"subir_volumen": "Volume up.", "bajar_volumen": "Volume down.", "silenciar": "Done.",
+                  "play_pausa": "Done.", "siguiente": "Next.", "anterior": "Previous."}
 
 
 def _limpiar(orden: str) -> str:
@@ -64,7 +67,9 @@ def orden_directa(orden: str, ca: bool = False) -> str | None:
     for patron, accion in _MULTIMEDIA:
         if patron.match(o):
             resultado = acciones.control_multimedia(accion)
-            return _RESPUESTAS[accion][ca] if not resultado.startswith("Error") else resultado.removeprefix("Error: ")
+            if resultado.startswith("Error"):
+                return resultado.removeprefix("Error: ")
+            return _RESPUESTAS_EN[accion] if ingles.ACTIVO else _RESPUESTAS[accion][ca]
     directa = acciones.accion_directa(o)
     if directa and directa["tipo"] in ("abrir_atajo", "abrir_aplicacion", "abrir_web"):
         resultado = acciones.ACCIONES[directa["tipo"]](directa)

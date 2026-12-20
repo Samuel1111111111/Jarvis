@@ -2,7 +2,7 @@
 
 # JARVIS
 
-### El asistente de voz de Iron Man, para Windows, Mac, Linux y Android. En Español y en Català.
+### El asistente de voz de Iron Man, para Windows, Mac, Linux y Android. En Español, Català y English.
 
 Le hablas y hace cosas en tu PC: entra en webs con tu sesión iniciada, usa tus programas, maneja tus archivos,
 te avisa, te pone música… Con tu plan de Claude o de ChatGPT, o **totalmente gratis**.
@@ -19,7 +19,7 @@ te avisa, te pone música… Con tu plan de Claude o de ChatGPT, o **totalmente 
 ![Windows, Mac y Linux](https://img.shields.io/badge/Windows%20%7C%20Mac%20%7C%20Linux-0078D6?logo=windows&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 
-**[English](#in-english) · [Català](#en-català) · [Novedades](NOVEDADES.md) · [Instalar](#instalar)**
+**[English](README.en.md) · [Català](#en-català) · [Novedades](NOVEDADES.md) · [Instalar](#instalar)**
 
 ![Jarvis esperando una orden](docs/captura.png)
 
@@ -37,7 +37,7 @@ te avisa, te pone música… Con tu plan de Claude o de ChatGPT, o **totalmente 
 | **Gratis si quieres** | Groq, Gemini u Ollama, y te oye y habla en tu PC. Con Claude o ChatGPT usa tu plan, sin pagar más. |
 | **Gasta lo mínimo** | La hora, recordatorios, el tiempo, tu música, Wikipedia, apagar el PC… sin IA. Lo demás, con el modelo justo. |
 | **Dictado gratis** | «Jarvis, dicta» y lo que digas se escribe en cualquier programa, con puntos y comas. Sin IA. |
-| **Castellano y catalán** | A la vez: te contesta en el que le hables. |
+| **Castellano, catalán e inglés** | Castellano y catalán a la vez (te contesta en el que le hables), o todo en inglés. |
 | **En tu sistema** | Windows (un `.exe` con asistente), Mac (`.dmg`), Ubuntu (`.deb`) y Fedora (`.rpm`). Python incluido. |
 | **Y en el móvil** | La app de Android usa la IA de tu PC por la wifi de casa (cifrado), o Groq/Gemini gratis. |
 | **Con cuidado** | Pregunta antes de lo que no se puede deshacer y la IA no puede abrir tus claves ni contraseñas. |
@@ -634,7 +634,7 @@ Botón de la rueda (arriba a la derecha):
   suelo se mueven, todo sigue un poco al ratón y se mece mientras Jarvis habla. Si el ordenador va justo o te
   mareas, apágalo: la bola sigue en 3D, pero lo demás se queda plano y quieto. (Si tu sistema
   tiene activado *reducir movimiento*, Jarvis lo respeta.)
-- **Idioma**: español, catalán, los dos a la vez (te contesta en el que le hables) o inglés.
+- **Idioma**: español, catalán, los dos a la vez (te contesta en el que le hables) o inglés (la ventana entera se pone en inglés y habla con voz británica; ver [README.en.md](README.en.md)).
 - **Atajos**: tus webs con nombre. Por ejemplo, «moodle xarxes locals» con la dirección del curso.
   Jarvis las entiende aunque lo digas distinto («el Moodle de redes locales»).
 
@@ -771,31 +771,13 @@ Para probarlo sin micrófono ni ventana: `.venv\Scripts\python jarvis.py --texto
 
 ## In English
 
-**JARVIS is an Iron Man–style voice assistant for Windows, macOS, Linux (Ubuntu, Fedora) and Android.** The app and docs are in Spanish, and it
-understands **Spanish and Catalan at the same time** (it can also be set to English). Talk to it and it acts
-on your PC: it browses with your logged-in Chrome, uses any program by looking at the screen and moving the
-mouse and keyboard, manages your files, sets reminders, plays your music and more.
+**JARVIS now works fully in English** — the app window, the voice commands, dictation, the installer and the
+Android app. The complete English guide is in **[README.en.md](README.en.md)**.
 
-- **Your choice of AI**: your **Claude Pro/Max** or **ChatGPT** subscription (through Claude Code or Codex, no
-  API key, no extra cost), or **free**: Groq, Gemini or a local Ollama model.
-- **Cheap by design**: simple commands (time, volume, reminders, weather, music, Wikipedia, shutdown…) run
-  without any AI; easy questions can go to a local model; harder ones get a model picked by difficulty; if
-  your quota runs out, it switches to a free AI.
-- **Voice**: Whisper speech recognition on your PC, a custom British-butler voice (local or ElevenLabs) or free
-  Microsoft voices. Optional on-device «Jarvis» wake word (Spanish, Catalan and English; custom model) and a global push-to-talk key.
-- **Dictation**: say «Jarvis, dicta» and everything you say is typed wherever your cursor is, with punctuation
-  and filler words removed, no AI needed (Spanish and Catalan).
-- **Careful**: it asks before anything irreversible, and the AI can't open files holding keys or passwords.
-- **Install**: Windows: [Jarvis-Instalador.exe](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Instalador.exe) (a wizard that installs
-  everything, Python included, no admin rights). Mac: [Jarvis-Mac.dmg](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Mac.dmg) (Apple Silicon) or
-  [Jarvis-Mac-Intel.dmg](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Mac-Intel.dmg); unsigned, so allow it in *System Settings → Privacy &
-  Security → Open Anyway*. Linux: [Jarvis-Ubuntu.deb](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Ubuntu.deb) or
-  [Jarvis-Fedora.rpm](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Fedora.rpm); screen/keyboard control needs an Xorg session.
-- **Android**: [Jarvis-Android.apk](https://github.com/Samuel1111111111/Jarvis/releases/latest/download/Jarvis-Android.apk) handles phone
-  commands (alarms, timers, calls, WhatsApp, music, flashlight, apps) without AI and asks your PC's Jarvis over
-  your home Wi-Fi (encrypted and authenticated with a 12-character pairing code), or Groq/Gemini for free.
-
-Issues and pull requests in English are welcome. MIT licensed.
+In short: an Iron Man–style voice assistant for Windows, macOS, Linux and Android that acts on your PC (Chrome
+with your accounts, any program, your files), with your **Claude** or **ChatGPT** plan or **free** (Groq, Gemini,
+Ollama). Simple commands run without any AI. To switch: *Settings → Language → English* (it starts in English by
+itself if your computer or phone is in English). Issues and pull requests in English are welcome. MIT licensed.
 
 ## En català
 

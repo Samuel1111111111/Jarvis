@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle guardado) {
         super.onCreate(guardado);
         datos = new Datos(this);
+        En.activo = datos.idioma().equals("en");
         acciones = new Acciones(this);
         montar();
         voz = new TextToSpeech(this, estado -> {
@@ -89,7 +90,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        estadoTexto.setText(queCerebro());
+        boolean ingles = datos.idioma().equals("en");
+        if (ingles != En.activo) {  // ha cambiado el idioma en Ajustes: se vuelve a montar la pantalla
+            En.activo = ingles;
+            recreate();
+            return;
+        }
+        estadoTexto.setText(En.t(queCerebro()));
     }
 
     @Override
@@ -121,7 +128,7 @@ public class MainActivity extends Activity {
         cabeza.addView(titulos, new LinearLayout.LayoutParams(0, -2, 1));
         TextView ajustes = Estilo.texto(this, "⚙", 26, Estilo.ACENTO);
         ajustes.setPadding(m, m / 2, 0, m / 2);
-        ajustes.setContentDescription("Ajustes");
+        ajustes.setContentDescription(En.t("Ajustes"));
         ajustes.setOnClickListener(v -> startActivity(new Intent(this, AjustesActivity.class)));
         cabeza.addView(ajustes);
         raiz.addView(cabeza);
@@ -148,14 +155,14 @@ public class MainActivity extends Activity {
             else escuchar();
         });
         raiz.addView(orbe, new LinearLayout.LayoutParams(-1, Estilo.dp(this, 210)));
-        ayuda = Estilo.texto(this, "Toca la bola y habla", 13, Estilo.SUAVE);
+        ayuda = Estilo.texto(this, En.t("Toca la bola y habla"), 13, Estilo.SUAVE);
         ayuda.setGravity(Gravity.CENTER);
         raiz.addView(ayuda, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout fila = new LinearLayout(this);
         fila.setGravity(Gravity.CENTER_VERTICAL);
         fila.setPadding(0, m / 2, 0, 0);
-        escribir = Estilo.campo(this, "O escríbele…", false);
+        escribir = Estilo.campo(this, En.t("O escríbele…"), false);
         escribir.setImeOptions(EditorInfo.IME_ACTION_SEND);
         escribir.setOnEditorActionListener((v, accion, e) -> {
             if (accion == EditorInfo.IME_ACTION_SEND || (e != null && e.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
@@ -167,7 +174,7 @@ public class MainActivity extends Activity {
         fila.addView(escribir, new LinearLayout.LayoutParams(0, -2, 1));
         TextView enviar = Estilo.texto(this, "➤", 24, Estilo.ACENTO);
         enviar.setPadding(m, 0, m / 2, 0);
-        enviar.setContentDescription("Enviar");
+        enviar.setContentDescription(En.activo ? "Send" : "Enviar");
         enviar.setOnClickListener(v -> enviarEscrito());
         fila.addView(enviar);
         raiz.addView(fila);
@@ -186,6 +193,7 @@ public class MainActivity extends Activity {
 
     private void mensaje(boolean tuyo, String texto) {
         if (texto == null || texto.trim().isEmpty()) return;
+        if (!tuyo) texto = En.t(texto);
         TextView v = Estilo.texto(this, texto, 16, Estilo.TEXTO);
         int m = Estilo.dp(this, 12);
         v.setPadding(m, m * 2 / 3, m, m * 2 / 3);
@@ -203,7 +211,7 @@ public class MainActivity extends Activity {
     private void ponerEstado(int e, String texto) {
         estado = e;
         orbe.ponerEstado(e);
-        ayuda.setText(texto);
+        ayuda.setText(En.t(texto));
     }
 
     private String queCerebro() {
@@ -219,7 +227,10 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ oír
 
-    private String idiomaOido() { return datos.idioma().equals("ca") ? "ca-ES" : "es-ES"; }
+    private String idiomaOido() {
+        String idioma = datos.idioma();
+        return idioma.equals("ca") ? "ca-ES" : idioma.equals("en") ? "en-US" : "es-ES";
+    }
 
     void escuchar() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -311,7 +322,7 @@ public class MainActivity extends Activity {
 
     private boolean enCatalan(String texto) {
         String idioma = datos.idioma();
-        return idioma.equals("ca") || (idioma.equals("es-ca") && Texto.esCatalan(texto));
+        return idioma.equals("ca") || (idioma.equals("es-ca") && Texto.esCatalan(texto));  // en inglés: false
     }
 
     void atender(String dicho) {
@@ -332,7 +343,7 @@ public class MainActivity extends Activity {
             return;
         }
         pensando = true;
-        ponerEstado(Orbe.PENSANDO, ca ? "Pensant…" : "Pensando…");
+        ponerEstado(Orbe.PENSANDO, ca ? "Pensant…" : "Pensando…");  // En.t lo pasa al inglés
         trabajo.execute(() -> {
             Object[] respuesta = pensar(orden, ca);
             principal.post(() -> {
@@ -409,7 +420,7 @@ public class MainActivity extends Activity {
 
     private String preguntarPc(String orden, boolean ca) throws Exception {
         Enlace e = new Enlace(datos.s("pc_codigo"), datos.s("pc_ip"), datos.p.getInt("pc_puerto", Enlace.PUERTO));
-        JSONObject pregunta = new JSONObject().put("tipo", "orden").put("orden", orden).put("lengua", ca ? "ca" : "es")
+        JSONObject pregunta = new JSONObject().put("tipo", "orden").put("orden", orden).put("lengua", ca ? "ca" : En.activo ? "en" : "es")
                 .put("movil", Build.MODEL);
         JSONObject r;
         try {
@@ -434,14 +445,16 @@ public class MainActivity extends Activity {
             ponerEstado(Orbe.ESPERANDO, "Toca la bola y habla");
             return;
         }
+        texto = En.t(texto);
         mensaje(false, texto);
         if (!vozLista) {
             ponerEstado(Orbe.ESPERANDO, "Toca la bola y habla");
             return;
         }
-        Locale lengua = ca ? new Locale("ca", "ES") : new Locale("es", "ES");
+        Locale lengua = ca ? new Locale("ca", "ES") : En.activo ? Locale.UK : new Locale("es", "ES");
         int r = voz.setLanguage(lengua);
-        if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) voz.setLanguage(new Locale("es", "ES"));
+        if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED)
+            voz.setLanguage(En.activo ? Locale.US : new Locale("es", "ES"));
         voz.setSpeechRate(datos.velocidad() / 100f);
         ponerEstado(Orbe.HABLANDO, "Toca para que calle");
         Bundle b = new Bundle();
@@ -511,7 +524,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (version == null || version.isEmpty() || enlace.isEmpty() || !esMasNueva(version, actual)) return;
-        aviso.setText("Hay una versión nueva de Jarvis (" + version + "). Toca aquí para descargarla.");
+        aviso.setText(En.t("Hay una versión nueva de Jarvis (" + version + "). Toca aquí para descargarla."));
         aviso.setVisibility(View.VISIBLE);
         aviso.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(enlace))));
     }

@@ -15,7 +15,10 @@ final class Datos {
 
     boolean reserva() { return p.getBoolean("reserva", true); }  // sin PC, usar Groq/Gemini si hay clave
 
-    String idioma() { return p.getString("idioma", "es"); }  // es, ca o es-ca
+    /** es, ca, es-ca o en. Sin elegir: el del móvil (en inglés si el móvil está en inglés). */
+    String idioma() {
+        return p.getString("idioma", java.util.Locale.getDefault().getLanguage().equals("en") ? "en" : "es");
+    }
 
     int velocidad() { return p.getInt("velocidad", 100); }
 

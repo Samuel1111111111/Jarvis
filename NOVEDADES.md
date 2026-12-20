@@ -3,6 +3,21 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.14.0
+
+- **Jarvis en inglés.** En *Ajustes → Idioma*, **English**:
+  - La ventana entera se pone en inglés (ajustes, paneles, avisos, la bandeja) y vuelve al español al cambiarlo.
+  - Te entiende en inglés: la hora, recordatorios («remind me in 10 minutes to…»), temporizadores, el tiempo,
+    tu música, notas, Wikipedia en inglés, apagar o bloquear el PC… sin gastar IA, igual que en castellano.
+  - La IA te contesta en inglés, de mayordomo británico, con la voz «Ryan» de Microsoft.
+  - Dictado en inglés: «comma», «period», «new paragraph», «question mark», «scratch that», «end dictation».
+  - Si el ordenador está en inglés, Jarvis empieza en inglés. El instalador de Windows va en inglés si Windows
+    lo está, y deja Jarvis en inglés.
+  - **La app de Android también**: órdenes del móvil en inglés («set an alarm for 7:30 am», «call mum», «turn on
+    the flashlight»…), la app en inglés y voz inglesa. Empieza en inglés si el móvil lo está.
+  - Guía completa en inglés: [README.en.md](README.en.md).
+- **Dictado**: «cierra interrogación» seguido de «nuevo párrafo» ya no se come el salto de línea.
+
 ## 1.13.1
 
 - **Gasta mucho menos plan de Claude en cosas sencillas.** Una pregunta tonta («¿qué tal estás?») leía unos

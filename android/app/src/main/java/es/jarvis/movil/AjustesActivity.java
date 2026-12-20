@@ -32,6 +32,7 @@ public class AjustesActivity extends Activity {
     protected void onCreate(Bundle guardado) {
         super.onCreate(guardado);
         datos = new Datos(this);
+        En.activo = datos.idioma().equals("en");
         ScrollView desliza = new ScrollView(this);
         desliza.setBackgroundColor(Estilo.FONDO);
         lista = new LinearLayout(this);
@@ -40,7 +41,7 @@ public class AjustesActivity extends Activity {
         lista.setPadding(m, m / 2, m, m * 2);
         desliza.addView(lista);
 
-        TextView cabeza = Estilo.texto(this, "Ajustes", 24, Estilo.TEXTO);
+        TextView cabeza = Estilo.texto(this, En.t("Ajustes"), 24, Estilo.TEXTO);
         cabeza.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         lista.addView(cabeza);
 
@@ -94,14 +95,23 @@ public class AjustesActivity extends Activity {
         // --- Idioma y voz
         lista.addView(Estilo.titulo(this, "Idioma y voz"));
         RadioGroup idiomas = new RadioGroup(this);
-        String[][] lenguas = {{"es", "Castellano"}, {"ca", "Català"}, {"es-ca", "Los dos (te contesta en el que le hables)"}};
+        String[][] lenguas = {{"es", "Castellano"}, {"ca", "Català"}, {"es-ca", "Los dos (te contesta en el que le hables)"},
+                {"en", "English"}};
         for (String[] l : lenguas) {
             RadioButton r = radio(l[1]);
             r.setTag(l[0]);
             idiomas.addView(r);
             if (l[0].equals(datos.idioma())) r.setChecked(true);
         }
-        idiomas.setOnCheckedChangeListener((g, id) -> datos.poner("idioma", String.valueOf(g.findViewById(id).getTag())));
+        idiomas.setOnCheckedChangeListener((g, id) -> {
+            String elegido = String.valueOf(g.findViewById(id).getTag());
+            datos.poner("idioma", elegido);
+            if (elegido.equals("en") != En.activo) {  // la pantalla, en el idioma nuevo
+                guardar();
+                En.activo = elegido.equals("en");
+                recreate();
+            }
+        });
         lista.addView(idiomas);
         trato = Estilo.campo(this, "Cómo quieres que te llame (p. ej. señor, o tu nombre)", false);
         trato.setText(datos.s("tratamiento"));
@@ -116,7 +126,7 @@ public class AjustesActivity extends Activity {
         barra.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean deUsuario) {
                 datos.p.edit().putInt("velocidad", p + 50).apply();
-                velocidad.setText("Velocidad de la voz: " + (p + 50) + " %");
+                velocidad.setText(En.t("Velocidad de la voz: " + (p + 50) + " %"));
             }
             @Override public void onStartTrackingTouch(SeekBar s) {}
             @Override public void onStopTrackingTouch(SeekBar s) {}
@@ -170,10 +180,10 @@ public class AjustesActivity extends Activity {
         guardar();
         String c = datos.s("pc_codigo");
         if (c.length() != 12) {
-            estadoPc.setText("El código tiene 12 letras y números. Míralo en el PC: Ajustes, «Jarvis en el móvil».");
+            estadoPc.setText(En.t("El código tiene 12 letras y números. Míralo en el PC: Ajustes, «Jarvis en el móvil»."));
             return;
         }
-        estadoPc.setText("Buscando tu PC…");
+        estadoPc.setText(En.t("Buscando tu PC…"));
         String ipEscrita = datos.s("pc_ip");
         new Thread(() -> {
             String texto;
@@ -199,7 +209,7 @@ public class AjustesActivity extends Activity {
                 texto = e.getMessage();
             }
             String t = texto;
-            principal.post(() -> estadoPc.setText(t));
+            principal.post(() -> estadoPc.setText(En.t(t)));
         }).start();
     }
 
@@ -212,14 +222,14 @@ public class AjustesActivity extends Activity {
     }
 
     private TextView ayuda(String t) {
-        TextView v = Estilo.texto(this, t, 13, Estilo.SUAVE);
+        TextView v = Estilo.texto(this, En.t(t), 13, Estilo.SUAVE);
         v.setPadding(0, Estilo.dp(this, 6), 0, Estilo.dp(this, 2));
         return v;
     }
 
     private RadioButton radio(String t) {
         RadioButton r = new RadioButton(this);
-        r.setText(t);
+        r.setText(En.t(t));
         r.setTextColor(Estilo.TEXTO);
         r.setTextSize(15);
         r.setButtonTintList(ColorStateList.valueOf(Estilo.ACENTO));
@@ -230,7 +240,7 @@ public class AjustesActivity extends Activity {
 
     private CheckBox check(String t, boolean marcado) {
         CheckBox c = new CheckBox(this);
-        c.setText(t);
+        c.setText(En.t(t));
         c.setTextColor(Estilo.TEXTO);
         c.setTextSize(15);
         c.setChecked(marcado);
@@ -240,7 +250,7 @@ public class AjustesActivity extends Activity {
     }
 
     private TextView enlace(String t, String destino) {
-        TextView v = Estilo.texto(this, t + "  ↗", 14, Estilo.ACENTO);
+        TextView v = Estilo.texto(this, En.t(t) + "  ↗", 14, Estilo.ACENTO);
         v.setPadding(0, Estilo.dp(this, 10), 0, Estilo.dp(this, 4));
         v.setOnClickListener(x -> {
             Intent i;

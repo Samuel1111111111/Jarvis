@@ -41,7 +41,7 @@ final class Estilo {
     }
 
     static TextView titulo(Context c, String t) {
-        TextView v = texto(c, t.toUpperCase(), 12, ACENTO);
+        TextView v = texto(c, En.t(t).toUpperCase(), 12, ACENTO);
         v.setLetterSpacing(0.18f);
         v.setTypeface(Typeface.DEFAULT_BOLD);
         v.setPadding(0, dp(c, 22), 0, dp(c, 6));
@@ -50,7 +50,7 @@ final class Estilo {
 
     static EditText campo(Context c, String pista, boolean secreto) {
         EditText e = new EditText(c);
-        e.setHint(pista);
+        e.setHint(En.t(pista));
         e.setTextColor(TEXTO);
         e.setHintTextColor(SUAVE);
         e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
@@ -62,7 +62,7 @@ final class Estilo {
     }
 
     static TextView boton(Context c, String t, boolean principal) {
-        TextView b = texto(c, t, 15, principal ? FONDO : ACENTO);
+        TextView b = texto(c, En.t(t), 15, principal ? FONDO : ACENTO);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setBackground(caja(c, principal ? ACENTO : 0x00000000, principal ? 0 : ACENTO, 22));
         b.setPadding(dp(c, 18), dp(c, 10), dp(c, 18), dp(c, 10));

@@ -359,9 +359,11 @@ class Nucleo3D {
     }
 
     if (montada >= 1) {
+      const ingles = typeof Ingles !== "undefined" && Ingles.activo;
       const datos = [`CPU ${Math.round(this.datos.cpu)}%`, `MEM ${Math.round(this.datos.ram)}%`,
-        this.estado === "hablando" ? `VOZ ${Math.round(this.nivel * 100)}` : this.estado.toUpperCase(),
-        new Date().toLocaleTimeString("es-ES")];
+        this.estado === "hablando" ? `${ingles ? "VOICE" : "VOZ"} ${Math.round(this.nivel * 100)}`
+          : (ingles ? Ingles.traducir(this.estado.charAt(0).toUpperCase() + this.estado.slice(1)) : this.estado).toUpperCase(),
+        new Date().toLocaleTimeString(ingles ? "en-GB" : "es-ES")];
       g.font = `${10.5 * this.dpr}px "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace`;
       g.textBaseline = "middle";
       datos.forEach((texto, i) => {

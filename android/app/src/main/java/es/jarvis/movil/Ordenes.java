@@ -216,6 +216,7 @@ final class Ordenes {
         String n = Texto.normalizar(Texto.sinJarvis(dicho));
         n = n.replaceAll("^(?:por favor|si us plau|sisplau|porfa) ", "").replaceAll(" (?:por favor|si us plau|sisplau|porfa)$", "");
         if (n.isEmpty() || Texto.esParaElPc(n)) return null;
+        if (En.activo) return entenderEn(n, dicho, ahora);
         Matcher m;
         if (PARAR.matcher(n).matches()) return new Resultado("", new Accion("parar", "", ""));
         if (HORA_P.matcher(n).matches()) {
@@ -272,6 +273,213 @@ final class Ordenes {
             String app = m.group(1).trim();
             if (app.split(" ").length > 4) return null;  // una frase larga: mejor que lo entienda la IA
             return new Resultado(t(ca, "Abro ", "Obro ") + app + ".", new Accion("abrir", app, ""));
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- en inglés
+
+    private static final Map<String, Integer> NUMEROS_EN = new HashMap<>();
+
+    static {
+        String[] palabras = {"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+                "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"};
+        for (int i = 0; i < palabras.length; i++) NUMEROS_EN.put(palabras[i], i);
+        NUMEROS_EN.put("a", 1);
+        NUMEROS_EN.put("an", 1);
+        NUMEROS_EN.put("thirty", 30);
+        NUMEROS_EN.put("forty", 40);
+        NUMEROS_EN.put("fifty", 50);
+        NUMEROS_EN.put("sixty", 60);
+        NUMEROS_EN.put("ninety", 90);
+    }
+
+    /** «25», «twenty five», «twenty-five», «an». -1 si no es un número. */
+    static int numeroEn(String texto) {
+        String n = texto.trim().replace('-', ' ');
+        if (n.matches("\\d{1,4}")) return Integer.parseInt(n);
+        int total = 0;
+        boolean alguno = false;
+        for (String p : n.split(" ")) {
+            if (p.isEmpty() || p.equals("and")) continue;
+            Integer v = p.matches("\\d{1,3}") ? Integer.valueOf(p) : NUMEROS_EN.get(p);
+            if (v == null) return -1;
+            total += v;
+            alguno = true;
+        }
+        return alguno ? total : -1;
+    }
+
+    private static final String NO_MINUTOS = "(?!(?:a\\.?m|p\\.?m|in|at|to|for|that|tonight)\\b)";
+    private static final Pattern HORA_EN = Pattern.compile(
+            "^(?:at |for )?(?:(half past|quarter past|quarter to) )?(\\d{1,2}|[a-z]+)"
+                    + "(?:[:.](\\d{2})| (o'?clock)| " + NO_MINUTOS + "([a-z]+(?:[ -][a-z]+)?|\\d{2}))?"
+                    + "(?: ?(a\\.?m\\.?|p\\.?m\\.?|in the morning|in the afternoon|in the evening|at night|tonight))?"
+                    + "(?: (?:to|for|that) (.+))?$");
+
+    /** {hora, minuto, resto} o null. «7», «7:30 am», «seven thirty pm», «half past six», «8 in the evening». */
+    static Object[] horaEn(String texto) {
+        Matcher m = HORA_EN.matcher(texto.trim());
+        if (!m.matches()) return null;
+        int h = numeroEn(m.group(2));
+        if (h < 0 || h > 24) return null;
+        int min = 0;
+        if (m.group(3) != null) min = Integer.parseInt(m.group(3));
+        else if (m.group(5) != null) min = numeroEn(m.group(5));
+        if (min < 0 || min > 59) return null;
+        String antes = m.group(1);
+        if (antes != null) {
+            if (antes.equals("half past")) min = 30;
+            else if (antes.equals("quarter past")) min = 15;
+            else { min = 45; h = h == 0 ? 23 : h - 1; }
+        }
+        String momento = m.group(6);
+        if (momento != null && h < 12) {
+            if (momento.startsWith("p") || momento.contains("afternoon") || momento.contains("evening")) h += 12;
+            else if ((momento.contains("night") || momento.equals("tonight")) && h >= 6) h += 12;
+        } else if (momento != null && h == 12 && momento.startsWith("a")) h = 0;
+        if (h == 24) h = 0;
+        return new Object[]{h, min, m.group(7) == null ? "" : m.group(7)};
+    }
+
+    private static final Pattern TROZO_EN = Pattern.compile(
+            "^(?:and )?(.+?) (seconds?|secs?|minutes?|mins?|hours?|hrs?)( and a half)?(?: |$)");
+
+    private static int duracionSolaEn(String texto) {
+        String n = texto.trim();
+        if (n.matches("half an hour|half hour|a half hour")) return 1800;
+        if (n.matches("(?:a )?quarter of an hour|(?:a )?quarter hour")) return 900;
+        int total = 0;
+        while (!n.isEmpty()) {
+            Matcher m = TROZO_EN.matcher(n);
+            if (!m.find()) return -1;
+            int v = numeroEn(m.group(1));
+            if (v <= 0) return -1;
+            String unidad = m.group(2);
+            int por = unidad.startsWith("s") ? 1 : unidad.startsWith("m") ? 60 : 3600;
+            total += v * por + (m.group(3) != null ? por / 2 : 0);
+            n = n.substring(m.end()).trim();
+        }
+        return total;
+    }
+
+    /** {segundos, resto} o null. «10 minutes», «an hour and a half», «half an hour to take out the pizza». */
+    static Object[] duracionEn(String texto) {
+        String n = texto.trim();
+        String resto = "";
+        Matcher r = Pattern.compile("^(.+?) (?:to|for|that|about) (.+)$").matcher(n);
+        if (r.matches() && duracionSolaEn(r.group(1)) > 0) {
+            n = r.group(1);
+            resto = r.group(2);
+        }
+        int s = duracionSolaEn(n);
+        return s > 0 ? new Object[]{s, resto} : null;
+    }
+
+    private static String duracionDichaEn(int s) {
+        int h = s / 3600, m = (s % 3600) / 60, seg = s % 60;
+        StringBuilder b = new StringBuilder();
+        if (h > 0) b.append(h).append(h == 1 ? " hour" : " hours");
+        if (m > 0) b.append(b.length() > 0 ? " and " : "").append(m).append(m == 1 ? " minute" : " minutes");
+        if (seg > 0) b.append(b.length() > 0 ? " and " : "").append(seg).append(seg == 1 ? " second" : " seconds");
+        return b.toString();
+    }
+
+    static String horaDichaEn(int h, int m) {
+        int h12 = h % 12 == 0 ? 12 : h % 12;
+        return (m == 0 ? String.valueOf(h12) : String.format(Locale.ROOT, "%d:%02d", h12, m)) + (h < 12 ? " am" : " pm");
+    }
+
+    private static final Pattern HORA_EN_P = p("^(?:what time is it|what's the time|whats the time|what is the time"
+            + "|tell me the time|the time|time)(?: now| please)?$");
+    private static final Pattern FECHA_EN_P = p("^(?:what day is it|what's the date|whats the date|what is the date"
+            + "|what's today's date|what is today's date|what day is today|what's today|whats today)(?: today)?$");
+    private static final Pattern ALARMA_EN_P = p("^(?:set|create|make|put)(?: me)? (?:an |a |the )?alarm (?:for |at )?(.+)$"
+            + "|^(?:wake me up|wake me) (?:at )?(.+)$|^alarm (?:for |at )?(.+)$");
+    private static final Pattern TEMPORIZADOR_EN_P = p("^(?:set|start|put on|make)(?: me)? (?:a |an |the )?(?:timer|countdown)"
+            + " (?:for |of )?(.+)$|^(?:set|start)(?: me)? (?:a |an )?(.+?) timer$|^timer (?:for )?(.+)$"
+            + "|^(?:remind me|let me know|tell me|alert me) in (.+)$");
+    private static final Pattern LINTERNA_ON_EN = p("^(?:(?:turn|switch) on (?:the )?(?:flashlight|torch|flash|light)"
+            + "|(?:turn|switch) (?:the )?(?:flashlight|torch|flash) on|(?:flashlight|torch) on|enable (?:the )?(?:flashlight|torch))$");
+    private static final Pattern LINTERNA_OFF_EN = p("^(?:(?:turn|switch) off (?:the )?(?:flashlight|torch|flash|light)"
+            + "|(?:turn|switch) (?:the )?(?:flashlight|torch|flash) off|(?:flashlight|torch) off|disable (?:the )?(?:flashlight|torch))$");
+    private static final Pattern SUBIR_EN = p("^(?:turn (?:it|the volume|the music) up|turn up (?:the )?(?:volume|music)"
+            + "|volume up|louder|raise (?:the )?volume|increase (?:the )?volume)(?: a bit| a little)?$");
+    private static final Pattern BAJAR_EN = p("^(?:turn (?:it|the volume|the music) down|turn down (?:the )?(?:volume|music)"
+            + "|volume down|quieter|lower (?:the )?volume|decrease (?:the )?volume)(?: a bit| a little)?$");
+    private static final Pattern SILENCIO_EN = p("^(?:mute(?: the phone)?|silent mode|put (?:the phone |it )?on silent"
+            + "|silence (?:the )?phone)$");
+    private static final Pattern PARAR_EN = p("^(?:stop|shut up|be quiet|quiet|enough|that's enough|thats enough"
+            + "|stop talking|hold on)$");
+    private static final Pattern LLAMAR_EN = p("^(?:call|phone|ring|dial)(?: up)? (.+)$");
+    private static final Pattern WHATSAPP_EN = p("^(?:send|text|message|whatsapp)(?: an?)?(?: whatsapp message| whatsapp"
+            + "| message| text)?(?: to)? (.+?)(?: saying| that says|:| that) (.+)$");
+    private static final Pattern MUSICA_EN_APP = p("^(?:play|put on) (.+?) on (spotify|youtube music|youtube)$");
+    private static final Pattern MUSICA_EN_P = p("^(?:play|put on)(?: me)? (?:some )?(?:music|songs?)(?: by| from)? ?(.*)$"
+            + "|^(?:play|put on) (.+)$");
+    private static final Pattern BUSCAR_EN = p("^(?:search(?: for)?|google|look up|search the web for|search google for)"
+            + "(?: on google| on the internet| online)? (.+)$");
+    private static final Pattern WEB_EN = p("^(?:open|go to|visit|navigate to)(?: the website| the site| the page)?"
+            + " ([a-z0-9-]+(?:\\.[a-z0-9-]+)+(?:/\\S*)?)$");
+    private static final Pattern ABRIR_EN = p("^(?:open|launch|start|run)(?: up)?(?: the)? (.+?)(?: app)?$");
+
+    private static final String[] DIAS_EN = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"};
+    private static final String[] MESES_EN = {"January", "February", "March", "April", "May", "June", "July", "August",
+            "September", "October", "November", "December"};
+
+    static String ordinalEn(int n) {
+        String suf = (n % 100 >= 11 && n % 100 <= 13) ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th";
+        return n + suf;
+    }
+
+    private static Resultado entenderEn(String n, String dicho, LocalDateTime ahora) {
+        n = n.replaceAll("^(?:please|can you|could you|would you|will you)(?: please)? ", "").replaceAll(" please$", "");
+        Matcher m;
+        if (PARAR_EN.matcher(n).matches()) return new Resultado("", new Accion("parar", "", ""));
+        if (HORA_EN_P.matcher(n).matches())
+            return new Resultado("It's " + horaDichaEn(ahora.getHour(), ahora.getMinute()) + ".", null);
+        if (FECHA_EN_P.matcher(n).matches()) {
+            return new Resultado("Today is " + DIAS_EN[ahora.getDayOfWeek().getValue() - 1] + ", "
+                    + MESES_EN[ahora.getMonthValue() - 1] + " " + ordinalEn(ahora.getDayOfMonth()) + ".", null);
+        }
+        if ((m = ALARMA_EN_P.matcher(n)).matches()) {
+            Object[] h = horaEn(m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3));
+            if (h == null) return null;
+            int hh = (int) h[0], mm = (int) h[1];
+            return new Resultado("Alarm set for " + horaDichaEn(hh, mm) + ".",
+                    new Accion("alarma", String.format(Locale.ROOT, "%02d:%02d", hh, mm), (String) h[2]));
+        }
+        if ((m = TEMPORIZADOR_EN_P.matcher(n)).matches()) {
+            String que = m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3) != null ? m.group(3) : m.group(4);
+            Object[] d = duracionEn(que);
+            if (d == null) return null;
+            int s = (int) d[0];
+            return new Resultado("Timer set for " + duracionDichaEn(s) + ".",
+                    new Accion("temporizador", String.valueOf(s), (String) d[1]));
+        }
+        if (LINTERNA_ON_EN.matcher(n).matches()) return new Resultado("Flashlight on.", new Accion("linterna", "on", ""));
+        if (LINTERNA_OFF_EN.matcher(n).matches()) return new Resultado("Flashlight off.", new Accion("linterna", "off", ""));
+        if (SUBIR_EN.matcher(n).matches()) return new Resultado("Turned it up.", new Accion("volumen", "subir", ""));
+        if (BAJAR_EN.matcher(n).matches()) return new Resultado("Turned it down.", new Accion("volumen", "bajar", ""));
+        if (SILENCIO_EN.matcher(n).matches()) return new Resultado("Silent mode on.", new Accion("volumen", "silencio", ""));
+        if ((m = WHATSAPP_EN.matcher(n)).matches()) {
+            String mensaje = Texto.sinJarvis(original(dicho, m.group(2)));
+            return new Resultado("I'll get the WhatsApp ready for " + m.group(1) + ".", new Accion("whatsapp", m.group(1), mensaje));
+        }
+        if ((m = LLAMAR_EN.matcher(n)).matches()) return new Resultado("Calling " + m.group(1) + ".", new Accion("llamar", m.group(1), ""));
+        if ((m = MUSICA_EN_APP.matcher(n)).matches())
+            return new Resultado("Playing " + m.group(1) + " on " + nombreApp(m.group(2)) + ".", new Accion("musica", m.group(1), m.group(2)));
+        if ((m = MUSICA_EN_P.matcher(n)).matches()) {
+            String que = (m.group(1) != null ? m.group(1) : m.group(2)).trim();
+            return new Resultado(que.isEmpty() ? "Playing music." : "Playing " + que + ".", new Accion("musica", que, ""));
+        }
+        if ((m = BUSCAR_EN.matcher(n)).matches())
+            return new Resultado("Searching for it.", new Accion("buscar", original(dicho, m.group(1)), ""));
+        if ((m = WEB_EN.matcher(n)).matches()) return new Resultado("Opening " + m.group(1) + ".", new Accion("web", m.group(1), ""));
+        if ((m = ABRIR_EN.matcher(n)).matches()) {
+            String app = m.group(1).trim();
+            if (app.split(" ").length > 4) return null;
+            return new Resultado("Opening " + app + ".", new Accion("abrir", app, ""));
         }
         return null;
     }
