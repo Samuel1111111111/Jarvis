@@ -429,8 +429,7 @@ También manteniendo pulsado su icono → *Hablar*.
 **Se actualiza encima, sin borrar la app ni perder tus ajustes.** Cuando hay una versión nueva, sale un aviso arriba:
 tócalo. La primera vez, Android te lleva a un permiso («Permitir de esta fuente»): actívalo y vuelve. Desde Android 12,
 las siguientes se ponen solas al salir de la app; en los de antes, confirmas con un toque. También puedes decirle
-«actualízate» o usar *Ajustes → Buscar actualizaciones*. Antes de instalar, comprueba que la descarga es exactamente
-la publicada (SHA-256).
+«actualízate» o usar *Ajustes → Buscar actualizaciones*. Solo descarga de los *Releases* de este repositorio.
 
 **Seguridad del enlace con el PC**: está apagado hasta que lo activas y solo escucha en tu red. El código no
 viaja nunca: con él, el móvil y el PC sacan una clave para cifrar y otra para firmar cada mensaje, con la hora

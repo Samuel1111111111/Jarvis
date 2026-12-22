@@ -39,7 +39,6 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd -n movil -k "$IMAGEN" -d pixel_5
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
-          nohup "$SDK/emulator/emulator" -avd movil -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -cores 4 -gpu swiftshader_indirect > emulador.txt 2>&1 &
 
       - name: Compilar la de ahora y una «vieja» (1.0.0)
         run: |
@@ -53,9 +52,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          timeout 90 adb wait-for-device || { cat emulador.txt; exit 1; }
-          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' || { tail -40 emulador.txt; exit 1; }
-          python3 android/prueba_emulador.py ${{ matrix.api }} || { tail -3 emulador.txt; exit 1; }
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          for intento in 1 2 3; do  # a veces se cae el emulador (no la app): código 3, y se empieza otra vez
+            nohup "$SDK/emulator/emulator" -avd movil -wipe-data -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -cores 4 -gpu swiftshader_indirect > emulador.txt 2>&1 &
+            timeout 90 adb wait-for-device || { cat emulador.txt; exit 1; }
+            timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' || { tail -40 emulador.txt; exit 1; }
+            codigo=0; python3 android/prueba_emulador.py ${{ matrix.api }} || codigo=$?
+            [ $codigo = 3 ] || exit $codigo
+            tail -3 emulador.txt; kill %% 2>/dev/null || true; adb kill-server; sleep 5
+          done
+          exit 1
 
       - if: always()
         uses: actions/upload-artifact@v4

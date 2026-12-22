@@ -47,10 +47,12 @@ final class Actualizar {
             this.sha256 = sha256;
         }
 
-        /** Solo vale lo publicado en el repositorio y con su huella: así se sabe que ha llegado entero. */
+        /** Solo vale lo publicado en el repositorio. La huella puede faltar (ver buscar): la firma la mira Android. */
         boolean vale() {
-            return version.matches("\\d+(\\.\\d+){1,3}") && enlace.startsWith(DESCARGAS) && sha256.matches("[0-9a-f]{64}");
+            return version.matches("\\d+(\\.\\d+){1,3}") && enlace.startsWith(DESCARGAS) && sha256.matches("(?:[0-9a-f]{64})?");
         }
+
+        boolean es(File f) throws Exception { return sha256.isEmpty() || huella(f).equals(sha256); }
     }
 
     private final Activity a;
@@ -83,6 +85,32 @@ final class Actualizar {
     }
 
     static Nueva buscar() throws Exception {
+        try {
+            return porLaApi();
+        } catch (IOException e) {  // GitHub deja pocas preguntas por hora a cada IP, y con datos la compartes con otros
+            return porLaWeb();
+        }
+    }
+
+    /** La página de la última versión lleva a /releases/tag/vX.Y.Z: con eso se sabe cuál es y dónde está. */
+    static Nueva porLaWeb() throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(DESCARGAS.replace("download/", "latest")).openConnection();
+        try {
+            con.setConnectTimeout(8000);
+            con.setReadTimeout(10000);
+            con.setInstanceFollowRedirects(false);
+            String lleva = con.getHeaderField("Location");
+            int i = lleva == null ? -1 : lleva.lastIndexOf("/tag/v");
+            if (i < 0) throw new IOException("GitHub no dice cuál es la última versión");
+            String version = lleva.substring(i + 6);
+            Nueva n = new Nueva(version, DESCARGAS + "v" + version + "/Jarvis-Android.apk", "");
+            return n.vale() ? n : null;
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    private static Nueva porLaApi() throws Exception {
         HttpURLConnection con = (HttpURLConnection) new URL(ULTIMA).openConnection();
         try {
             con.setConnectTimeout(8000);
@@ -97,7 +125,7 @@ final class Actualizar {
     /** La descarga en esa carpeta (si ya estaba, no la repite). Falla si no es exactamente la publicada. */
     static File descargar(File carpeta, Nueva n) throws Exception {
         File apk = new File(carpeta, "Jarvis-" + n.version + ".apk");
-        if (apk.exists() && huella(apk).equals(n.sha256)) return apk;
+        if (apk.exists() && n.es(apk)) return apk;
         File[] viejos = carpeta.listFiles();
         if (viejos != null) for (File v : viejos) v.delete();
         carpeta.mkdirs();
@@ -108,7 +136,7 @@ final class Actualizar {
         } finally {
             con.disconnect();
         }
-        if (!huella(medio).equals(n.sha256)) {
+        if (!n.es(medio)) {
             medio.delete();
             throw new IOException("la descarga no ha llegado bien");
         }
@@ -190,8 +218,8 @@ final class Actualizar {
                 if (toca) apuntar(buscar());
                 Nueva n = pendiente();
                 if (n != null && sePoneSola()) descargar(carpeta(), n);
-            } catch (Exception ignorado) {
-                // sin internet: ya se mirará
+            } catch (Exception e) {  // sin internet: ya se mirará
+                Log.w("Jarvis", "buscar versión", e);
             } finally {
                 ocupado = false;
             }
@@ -225,7 +253,7 @@ final class Actualizar {
         ocupado = true;
         new Thread(() -> {
             try {
-                if (huella(apk).equals(n.sha256)) instalar(apk, n, false);
+                if (n.es(apk)) instalar(apk, n, false);
             } catch (Exception e) {
                 Log.w("Jarvis", "actualizar sola", e);
                 apuntarFallo(datos, n.version);

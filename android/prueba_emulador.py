@@ -25,7 +25,8 @@ def adb(*orden: str, malo_ok: bool = True) -> str:
     if r.returncode and not malo_ok:
         raise SystemExit(f"adb {orden}: {r.stdout} {r.stderr}")
     if "no devices" in r.stderr or "device offline" in r.stderr:
-        raise SystemExit("Se ha caído el emulador (no la app).")
+        print("Se ha caído el emulador (no la app).", flush=True)
+        sys.exit(3)
     return (r.stdout + r.stderr).replace("\r", "")
 
 
