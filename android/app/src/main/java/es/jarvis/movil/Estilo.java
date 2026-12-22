@@ -15,6 +15,8 @@ import android.widget.TextView;
 
 /** Los colores y medidas de la app (los del Jarvis del PC, tema azul). */
 final class Estilo {
+    static int pantallas = 0;  // cuántas pantallas de Jarvis se ven (0: has salido)
+
     private Estilo() {}
 
     static final int FONDO = 0xFF04080D, PANEL = 0xFF0A1622, LINEA = 0x334FD1FF, ACENTO = 0xFF4FD1FF,

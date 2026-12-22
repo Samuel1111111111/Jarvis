@@ -9,14 +9,14 @@ import java.util.regex.Pattern;
 
 /**
  * Lo que el móvil hace solo, al momento y sin gastar IA: la hora, alarmas, temporizadores, la linterna, el volumen,
- * llamar, WhatsApp, música, buscar y abrir apps. En castellano y en catalán.
+ * llamar, WhatsApp, música, buscar y abrir apps. En castellano, catalán e inglés. Lo de hablar, en Charla.
  * Sin nada de Android: así se puede probar en cualquier ordenador.
  */
 final class Ordenes {
     private Ordenes() {}
 
     /** Algo que hacer en el móvil. tipo: hora, alarma, temporizador, linterna, volumen, llamar, whatsapp, musica,
-     *  buscar, abrir, web, parar. */
+     *  buscar, abrir, web, parar, y las de Charla: repetir, bateria, multimedia, camara, mapa, ajuste, actualizar. */
     static final class Accion {
         final String tipo, valor, extra;
 
@@ -218,6 +218,8 @@ final class Ordenes {
         String n = Texto.normalizar(Texto.sinJarvis(dicho));
         n = n.replaceAll("^(?:por favor|si us plau|sisplau|porfa) ", "").replaceAll(" (?:por favor|si us plau|sisplau|porfa)$", "");
         if (n.isEmpty() || Texto.esParaElPc(n)) return null;
+        Resultado charla = Charla.entender(En.activo ? sinCortesia(n) : n, dicho, ca, ahora);
+        if (charla != null) return charla;
         if (En.activo) return entenderEn(n, dicho, ahora);
         Matcher m;
         if (PARAR.matcher(n).matches()) return new Resultado("", new Accion("parar", "", ""));
@@ -435,8 +437,12 @@ final class Ordenes {
         return n + suf;
     }
 
+    private static String sinCortesia(String n) {
+        return n.replaceAll("^(?:please|can you|could you|would you|will you)(?: please)? ", "").replaceAll(" please$", "");
+    }
+
     private static Resultado entenderEn(String n, String dicho, LocalDateTime ahora) {
-        n = n.replaceAll("^(?:please|can you|could you|would you|will you)(?: please)? ", "").replaceAll(" please$", "");
+        n = sinCortesia(n);
         Matcher m;
         if (PARAR_EN.matcher(n).matches()) return new Resultado("", new Accion("parar", "", ""));
         if (HORA_EN_P.matcher(n).matches())
@@ -505,7 +511,10 @@ final class Ordenes {
             for (int j = i; j < palabras.length; j++) {
                 if (b.length() > 0) b.append(' ');
                 b.append(palabras[j]);
-                if (Texto.normalizar(b.toString()).equals(normalizado)) return b.toString().replaceAll("[.!?¿¡]+$", "");
+                String trozo = b.toString();
+                if (Texto.normalizar(trozo).equals(normalizado)) return trozo.replaceAll("[.!?¿¡]+$", "");
+                trozo = trozo.replaceFirst("^[lLdD]['’]", "");  // «a l'Anna»: Anna
+                if (Texto.normalizar(trozo).equals(normalizado)) return trozo.replaceAll("[.!?¿¡]+$", "");
             }
         }
         return normalizado;

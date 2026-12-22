@@ -5,6 +5,7 @@ import android.app.SearchManager;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
@@ -12,10 +13,12 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.provider.AlarmClock;
 import android.provider.ContactsContract;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.view.KeyEvent;
 
 import java.util.List;
 import java.util.Locale;
@@ -39,6 +42,14 @@ final class Acciones {
                 case "temporizador": return temporizador(a, ca);
                 case "linterna": return linterna("on".equals(a.valor), ca);
                 case "volumen": return volumen(a.valor);
+                case "bateria": return bateria(ca);
+                case "multimedia": return multimedia(a.valor);
+                case "camara":
+                    abrir(new Intent(a.valor.equals("video") ? MediaStore.INTENT_ACTION_VIDEO_CAMERA
+                            : MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
+                    return null;
+                case "mapa": return mapa(a.valor);
+                case "ajuste": return ajuste(a.valor);
                 case "llamar": return llamar(a.valor, ca);
                 case "whatsapp": return whatsapp(a.valor, a.extra, ca);
                 case "musica": return musica(a.valor, a.extra);
@@ -125,10 +136,54 @@ final class Acciones {
 
     private String volumen(String que) {
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        if (que.matches("\\d+")) {
+            int tope = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(tope * Integer.parseInt(que) / 100f), AudioManager.FLAG_SHOW_UI);
+            return null;
+        }
         int direccion = "subir".equals(que) ? AudioManager.ADJUST_RAISE
                 : "bajar".equals(que) ? AudioManager.ADJUST_LOWER : AudioManager.ADJUST_MUTE;
         for (int i = 0; i < ("silencio".equals(que) ? 1 : 2); i++)
             am.adjustStreamVolume(AudioManager.STREAM_MUSIC, direccion, AudioManager.FLAG_SHOW_UI);
+        return null;
+    }
+
+    private String bateria(boolean ca) {
+        Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        int nivel = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), de = b == null ? 100 : b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+        if (nivel < 0 || de <= 0) return ca ? "No ho puc mirar." : "No lo puedo mirar.";
+        boolean cargando = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+        int p = Math.round(nivel * 100f / de);
+        if (ca) return "Et queda un " + p + " %" + (cargando ? " i s'està carregant." : ".");
+        if (En.activo) return "You have " + p + "% left" + (cargando ? " and it's charging." : ".");
+        return "Te queda un " + p + " %" + (cargando ? " y se está cargando." : ".");
+    }
+
+    /** Como los botones de unos auriculares: vale para Spotify, YouTube Music y las demás. */
+    private String multimedia(String que) {
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        int tecla = que.equals("siguiente") ? KeyEvent.KEYCODE_MEDIA_NEXT : que.equals("anterior") ? KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                : que.equals("pausa") ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY;
+        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, tecla));
+        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, tecla));
+        return null;
+    }
+
+    private String mapa(String donde) {
+        try {
+            abrir(new Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(donde))));
+            return null;
+        } catch (ActivityNotFoundException e) {
+            return abrirUrl("https://www.google.com/maps/dir/?api=1&destination=" + Uri.encode(donde));
+        }
+    }
+
+    /** Android no deja que una app cambie esto: se abre donde se cambia. */
+    private String ajuste(String que) {
+        String donde = que.startsWith("wi") ? Settings.ACTION_WIFI_SETTINGS : que.equals("bluetooth") ? Settings.ACTION_BLUETOOTH_SETTINGS
+                : que.matches("gps|ubicaci.*|location") ? Settings.ACTION_LOCATION_SOURCE_SETTINGS
+                : que.matches("mod[oe] avio.*|airplane mode") ? Settings.ACTION_AIRPLANE_MODE_SETTINGS : Settings.ACTION_WIRELESS_SETTINGS;
+        abrir(new Intent(donde));
         return null;
     }
 

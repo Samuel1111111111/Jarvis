@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Para actualizarse a sí misma, encima (Actualizar.java) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- Android 11+: para poder ver qué apps hay (abrir apps por su nombre), la voz y el reconocimiento -->
     <queries>
@@ -60,5 +63,7 @@
             android:exported="false"
             android:label="Ajustes"
             android:windowSoftInputMode="adjustResize" />
+
+        <receiver android:name=".AlInstalar" android:exported="false" />
     </application>
 </manifest>

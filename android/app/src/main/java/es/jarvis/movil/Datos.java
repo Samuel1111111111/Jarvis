@@ -24,6 +24,8 @@ final class Datos {
 
     boolean seguir() { return p.getBoolean("seguir", true); }  // si te pregunta algo, sigue escuchando
 
+    boolean actualizarSolo() { return p.getBoolean("actualizar_solo", true); }
+
     boolean hayPc() { return Enlace.limpiarCodigo(s("pc_codigo")).length() == 12; }
 
     boolean hayNube() { return !s("clave_groq").isEmpty() || !s("clave_gemini").isEmpty(); }

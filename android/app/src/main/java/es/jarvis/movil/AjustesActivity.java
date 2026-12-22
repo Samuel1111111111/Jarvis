@@ -27,6 +27,7 @@ public class AjustesActivity extends Activity {
     private final Handler principal = new Handler(Looper.getMainLooper());
     private EditText codigo, ip, groq, gemini, trato;
     private TextView estadoPc;
+    private Actualizar actualizar;
 
     @Override
     protected void onCreate(Bundle guardado) {
@@ -144,18 +145,47 @@ public class AjustesActivity extends Activity {
                 + "Asistente digital → Jarvis. También puedes mantener pulsado el icono de Jarvis → «Hablar»."));
         lista.addView(enlace("Abrir las aplicaciones predeterminadas", "predeterminadas"));
 
-        TextView version = ayuda("");
-        try {
-            version.setText("Jarvis " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName
-                    + " · github.com/Samuel1111111111/Jarvis");
-        } catch (Exception ignorado) {
-            // sin versión
-        }
+        // --- Actualizaciones
+        lista.addView(Estilo.titulo(this, "Actualizaciones"));
+        lista.addView(ayuda("Jarvis se actualiza encima, sin borrar la app ni tus ajustes. La primera vez, Android te "
+                + "pide permiso. Desde Android 12, después se pone sola al salir; en los de antes, con un toque."));
+        CheckBox sola = check("Actualizarse sola", datos.actualizarSolo());
+        sola.setOnCheckedChangeListener((b, si) -> datos.p.edit().putBoolean("actualizar_solo", si).apply());
+        lista.addView(sola);
+        TextView comoVa = ayuda("");
+        actualizar = new Actualizar(this, datos, t -> comoVa.setText(En.t(t)));
+        TextView buscar = Estilo.boton(this, "Buscar actualizaciones", false);
+        buscar.setOnClickListener(v -> {
+            comoVa.setText(En.t("Buscando…"));
+            actualizar.ahora(true);
+        });
+        lista.addView(buscar, separado());
+        lista.addView(comoVa);
+
+        TextView version = ayuda("Jarvis " + Actualizar.actual(this) + " · github.com/Samuel1111111111/Jarvis");
         version.setPadding(0, Estilo.dp(this, 24), 0, 0);
         lista.addView(version);
 
         setContentView(desliza);
         Estilo.respetarBarras(this, desliza);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        Estilo.pantallas++;
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        Estilo.pantallas--;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        actualizar.seguirTrasElPermiso();
     }
 
     @Override

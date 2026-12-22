@@ -4,7 +4,6 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -23,11 +22,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -40,6 +36,7 @@ public class MainActivity extends Activity {
 
     private Datos datos;
     private Acciones acciones;
+    private Actualizar actualizar;
     private Orbe orbe;
     private TextView estadoTexto, ayuda, aviso;
     private LinearLayout chat;
@@ -53,6 +50,7 @@ public class MainActivity extends Activity {
     private Nube nubeGroq, nubeGemini;
     private Ordenes.Resultado pendiente;  // espera al permiso de contactos
     private boolean pendienteCa;
+    private String ultimoDicho = "";  // para «repite»
     private String hablando = "";  // la frase que suena ahora (las de antes avisan tarde de que se han cortado)
     private int estado = Orbe.ESPERANDO;
 
@@ -62,6 +60,7 @@ public class MainActivity extends Activity {
         datos = new Datos(this);
         En.activo = datos.idioma().equals("en");
         acciones = new Acciones(this);
+        actualizar = new Actualizar(this, datos, t -> mensaje(false, t));
         montar();
         voz = new TextToSpeech(this, estado -> {
             vozLista = estado == TextToSpeech.SUCCESS;
@@ -72,7 +71,6 @@ public class MainActivity extends Activity {
                     + "la linterna. Para todo lo demás, conéctame a tu PC (en el PC: Ajustes, «Jarvis en el móvil») "
                     + "o pon una clave gratis de Groq o Gemini. Toca ⚙ arriba.");
         }
-        comprobarVersion();
         if (pideEscuchar(getIntent())) principal.postDelayed(this::escuchar, 300);
     }
 
@@ -98,11 +96,13 @@ public class MainActivity extends Activity {
             return;
         }
         estadoTexto.setText(En.t(queCerebro()));
+        mirarVersion();
     }
 
     @Override
     protected void onDestroy() {
         if (oido != null) oido.destroy();
+        principal.removeCallbacks(alSalir);
         if (voz != null) voz.shutdown();
         trabajo.shutdownNow();
         super.onDestroy();
@@ -368,6 +368,15 @@ public class MainActivity extends Activity {
             ponerEstado(Orbe.ESPERANDO, "Toca la bola y habla");
             return;
         }
+        if (r.accion != null && r.accion.tipo.equals("repetir")) {
+            decir(ultimoDicho.isEmpty() ? r.texto : ultimoDicho, ca);
+            return;
+        }
+        if (r.accion != null && r.accion.tipo.equals("actualizar")) {
+            decir(r.texto, ca);
+            actualizar.ahora(true);
+            return;
+        }
         if (r.accion != null && Acciones.necesitaContactos(r.accion)
                 && checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED
                 && pendiente == null) {
@@ -456,6 +465,7 @@ public class MainActivity extends Activity {
             return;
         }
         texto = En.t(texto);
+        ultimoDicho = texto;
         mensaje(false, texto);
         if (!vozLista) {
             ponerEstado(Orbe.ESPERANDO, "Toca la bola y habla");
@@ -500,64 +510,48 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ versión nueva
 
-    private void comprobarVersion() {
-        long ultima = datos.p.getLong("ultima_comprobacion", 0);
-        if (System.currentTimeMillis() - ultima < 12 * 3600_000L) {
-            mostrarVersionNueva(datos.s("version_nueva"), datos.s("enlace_nueva"));
-            return;
+    private void mirarVersion() {
+        String actual = Actualizar.actual(this), antes = datos.s("version_vista");
+        if (!actual.equals(antes)) {
+            datos.poner("version_vista", actual);
+            if (!antes.isEmpty() && Actualizar.esMasNueva(actual, antes))
+                mensaje(false, "Me he actualizado a la " + actual + ".");
         }
-        new Thread(() -> {  // aparte: que no haga esperar a tu primera pregunta
-            try {
-                HttpURLConnection con = (HttpURLConnection) new URL(
-                        "https://api.github.com/repos/Samuel1111111111/Jarvis/releases/latest").openConnection();
-                con.setConnectTimeout(5000);
-                con.setReadTimeout(8000);
-                con.setRequestProperty("Accept", "application/vnd.github+json");
-                JSONObject r = new JSONObject(Enlace.leer(con.getInputStream()));
-                con.disconnect();
-                String version = r.optString("tag_name").replaceFirst("^v", "");
-                String enlace = r.optString("html_url");
-                JSONArray archivos = r.optJSONArray("assets");
-                for (int i = 0; archivos != null && i < archivos.length(); i++) {
-                    JSONObject a = archivos.getJSONObject(i);
-                    if (a.optString("name").endsWith(".apk")) enlace = a.optString("browser_download_url", enlace);
-                }
-                datos.p.edit().putLong("ultima_comprobacion", System.currentTimeMillis())
-                        .putString("version_nueva", version).putString("enlace_nueva", enlace).apply();
-                principal.post(() -> mostrarVersionNueva(version, datos.s("enlace_nueva")));
-            } catch (Exception ignorado) {
-                // sin internet: ya se mirará
-            }
-        }).start();
+        actualizar.seguirTrasElPermiso();
+        mostrarVersionNueva();
+        actualizar.comprobar(this::mostrarVersionNueva);
     }
 
-    private void mostrarVersionNueva(String version, String enlace) {
-        String actual;
-        try {
-            actual = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (Exception e) {
-            return;
-        }
-        if (version == null || version.isEmpty() || enlace.isEmpty() || !esMasNueva(version, actual)) return;
-        aviso.setText(En.t("Hay una versión nueva de Jarvis (" + version + "). Toca aquí para descargarla."));
-        aviso.setVisibility(View.VISIBLE);
-        aviso.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(enlace))));
+    private void mostrarVersionNueva() {
+        Actualizar.Nueva n = actualizar.pendiente();
+        aviso.setVisibility(n == null ? View.GONE : View.VISIBLE);
+        if (n == null) return;
+        boolean sola = actualizar.sePoneSola() && !n.version.equals(datos.s("actualizacion_fallida"));
+        aviso.setText(En.t(sola ? "Hay una versión nueva (" + n.version + "). Se pone sola al salir; toca aquí para ponerla ya."
+                : "Hay una versión nueva de Jarvis (" + n.version + "). Toca aquí para actualizar."));
+        aviso.setOnClickListener(v -> actualizar.ahora(false));
     }
 
-    static boolean esMasNueva(String nueva, String actual) {
-        String[] a = nueva.split("\\."), b = (actual == null ? "0" : actual).split("\\.");
-        for (int i = 0; i < Math.max(a.length, b.length); i++) {
-            int x = i < a.length ? entero(a[i]) : 0, y = i < b.length ? entero(b[i]) : 0;
-            if (x != y) return x > y;
+    /** Has salido de Jarvis: buen momento para actualizarse (si no está hablando, pensando ni estás en sus Ajustes). */
+    private final Runnable alSalir = new Runnable() {
+        @Override public void run() {
+            if (Estilo.pantallas > 0) return;
+            if (pensando || estado == Orbe.HABLANDO) principal.postDelayed(this, 3000);
+            else actualizar.ponerSiEstaLista();
         }
-        return false;
+    };
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        Estilo.pantallas++;
+        principal.removeCallbacks(alSalir);
     }
 
-    private static int entero(String s) {
-        try {
-            return Integer.parseInt(s.replaceAll("\\D", ""));
-        } catch (NumberFormatException e) {
-            return 0;
-        }
+    @Override
+    protected void onStop() {
+        super.onStop();
+        Estilo.pantallas--;
+        if (!isChangingConfigurations()) principal.postDelayed(alSalir, 3000);
     }
 }
