@@ -401,13 +401,16 @@ confundiendo palabras y tienes tarjeta NVIDIA, prueba *Ajustes → Cómo te oye 
 
 ## Jarvis en el móvil
 
-La app de Android hace sola, al momento y sin IA, lo del móvil, en castellano y en catalán:
+La app de Android hace sola, al momento y sin IA, lo del móvil, en castellano, catalán e inglés:
 
+- «Di Darío pesado» · «dile a Darío que es un pesado» · «di hola a Ana» · «di feliz cumpleaños tres veces» · «repite»
 - «Pon una alarma a las 7 y media» · «despiértame a las 8 menos cuarto» · «posa'm una alarma a les set»
 - «Pon un temporizador de 10 minutos» · «avísame en 5 minutos de sacar la pizza»
-- «Enciende la linterna» · «sube el volumen» · «silencia el móvil»
+- «Enciende la linterna» · «sube el volumen» · «pon el volumen al 40» · «silencia el móvil» · «¿cuánta batería queda?»
 - «Llama a mamá» · «manda un WhatsApp a Pablo diciendo que llego tarde»
 - «Pon Bad Bunny en Spotify» · «pon música» · «busca recetas de lentejas» · «abre WhatsApp»
+- «Pausa» · «siguiente canción» · «haz una foto» · «llévame a Girona» · «abre el bluetooth»
+- «¿Cuánto es 25 por 4?» · «cara o cruz» · «tira un dado» · «elige entre pizza y pasta»
 - «¿Qué hora es?» · «¿qué día es hoy?»
 
 Para lo demás piensa con una IA, que eliges en sus *Ajustes* (⚙):
@@ -421,7 +424,13 @@ Para lo demás piensa con una IA, que eliges en sus *Ajustes* (⚙):
 
 Para abrirlo sin buscarlo, ponlo como asistente del móvil (*Ajustes de Android → Aplicaciones → Aplicaciones
 predeterminadas → Asistente digital → Jarvis*): al mantener pulsado el botón de inicio, se abre escuchando.
-También manteniendo pulsado su icono → *Hablar*. Cuando hay una versión nueva, te lo dice arriba.
+También manteniendo pulsado su icono → *Hablar*.
+
+**Se actualiza encima, sin borrar la app ni perder tus ajustes.** Cuando hay una versión nueva, sale un aviso arriba:
+tócalo. La primera vez, Android te lleva a un permiso («Permitir de esta fuente»): actívalo y vuelve. Desde Android 12,
+las siguientes se ponen solas al salir de la app; en los de antes, confirmas con un toque. También puedes decirle
+«actualízate» o usar *Ajustes → Buscar actualizaciones*. Antes de instalar, comprueba que la descarga es exactamente
+la publicada (SHA-256).
 
 **Seguridad del enlace con el PC**: está apagado hasta que lo activas y solo escucha en tu red. El código no
 viaja nunca: con él, el móvil y el PC sacan una clave para cifrar y otra para firmar cada mensaje, con la hora

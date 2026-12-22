@@ -150,10 +150,14 @@ Say “Jarvis, stop” (or “shut up”, “enough”) while it talks or works,
 
 ## Jarvis on your phone
 
-The Android app does phone things by itself, without AI: “set an alarm for 7:30 am”, “set a timer for 10
+The Android app does phone things by itself, without AI: “say Darío is a pain”, “say hello to Anna”, “set an alarm for 7:30 am”, “set a timer for 10
 minutes”, “call mum”, “send a WhatsApp to Pablo saying I'm running late”, “play Queen on Spotify”, “turn on the
-flashlight”, “open the camera”. For everything else it asks your PC's Jarvis over your home Wi-Fi (on the PC:
+flashlight”, “open the camera”, “next song”, “what's 25 times 4”, “flip a coin”, “take me to Girona”. For everything else it asks your PC's Jarvis over your home Wi-Fi (on the PC:
 *Settings → Jarvis on your phone*, then type the code in the app), or Groq/Gemini for free when you're out.
+
+**It updates in place, without deleting the app or your settings.** Tap the notice at the top; the first time, Android
+asks you to allow it (“Allow from this source”). From Android 12 on, later versions install themselves when you leave
+the app; on older ones, you confirm with one tap. You can also say “update yourself”.
 
 ## Privacy
 

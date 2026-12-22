@@ -3,6 +3,17 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.15.0
+
+- **La app de Android se actualiza sola, encima**, sin borrarla ni perder los ajustes, como en el PC. La primera vez,
+  Android pide un permiso; desde Android 12, las siguientes se ponen al salir de la app, y en los de antes confirmas
+  con un toque. También con «actualízate» o en *Ajustes → Buscar actualizaciones*.
+  **Esta versión hay que instalarla a mano una última vez** (encima de la que tienes, sin borrarla).
+- **El móvil obedece muchas más órdenes sin IA**, en castellano, catalán e inglés:
+  - Dice lo que le mandes: «di Darío pesado», «dile a Darío que es un pesado», «di hola a Ana», «di hola tres veces», «repite».
+  - «Pausa», «siguiente canción», «pon el volumen al 40», «¿cuánta batería queda?», «haz una foto», «llévame a Girona».
+  - «¿Cuánto es 25 por 4?», «cara o cruz», «tira un dado», «dime un número del 1 al 10», «elige entre pizza y pasta».
+
 ## 1.14.1
 
 Repaso de todo el código (PC, ventana, instalador y Android) y arreglo de los fallos encontrados.
