@@ -32,6 +32,8 @@ QUE_DECIR = {
            "Hoy hace buen día y luego voy a clase", "Javier, ¿has visto mis llaves?"],
     "ca": ["Jarvis", "Jarvis", "Hola Jarvis", "Jarvis", "Escolta Jarvis", "Jarvis", "Ei Jarvis", "Jarvis",
            "Avui fa bon dia i després vaig a classe", "Xavi, has vist les meves claus?"],
+    "en": ["Jarvis", "Jarvis", "Hello Jarvis", "Jarvis", "Okay Jarvis", "Jarvis", "Hey Jarvis", "Jarvis",
+           "It's a nice day today and later I'm going to class", "Travis, have you seen my keys?"],
 }
 NIVELES = ("alta", "normal", "estricta")
 SEGUIDAS = {"alta": 2, "normal": 2, "estricta": 3}  # veces seguidas, como el modelo de siempre
@@ -39,7 +41,7 @@ UMBRAL_BASE = {"alta": 0.9, "normal": 0.98, "estricta": 0.995}
 
 
 def que_decir(idioma: str) -> list[str]:
-    return QUE_DECIR["ca" if idioma.lower().startswith("ca") else "es"]
+    return QUE_DECIR.get(idioma.lower().split("-")[0], QUE_DECIR["es"])
 
 
 def existe() -> bool:

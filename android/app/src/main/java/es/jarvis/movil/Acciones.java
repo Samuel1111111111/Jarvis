@@ -51,6 +51,8 @@ final class Acciones {
             return ca ? "No tinc cap app per fer això." : "No tengo ninguna app para hacer eso.";
         } catch (SecurityException e) {
             return ca ? "Em falta un permís per fer això." : "Me falta un permiso para hacer eso.";
+        } catch (RuntimeException e) {  // la IA ha mandado una hora o un número que no lo es, el móvil no deja…
+            return ca ? "No he pogut fer això." : "No he podido hacer eso.";
         }
     }
 
@@ -85,9 +87,11 @@ final class Acciones {
 
     private String alarma(Ordenes.Accion a, boolean ca) {
         String[] hm = a.valor.split(":");
+        int hora = Integer.parseInt(hm[0].trim()), minuto = hm.length > 1 ? Integer.parseInt(hm[1].trim()) : 0;
+        if (hora < 0 || hora > 23 || minuto < 0 || minuto > 59) throw new IllegalArgumentException(a.valor);
         Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
-                .putExtra(AlarmClock.EXTRA_HOUR, Integer.parseInt(hm[0].trim()))
-                .putExtra(AlarmClock.EXTRA_MINUTES, hm.length > 1 ? Integer.parseInt(hm[1].trim()) : 0)
+                .putExtra(AlarmClock.EXTRA_HOUR, hora)
+                .putExtra(AlarmClock.EXTRA_MINUTES, minuto)
                 .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
         if (!a.extra.isEmpty()) i.putExtra(AlarmClock.EXTRA_MESSAGE, a.extra);
         abrir(i);
@@ -229,7 +233,8 @@ final class Acciones {
 
     private String abrirApp(String nombre, boolean ca) {
         String buscado = Texto.normalizar(nombre);
-        if (buscado.matches("ajustes|configuracion|configuracio|ajustos|preferencias")) {
+        if (buscado.isEmpty()) return ca ? "No sé quina app vols." : "No sé qué app quieres.";
+        if (buscado.matches("ajustes|settings|configuracion|configuracio|ajustos|preferencias")) {
             abrir(new Intent(Settings.ACTION_SETTINGS));
             return null;
         }

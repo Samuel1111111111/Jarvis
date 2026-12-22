@@ -20,6 +20,7 @@ import socket
 import sys
 import threading
 import time
+import traceback
 import urllib.parse
 from pathlib import Path
 
@@ -73,7 +74,7 @@ COLORES_ICONO = {"esperando": (79, 216, 255), "escuchando": (61, 255, 176), "pen
 
 # «Para» y compañía: para cortarle mientras habla sin decir «Jarvis» (en castellano y en catalán)
 PARAR_VOZ = {"para", "parar", "pare", "calla", "callate", "callese", "silencio", "basta", "stop", "prou", "callat",
-             "calla't", "atura", "aturat", "atura't", "espera", "dejalo", "deixa-ho", "deixa", "shh", "chis", "chitón"}
+             "calla't", "atura", "aturat", "atura't", "espera", "dejalo", "deixa-ho", "deixa", "shh", "chis", "chiton"}
 RELLENO_PARAR = {"ya", "ja", "esta", "vale", "por", "favor", "porfa", "eh", "oye", "un", "momento", "si", "jarvis",
                  "de", "hablar", "parlar", "ok"}
 
@@ -104,17 +105,51 @@ def es_parar(texto: str) -> bool:
     return (bool(nucleo) or any(p in parar for p in palabras)) and all(p in parar or p in relleno for p in palabras)
 
 
+DESPEDIDAS = ("adios", "gracias jarvis", "eso es todo", "esto es todo", "nada mas", "hasta luego", "hasta manana",
+              "hasta pronto", "fins ara", "fins despres", "fins dema", "adeu", "aixo es tot", "res mes")
+RELLENO_DESPEDIDA = set("""jarvis muchas gracias ya vale bueno pues y ok por ahora hoy de momento no que senor venga hasta
+luego buenas noches moltes gracies bona nit doncs i per avui res mes si us plau""".split())
+
+
+def _palabras_de(texto: str) -> str:
+    return " ".join(re.findall(r"[\w'’-]+", normalizar(texto or "")))
+
+
+def _es_frase(dichas, texto: str) -> re.Match | None:
+    return re.search(r"(?<![\w'-])(?:" + "|".join(re.escape(d) for d in sorted(dichas, key=len, reverse=True))
+                     + r")(?![\w'-])", texto)
+
+
 def es_despedida(texto: str) -> bool:
-    t = normalizar(texto)
-    return any(p in t for p in ("adios", "gracias jarvis", "eso es todo", "nada mas", "fins ara", "adeu",
-                                *(ingles.DESPEDIDA if ingles.ACTIVO else ())))
+    """«Adiós», «no, nada más, gracias»… dicho solo: «escribe una carta de adiós a mi jefe» es una orden."""
+    t = _palabras_de(texto)
+    dichas = DESPEDIDAS + (ingles.DESPEDIDA if ingles.ACTIVO else ())
+    relleno = RELLENO_DESPEDIDA | (ingles.RELLENO_DESPEDIDA if ingles.ACTIVO else set())
+    m = _es_frase(dichas, t)
+    if not m:
+        return False
+    while m:
+        t = t[:m.start()] + " " + t[m.end():]
+        m = _es_frase(dichas, t)
+    return all(p in relleno for p in t.split())
+
+
+DICE_SI = ("si", "sip", "vale", "claro", "adelante", "confirmo", "ok", "hazlo", "dale", "venga", "por supuesto",
+           "correcto", "perfecto", "d'acord", "dacord", "endavant", "vinga", "fes-ho", "fes ho", "es clar", "i tant",
+           "per descomptat")
+DICE_NO = set("""no ni nada nunca jamas tampoco cancela cancelalo cancelar espera dejalo dejala luego despues gens mai res
+tampoc cancel·la deixa-ho deixa despres not nope nah never don't dont cancel wait later stop""".split())
 
 
 def es_si(texto: str) -> bool:
-    """¿Ha dicho que sí? (en castellano o en catalán)"""
-    return normalizar(texto or "").startswith(("si", "vale", "claro", "adelante", "confirmo", "ok", "yes", "hazlo",
-                                                "dale", "venga", "d'acord", "dacord", "endavant", "vinga", "fes-ho",
-                                                "fes ho", "es clar", "i tant", *ingles.SI))
+    """¿Ha dicho que sí? (en castellano, catalán o inglés). Ante la duda, no: «claro que no», «vale, espera»…
+    y «siguiente» no es «sí»."""
+    t = _palabras_de(texto).replace("’", "'")
+    if not t or es_parar(t) or set(t.split()) & DICE_NO:
+        return False
+    t = re.sub(r"^(?:(?:jarvis|pues|bueno|que|eh|ah|oye|doncs|well|hombre) )+", "", t)
+    m = _es_frase((*DICE_SI, *ingles.SI), t)
+    return m is not None and m.start() == 0
 
 
 def pitido() -> None:
@@ -128,6 +163,7 @@ class App:
         self.claves = ajustes.cargar_claves()
         acciones.config = self.config
         acciones.confirmar = self.confirmar
+        acciones.ensenar = lambda texto: self.mensaje("sistema", texto)
         cerebros.al_usar_herramienta = self.al_usar_herramienta
         voz.avisar = lambda texto: self.mensaje("sistema", texto)
         voz.al_cambiar_voz_elevenlabs = self._voz_elevenlabs_nueva
@@ -151,6 +187,9 @@ class App:
         self.dicho_espera = False  # ¿ya ha dicho «Un momento» en esta orden?
         self.n_orden = self.n_hablado = 0  # para no decir «Un momento» si ya ha contestado
         self.confirmacion = threading.Event()
+        self.confirmando = False  # está preguntando «¿Lo hago?»: el micrófono es para la respuesta
+        self._una_confirmacion = threading.Lock()
+        self._esperando_actualizar = False
         self.tecla = teclas.TeclaGlobal(self.escuchar_ya, self._tecla_ocupada)
         self.tecla_dictado = teclas.TeclaGlobal(self.alternar_dictado, self._tecla_ocupada)
         self.dictando = False  # modo dictado: lo que dices se escribe donde está el cursor
@@ -205,8 +244,11 @@ class App:
             self.ultima_actividad = time.time()
         self.emitir({"tipo": "estado", "valor": estado})
         if self.icono is not None:
-            self.icono.icon = dibujar_icono(COLORES_ICONO.get(estado, COLORES_ICONO["esperando"]))
-            self.icono.title = f"Jarvis: {estado}"
+            try:
+                self.icono.icon = dibujar_icono(COLORES_ICONO.get(estado, COLORES_ICONO["esperando"]))
+                self.icono.title = f"Jarvis: {ingles.ESTADOS.get(estado, estado) if ingles.ACTIVO else estado}"
+            except Exception as e:  # la bandeja (el Explorador reiniciándose…) no puede cortar una orden
+                print(f"(Icono: {e!r})")
 
     def mensaje(self, quien: str, texto: str) -> None:
         if quien != "tu":
@@ -243,22 +285,34 @@ class App:
         orden = FIN_DE_ORDEN.sub("", orden).strip() or orden
         with self.ocupado:
             self.para_movil = para_movil
+            self.sin_confirmar_movil = False
             try:
                 self._atender(orden, nueva_interaccion)
+            except Exception as e:  # pase lo que pase, Jarvis sigue escuchando
+                self._ha_fallado(e)
             finally:
+                if para_movil is not None:
+                    if self.sin_confirmar_movil:  # algo delicado (apagar, un comando…): solo con el PC delante
+                        para_movil[:] = ["Això només ho faig si m'ho confirmes a l'ordinador." if self.catalan
+                                         else ingles.traducir("Eso solo lo hago si me lo confirmas en el PC.")]
+                    self.poner_estado("esperando")
                 self.para_movil = None
+
+    def _ha_fallado(self, e: Exception) -> None:
+        print(f"(Error inesperado: {e!r})")
+        traceback.print_exception(e)
+        try:
+            self.poner_estado("error")
+            self.hablar("Algo ha fallado. Mira el registro.")
+        except Exception as otro:
+            print(f"(Y al decirlo: {otro!r})")
 
     def atender_movil(self, orden: str, ca: bool = False) -> str:
         """Una orden de la app del móvil: se contesta igual que en el PC, pero la respuesta va al móvil."""
         dicho: list[str] = []
         self.ultima_actividad = time.time()
-        self.sin_confirmar_movil = False
         self.atender(orden, nueva_interaccion=True, para_movil=dicho)
-        self.poner_estado("esperando")
-        if self.sin_confirmar_movil:  # algo delicado (apagar, un comando…): solo con el PC delante
-            return ("Això només ho faig si m'ho confirmes a l'ordinador." if self.catalan
-                    else "Eso solo lo hago si me lo confirmas en el PC.")
-        return " ".join(dicho) or ("Fet." if ca else "Hecho.")
+        return " ".join(dicho) or ("Fet." if ca else ingles.traducir("Hecho."))
 
     def _atender(self, orden: str, nueva_interaccion: bool) -> None:
         self.mensaje("tu", (ingles.traducir("Desde el móvil: {}").replace("{}", "") if self.para_movil is not None
@@ -288,7 +342,7 @@ class App:
             return
         if self.cerebro is None:
             self.crear_cerebro()  # quizá ya se ha arreglado (Ollama abierto, etc.)
-        if self.cerebro is None:
+        if self.cerebro is None and rutina is None:  # una rutina puede no necesitar la IA
             self.poner_estado("error")
             self.hablar(self.error_cerebro or "No tengo ninguna IA configurada.")
             return
@@ -306,10 +360,6 @@ class App:
         except cerebros.ErrorCerebro as e:
             self.poner_estado("error")
             self.hablar(str(e))
-        except Exception as e:
-            print(f"(Error inesperado: {e!r})")
-            self.poner_estado("error")
-            self.hablar("Algo ha fallado. Mira el registro.")
 
     # ---------------------------------------------------------------- dictado
     def empezar_dictado(self, ca: bool | None = None) -> None:
@@ -339,6 +389,8 @@ class App:
         if self.dictando:
             self.terminar_dictado()
         else:
+            if self.pausado:
+                self.alternar_pausa()
             pitido()
 
             def empezar():
@@ -424,16 +476,25 @@ class App:
         """Avisa de los recordatorios y temporizadores cuando toca (aunque Jarvis esté esperando)."""
         vueltas = 0
         while not self.saliendo:
-            for r, tarde in extras.recordatorios_vencidos(self.config):
-                with self.ocupado:  # si está contestando otra cosa, espera a que acabe
-                    self.hablar(extras.aviso_de(r, tarde))
-                    self.poner_estado("esperando")
-            if vueltas % 10 == 0:  # cada 20 s: las rutinas con hora («todos los días a las 8:00»)
-                for nombre in extras.rutinas_que_tocan(self.config):
-                    if not self.pausado and not self.ensenando:
-                        threading.Thread(target=self.rutina_programada, args=(nombre,), daemon=True).start()
+            try:
+                self._mirar_recordatorios(con_rutinas=vueltas % 10 == 0)
+            except Exception as e:  # uno que falle no puede dejarte sin los demás
+                print(f"(Recordatorios: {e!r})")
             vueltas += 1
             time.sleep(2)
+
+    def _mirar_recordatorios(self, con_rutinas: bool) -> None:
+        for r, tarde in extras.recordatorios_vencidos(self.config):
+            with self.ocupado:  # si está contestando otra cosa, espera a que acabe
+                try:
+                    self.hablar(extras.aviso_de(r, tarde))
+                except Exception as e:
+                    print(f"(Recordatorio: {e!r})")
+                self.poner_estado("esperando")
+        if con_rutinas:  # cada 20 s: las rutinas con hora («todos los días a las 8:00»)
+            for nombre in extras.rutinas_que_tocan(self.config):
+                if not self.pausado and not self.ensenando:
+                    threading.Thread(target=self.rutina_programada, args=(nombre,), daemon=True).start()
 
     def rutina_programada(self, nombre: str) -> None:
         self.mensaje("sistema", f"Toca la rutina «{nombre}» (programada a las "
@@ -452,6 +513,8 @@ class App:
                 errores += acciones.ejecutar([accion])
             else:
                 resto.append(paso)
+        if resto and self.cerebro is None:
+            raise cerebros.ErrorCerebro(self.error_cerebro or "No tengo ninguna IA configurada.")
         if resto:
             lista = "\n".join(f"- {p}" for p in resto)
             respuesta = self.cerebro.pensar(f"Rutina «{nombre}». Haz esto, en orden:\n{lista}")
@@ -466,10 +529,13 @@ class App:
             time.sleep(3)
             with self.ocupado:
                 ca = idioma.lengua_habitual(self.config) == "ca"
-                self.hablar(extras.resumen(self.config, ca=ca), ca)
+                try:
+                    self.hablar(extras.resumen(self.config, ca=ca), ca)
+                except Exception as e:
+                    print(f"(Resumen de la mañana: {e!r})")
                 self.poner_estado("esperando")
         nombre = next((n for n in self.config.get("rutinas", {}) if normalizar(n) in ("al encender", "al iniciar")), None)
-        if nombre and self.cerebro is not None:
+        if nombre:
             time.sleep(5)  # que le dé tiempo a Windows a terminar de arrancar
             self.atender(nombre)
             self.poner_estado("esperando")
@@ -568,21 +634,41 @@ class App:
             self.sin_confirmar_movil = True
             return False
         if MODO_TEXTO:
-            return input(f"{pregunta} (s/n): ").strip().lower().startswith("s")
-        self.emitir({"tipo": "confirmar", "pregunta": pregunta})
-        if self.oido is not None:
+            return input(f"{pregunta} (s/n): ").strip().lower()[:1] in ("s", "y")
+        with self._una_confirmacion:
+            if self.interrumpido:  # le acabas de decir «para»
+                return False
+            self.confirmacion.clear()
+            self.emitir({"tipo": "confirmar", "pregunta": pregunta})
+            try:
+                if self.oido is not None:
+                    return self._confirmar_hablando(pregunta)
+                self.mensaje("jarvis", pregunta)
+                return self.confirmacion.wait(timeout=60) and self.respuesta_confirmacion
+            finally:
+                self.emitir({"tipo": "confirmado"})
+
+    def _confirmar_hablando(self, pregunta: str) -> bool:
+        """Pregunta y escucha la respuesta; también valen los botones de la ventana."""
+        self.confirmando = True  # si estaba esperando «Jarvis» (lo has pedido escribiendo), que suelte el micrófono
+        try:
             self.hablar(pregunta)
-            self.poner_estado("escuchando")
-            respuesta = self.oido.escuchar(espera=6, limite=4) or ""
-            if respuesta:
-                self.mensaje("tu", respuesta)
-            self.emitir({"tipo": "confirmado"})
-            return es_si(respuesta)
-        self.mensaje("jarvis", pregunta)
-        self.confirmacion.clear()
-        respondido = self.confirmacion.wait(timeout=60)
-        self.emitir({"tipo": "confirmado"})
-        return respondido and self.respuesta_confirmacion
+            respuesta = ""
+            if not self.confirmacion.is_set() and not self.interrumpido:
+                self.poner_estado("escuchando")
+                try:
+                    respuesta = self.oido.escuchar(espera=6, limite=4) or ""
+                except Exception as e:
+                    print(f"(Al escuchar la respuesta: {e!r})")
+                    self.confirmacion.wait(timeout=30)  # sin micrófono: con los botones
+        finally:
+            self.confirmando = False
+        self.poner_estado("pensando")
+        if self.confirmacion.is_set():
+            return self.respuesta_confirmacion
+        if respuesta:
+            self.mensaje("tu", respuesta)
+        return es_si(respuesta) and not self.interrumpido
 
     # ------------------------------------------------------------------- voz
     def _avisar_whisper(self) -> None:
@@ -599,6 +685,34 @@ class App:
         threading.Thread(target=esperar, daemon=True).start()
 
     def bucle_voz(self) -> None:
+        """Escucha siempre. Si el micrófono falla (se desenchufa, el PC se suspende, los auriculares Bluetooth se
+        van…), lo vuelve a abrir en cuanto puede: antes se quedaba sordo hasta reiniciar Jarvis."""
+        if not self._abrir_oido():
+            return
+        fallos, avisado = 0, False
+        while not self.saliendo:
+            try:
+                if fallos:
+                    self.oido.reabrir()
+                    print("(Micrófono: otra vez en marcha)")
+                    if avisado:
+                        self.mensaje("sistema", "Ya vuelvo a tener micrófono: te escucho.")
+                        avisado = False
+                self._escuchar_una_vez()
+                fallos = 0
+            except Exception as e:
+                fallos += 1
+                print(f"(Micrófono: {e!r})")
+                if self.dictando:
+                    self.terminar_dictado(decirlo=False)
+                if fallos == 3:
+                    avisado = True
+                    self.mensaje("sistema", "He perdido el micrófono. En cuanto vuelva, sigo escuchando.")
+                if self.estado not in ("esperando", "pausado") and not self.ocupado.locked():
+                    self.poner_estado("esperando")
+                self._cerrando.wait(min(fallos, 10))
+
+    def _abrir_oido(self) -> bool:
         voz.preparar_hilo()
         try:
             self.oido = voz.Oido(self.config.get("idioma", "es-ES"), self.config.get("detector_local", False),
@@ -609,80 +723,91 @@ class App:
             print(f"Micrófono no disponible: {e!r}")
             self.poner_estado("esperando")
             self.mensaje("sistema", "No encuentro ningún micrófono. Puedes escribirme las órdenes aquí abajo.")
-            return
+            return False
         self.poner_estado("esperando")
         if self.error_cerebro:
             self.mensaje("sistema", self.error_cerebro)
         if self.oido.error_detector:
             self.mensaje("sistema", self.oido.error_detector)
-        while not self.saliendo:
-            if self.ensenando and time.time() > self.ensenando_hasta:
-                self.ensenando = False
-            if self.pausado or self.ensenando:
-                time.sleep(0.3)
-                continue
-            if self.dictando:  # dictando: todo lo que dices se escribe, sin decir «Jarvis»
-                self.dictar(self.oido.escuchar(espera=10, limite=30))
-                continue
-            manual = time.time() < self.escucha_manual_hasta
-            if self.oido.local and not manual:
-                # «Hey Jarvis» se detecta en el PC: no sale nada a internet hasta oírlo
-                texto = self.oido.esperar_jarvis(lambda: self.pausado or self.saliendo or not self.oido.local
-                                                 or time.time() < self.escucha_manual_hasta or self.dictando
-                                                 or self.ensenando)
-            elif manual or self.oido.local or not hasattr(self.oido, "esperar_frase_para_jarvis"):
-                texto = self.oido.escuchar(espera=8 if self.oido.local else None)
-            else:
-                # Sin parar de escuchar mientras pasa a texto lo anterior: así no se pierde el «Jarvis»
-                texto = self.oido.esperar_frase_para_jarvis(
-                    lambda: (self.pausado or self.saliendo or self.dictando or self.oido.local
-                             or time.time() < self.escucha_manual_hasta or self.ensenando),
-                    self._es_para_jarvis, lambda t: self.emitir({"tipo": "oido", "texto": t}))
-            if not texto or self.pausado or self.ensenando:
-                continue
-            if self.dictando:  # ha empezado a dictar (con la tecla) mientras escuchaba
-                self.dictar(texto)
-                continue
-            self.emitir({"tipo": "oido", "texto": texto})
-            orden = self.quitar_jarvis(texto)
-            if orden is None and time.time() < self.escucha_manual_hasta:
-                orden = texto  # ha pulsado el botón del micrófono: no hace falta decir "Jarvis"
-            if orden is None:
-                continue
-            self.escucha_manual_hasta = 0
-            pitido()
+        return True
+
+    def _otra_cosa(self) -> bool:
+        """¿Hay que dejar de esperar «Jarvis»? (en pausa, dictando, el botón del micrófono, una pregunta…)"""
+        return (self.pausado or self.saliendo or self.dictando or self.ensenando or self.confirmando
+                or time.time() < self.escucha_manual_hasta)
+
+    def _escuchar_una_vez(self) -> None:
+        """Espera a que le hables, hace lo que le pides y sigue la conversación hasta que te callas."""
+        if self.ensenando and time.time() > self.ensenando_hasta:
+            self.ensenando = False
+        if self.pausado or self.ensenando or self.confirmando:
+            time.sleep(0.3)
+            return
+        if self.dictando:  # dictando: todo lo que dices se escribe, sin decir «Jarvis»
+            self.dictar(self.oido.escuchar(espera=10, limite=30))
+            return
+        pulsado = self.escucha_manual_hasta  # el botón del micrófono (o su tecla)
+        manual = time.time() < pulsado
+        if manual:
+            texto = self.oido.escuchar(espera=8)
+            if self.escucha_manual_hasta == pulsado:  # si no lo ha vuelto a pulsar mientras tanto
+                self.escucha_manual_hasta = 0
+        elif self.oido.local:
+            # «Hey Jarvis» se detecta en el PC: no sale nada a internet hasta oírlo
+            texto = self.oido.esperar_jarvis(lambda: self._otra_cosa() or not self.oido.local)
+        elif hasattr(self.oido, "esperar_frase_para_jarvis"):
+            # Sin parar de escuchar mientras pasa a texto lo anterior: así no se pierde el «Jarvis»
+            texto = self.oido.esperar_frase_para_jarvis(
+                lambda: self._otra_cosa() or self.oido.local,
+                self._es_para_jarvis, lambda t: self.emitir({"tipo": "oido", "texto": t}))
+        else:
+            texto = self.oido.escuchar()
+        if not texto or self.pausado or self.ensenando:
+            if manual and self.estado == "escuchando" and not self.ocupado.locked():
+                self.poner_estado("esperando")  # ha pulsado el botón y no ha dicho nada
+            return
+        if self.dictando:  # ha empezado a dictar (con la tecla) mientras escuchaba
+            self.dictar(texto)
+            return
+        self.emitir({"tipo": "oido", "texto": texto})
+        orden = self.quitar_jarvis(texto)
+        if orden is None and manual:
+            orden = texto  # ha pulsado el botón del micrófono: no hace falta decir "Jarvis"
+        if orden is None:
+            return
+        self.escucha_manual_hasta = 0
+        pitido()
+        self.poner_estado("escuchando")
+        if not orden or normalizar(orden) in ("hola", "hey", "oye"):
+            self.hablar("¿Sí?")
             self.poner_estado("escuchando")
-            if not orden or normalizar(orden) in ("hola", "hey", "oye"):
-                self.hablar("¿Sí?")
-                self.poner_estado("escuchando")
-                orden = self.oido.escuchar(espera=6)
-            # Conversación: tras responder, sigue escuchando unos segundos sin necesidad de decir "Jarvis"
-            nueva = True
-            while orden and not self.pausado:
-                if es_despedida(orden):
-                    self.mensaje("tu", orden)
-                    self.hablar("Hasta luego.")
-                    self.nuevo_chat("despedida")
-                    break
-                acabar_vigilancia = self.vigilar_interrupciones()
-                try:
-                    self.atender(orden, nueva_interaccion=nueva)
-                finally:
-                    acabar_vigilancia()
-                nueva = False
-                if self.dictando:  # «Jarvis, dicta»: sigue el bucle del dictado
-                    break
-                if self.interrumpido:
-                    self.interrumpido = False
-                    if self.orden_interrupcion:  # «Jarvis, mejor abre YouTube»: se hace ya
-                        orden, nueva = self.orden_interrupcion, True
-                        continue
-                self.poner_estado("escuchando")
-                orden = self.oido.escuchar(espera=self.config.get("segundos_conversacion", 8))
-                if orden:
-                    self.emitir({"tipo": "oido", "texto": orden})
-            if not self.dictando:
-                self.poner_estado("esperando")
+            orden = self.oido.escuchar(espera=6)
+        # Conversación: tras responder, sigue escuchando unos segundos sin necesidad de decir "Jarvis"
+        nueva = True
+        while orden and not self.pausado:
+            if es_despedida(orden):
+                self.mensaje("tu", orden)
+                self.hablar("Hasta luego.")
+                self.nuevo_chat("despedida")
+                break
+            acabar_vigilancia = self.vigilar_interrupciones()
+            try:
+                self.atender(orden, nueva_interaccion=nueva)
+            finally:
+                acabar_vigilancia()
+            nueva = False
+            interrumpido, self.interrumpido = self.interrumpido, False
+            if self.dictando:  # «Jarvis, dicta»: sigue el bucle del dictado
+                break
+            if interrumpido and self.orden_interrupcion:  # «Jarvis, mejor abre YouTube»: se hace ya
+                orden, nueva = self.orden_interrupcion, True
+                continue
+            self.poner_estado("escuchando")
+            orden = self.oido.escuchar(espera=self.config.get("segundos_conversacion", 8))
+            if orden:
+                self.emitir({"tipo": "oido", "texto": orden})
+        if not self.dictando:
+            self.poner_estado("esperando")
 
     # ------------------------------------------------------- ventana y bandeja
     def mostrar(self) -> None:
@@ -734,16 +859,20 @@ class App:
 
     def actualizar_cuando_no_lo_uses(self) -> None:
         """Descarga ya y la instala cuando lleves un rato sin usar Jarvis (para no cortarte nada)."""
-        ruta = self._descargar_actualizacion()
-        if ruta is None:
-            return
-        while not self.saliendo:
-            libre = (self.estado in ("esperando", "pausado") and not self.dictando
-                     and time.time() - self.ultima_actividad > 5 * 60)
-            if libre:
-                self._instalar_actualizacion(ruta)
-                return
-            time.sleep(30)
+        if self._esperando_actualizar:
+            return  # ya hay una descargada esperando su momento (se mira cada 12 horas)
+        self._esperando_actualizar = True
+        try:
+            ruta = self._descargar_actualizacion()
+            while ruta is not None and not self.saliendo:
+                libre = (self.estado in ("esperando", "pausado") and not self.dictando and not self.ensenando
+                         and time.time() - self.ultima_actividad > 5 * 60)
+                if libre:
+                    self._instalar_actualizacion(ruta)
+                    return
+                time.sleep(30)
+        finally:
+            self._esperando_actualizar = False
 
     def actualizar_ahora(self) -> None:
         """El botón «Actualizar»."""
@@ -888,9 +1017,12 @@ class App:
                 if datos == b"mostrar":
                     self.mostrar()
                 elif datos.startswith(b"confirmar:"):
-                    pregunta = json.loads(datos[len(b"confirmar:"):].decode("utf-8")).get("pregunta", "¿Lo hago?")
+                    pedido = json.loads(datos[len(b"confirmar:"):].decode("utf-8"))
+                    pregunta = pedido.get("pregunta", "¿Lo hago?")
+                    if pedido.get("detalle"):  # la pregunta la escribe la IA: que se vea lo que va a hacer de verdad
+                        self.mensaje("sistema", f"Lo que quiere ejecutar: {pedido['detalle']}")
                     conexion.sendall(b"si" if self.confirmar(pregunta) else b"no")
-            except (OSError, ValueError) as e:
+            except Exception as e:
                 print(f"(Mensaje local no válido: {e!r})")
 
     def parar(self) -> None:
@@ -1156,7 +1288,7 @@ class Api:
             claves["elevenlabs"] = datos["clave_elevenlabs"].strip()
         voz.preparar_hilo()
         try:
-            voz.decir_con(config["voz_motor"], voz.FRASE_PRUEBA, config, claves)
+            voz.decir_con(config["voz_motor"], ingles.traducir(voz.FRASE_PRUEBA), config, claves)
             return {"ok": True}
         except voz.ErrorVoz as e:
             return {"ok": False, "error": str(e)}

@@ -70,12 +70,13 @@ def orden_directa(orden: str, ca: bool = False) -> str | None:
             if resultado.startswith("Error"):
                 return resultado.removeprefix("Error: ")
             return _RESPUESTAS_EN[accion] if ingles.ACTIVO else _RESPUESTAS[accion][ca]
-    directa = acciones.accion_directa(o)
+    directa = acciones.accion_directa(o, orden)
     if directa and directa["tipo"] in ("abrir_atajo", "abrir_aplicacion", "abrir_web"):
         resultado = acciones.ACCIONES[directa["tipo"]](directa)
         if resultado.startswith("Error"):
             return None
-        return resultado.replace("Abierto: ", "Obrint " if ca else "Abriendo ").rstrip(".") + "."
+        abriendo = "Obrint " if ca else "Abriendo "
+        return re.sub(r"^(?:Abierto: |Abriendo )", lambda _: abriendo, resultado).rstrip(".") + "."
     return None
 
 

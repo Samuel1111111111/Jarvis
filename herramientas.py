@@ -14,10 +14,8 @@ import concurrent.futures
 import os
 import re
 import shutil
-import sys
 import tempfile
 import threading
-from pathlib import Path
 
 import plataforma
 from ajustes import DATOS
@@ -46,13 +44,17 @@ ARCHIVOS = {"carpetas_del_usuario", "crear_carpeta", "crear_archivo", "mover", "
             "a_la_papelera", "listar_carpeta", "buscar_archivos", "leer_archivo"}
 PALABRAS_GRUPO = {  # palabras (sin acentos) que hacen que un grupo se active solo
     "navegador": ["chrome", "moodle", "gmail", "correo", "web", "pagina", "navegador", "youtube", "entra ", "entrar",
-                  "formulario", "tarea", "xarxes", "inicia sesion", "classroom", "campus", "instagram", "amazon"],
+                  "formulario", "tarea", "inicia sesion", "classroom", "campus", "instagram", "amazon", "correu",
+                  "email", "inbox", "browser", "log in", "sign in", "homework", "assignment", "website"],
     "pc": ["pantalla", "clic", "ventana", "raton", "teclado", "escribe", "configuracion", "ajuste", "word",
-           "excel", "powerpoint", "discord", "whatsapp", "programa", "aplicacion", "error", "cierra", "minimiza"],
+           "excel", "powerpoint", "discord", "whatsapp", "programa", "aplicacion", "error", "cierra", "minimiza",
+           "finestra", "escriu", "tanca", "screen", "click", "window", "mouse", "keyboard", "type ", "settings", "close "],
     "archivos": ["archivo", "carpeta", "pdf", "documento", "descarga", "escritorio", "fichero", "mueve", "renombra",
-                 "copia", "borra", "papelera", "apuntes", "lee ", "leeme", "foto"],
+                 "copia", "borra", "papelera", "apuntes", "lee ", "leeme", "foto", "fitxer", "escriptori",
+                 "file", "folder", "document", "download", "desktop", "rename", "delete", "trash", "read ", "photo"],
     "internet": ["busca", "noticia", "tiempo hace", "que tiempo", "resultado", "precio", "hoy", "ultima", "actual",
-                 "quien gano", "partido"],
+                 "quien gano", "partido", "cerca", "noticies", "avui", "preu", "search", "look up", "news", "weather",
+                 "price", "today", "latest", "who won", "score"],
 }
 
 
@@ -79,7 +81,8 @@ def servidores(config: dict, claves: dict) -> tuple[dict, list[str]]:
         lista["pc"] = {"command": orden[0], "args": orden[1:], "env": {"JARVIS_LEER_ARCHIVOS": "1"}}
     orden = plataforma.orden_python("web_mcp")
     lista["web"] = {"command": orden[0], "args": orden[1:],
-                    "env": {"BRAVE_API_KEY": claves["brave"]} if claves.get("brave") else {}}
+                    "env": {"JARVIS_IDIOMA": config.get("idioma", "es-ES"),
+                            **({"BRAVE_API_KEY": claves["brave"]} if claves.get("brave") else {})}}
     if config.get("usar_chrome", True):
         npx = shutil.which("npx")
         if not npx:
@@ -98,8 +101,11 @@ def servidores(config: dict, claves: dict) -> tuple[dict, list[str]]:
     return lista, avisos
 
 
-def _limpiar_esquema(esquema):
-    """Quita del esquema lo que algunos servicios (sobre todo Gemini) no aceptan."""
+def _limpiar_esquema(esquema, son_nombres: bool = False):
+    """Quita del esquema lo que algunos servicios (sobre todo Gemini) no aceptan.
+    son_nombres: son los parámetros de la herramienta (uno puede llamarse «title»: ese no se quita)."""
+    if son_nombres and isinstance(esquema, dict):
+        return {k: _limpiar_esquema(v) for k, v in esquema.items()}
     if isinstance(esquema, list):
         return [_limpiar_esquema(e) for e in esquema]
     if not isinstance(esquema, dict):
@@ -110,7 +116,7 @@ def _limpiar_esquema(esquema):
         if len(no_nulas) == 1:
             resto = {k: v for k, v in esquema.items() if k != "anyOf"}
             return _limpiar_esquema({**no_nulas[0], **resto})
-    return {k: _limpiar_esquema(v) for k, v in esquema.items()
+    return {k: _limpiar_esquema(v, k == "properties") for k, v in esquema.items()
             if k not in ("$schema", "title", "additionalProperties", "default", "examples")}
 
 

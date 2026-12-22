@@ -16,6 +16,7 @@ from ajustes import normalizar
 # Los rellena la app al arrancar
 config: dict = {}
 confirmar = lambda pregunta: False  # noqa: E731  (pregunta "¿Lo hago?" y devuelve True/False)
+ensenar = lambda texto: None  # noqa: E731  (enseña un aviso en la ventana; lo pone la app)
 
 # Que los programas que lanza Jarvis no abran ventanas negras
 SIN_VENTANA = plataforma.SIN_VENTANA
@@ -102,6 +103,7 @@ def control_multimedia(accion: str) -> str:
 def ejecutar_comando(comando: str, explicacion: str) -> str:
     """Un comando de PowerShell (Windows), zsh (Mac) o bash (Linux), con permiso del usuario."""
     print(f"Comando propuesto: {comando}")
+    ensenar(f"Comando que quiere ejecutar: {comando}")  # la explicación la escribe la IA: que veas el de verdad
     if not confirmar(f"Quiero {explicacion or 'ejecutar un comando'}. ¿Lo hago?"):
         return "Vale, no lo hago."
     try:
@@ -152,7 +154,8 @@ def abrir_chrome(*urls: str) -> None:
         perfil = next((o.split("=", 1)[1] for o in opciones if o.startswith("--profile-directory=")), "")
         if perfil:
             _perfil_abierto_en[perfil] = time.monotonic()
-        subprocess.Popen([ruta, *opciones, *urls], start_new_session=not plataforma.ES_WINDOWS)
+        subprocess.Popen([ruta, *opciones, *urls], start_new_session=not plataforma.ES_WINDOWS,
+                         env=plataforma.entorno())
     elif plataforma.ES_MAC:
         subprocess.Popen(["open", "-a", "Google Chrome", *urls])
     elif plataforma.ES_WINDOWS:
@@ -189,7 +192,7 @@ PASOS_MULTIMEDIA = {
     "siguiente cancion": "siguiente", "cancion anterior": "anterior",
     # en catalán
     "silencia l'ordinador": "silenciar", "treu el so": "silenciar", "puja el volum": "subir_volumen",
-    "abaixa el volum": "bajar_volumen", "pausa la musica": "play_pausa", "posa musica": "play_pausa",
+    "abaixa el volum": "bajar_volumen", "posa musica": "play_pausa",
     "seguent canco": "siguiente", "canco anterior": "anterior",
 }
 _ABRIR = re.compile(r"^(?:abre|abrir|abreme|obre|obrir|obre'm|open|entra (?:al|a la|a|en el|en la|en)|ve a|"
@@ -197,8 +200,9 @@ _ABRIR = re.compile(r"^(?:abre|abrir|abreme|obre|obrir|obre'm|open|entra (?:al|a
                     r"(?<=\s|')(.+)$")
 
 
-def accion_directa(paso: str) -> dict | None:
-    """Si el paso es algo simple (un atajo, una web, un programa, el volumen), la acción para hacerlo ya."""
+def accion_directa(paso: str, original: str | None = None) -> dict | None:
+    """Si el paso es algo simple (un atajo, una web, un programa, el volumen), la acción para hacerlo ya.
+    original: lo dicho sin tocar (en las direcciones web, las mayúsculas importan)."""
     p = normalizar(paso).strip(" .,;:!?¡¿")
     if p in PASOS_MULTIMEDIA:
         return {"tipo": "control_multimedia", "valor": PASOS_MULTIMEDIA[p]}
@@ -206,9 +210,9 @@ def accion_directa(paso: str) -> dict | None:
     if not abrir:
         return None
     que = abrir.group(1).strip()
-    url = re.search(r"https?://\S+", paso)
+    url = re.search(r"https?://\S+", original or paso, re.I)
     if url and que.startswith(("http://", "https://")):
-        return {"tipo": "abrir_web", "valor": url.group(0)}
+        return {"tipo": "abrir_web", "valor": url.group(0).rstrip(".,;:!?»\"'")}
     atajos = [normalizar(k) for k in config.get("atajos", {})]
     if que in atajos or difflib.get_close_matches(que, atajos, n=1, cutoff=0.85):
         return {"tipo": "abrir_atajo", "valor": que}
@@ -218,15 +222,28 @@ def accion_directa(paso: str) -> dict | None:
     return None
 
 
+_PEDIR_RUTINA = set("""activa activar pon ponme poner haz hazme hacer inicia iniciar empieza empezar ejecuta lanza arranca
+modo rutina la el mi de jarvis ya ahora oye activar engega posa fes comenca executa inicia mode la el meva meu ara
+activate start run do begin launch the my routine mode now""".split())
+
+
 def buscar_rutina(orden: str) -> str | None:
     """¿La orden es una de las rutinas guardadas? («modo clase», «activa el modo clase»…)"""
-    o = normalizar(orden).strip(" .,;:!?¡¿")
-    o = re.sub(r"\b(por favor|porfa|please|si us plau)\b", "", o).strip(" .,;:!?¡¿")
+    def limpio(texto: str) -> str:
+        return " ".join(re.findall(r"[\w'’·-]+", normalizar(texto)))
+
+    o = " ".join(re.sub(r"\b(por favor|porfa|please|si us plau)\b", " ", limpio(orden)).split())
+    mejor, largo = None, 0
     for nombre in config.get("rutinas", {}):
-        n = normalizar(nombre)
-        if n and n in o and len(o.split()) <= len(n.split()) + 3:
-            return nombre
-    return None
+        n = limpio(nombre)
+        donde = re.search(rf"(?<!\w){re.escape(n)}(?!\w)", o) if n else None
+        if not donde or len(n) <= largo:  # entre «cine» y «cine noche», la más larga que hayas dicho
+            continue
+        resto = (o[:donde.start()] + o[donde.end():]).split()
+        if len(resto) > 3 or (" " not in n and any(p not in _PEDIR_RUTINA for p in resto)):
+            continue  # con un nombre de una palabra, «busca un cine» no es pedir la rutina «cine»
+        mejor, largo = nombre, len(n)
+    return mejor
 
 
 def recordar(texto: str) -> str:
@@ -282,7 +299,12 @@ ACCIONES = {
 def ejecutar(lista: list[dict]) -> list[str]:
     """Ejecuta las acciones en orden y devuelve los errores (para decírselos al usuario)."""
     errores = []
-    for accion in lista or []:
+    if isinstance(lista, dict):  # la IA ha mandado una sola, sin la lista
+        lista = [lista]
+    for accion in lista if isinstance(lista, list) else []:
+        if not isinstance(accion, dict):
+            print(f"  [acción] no válida: {accion!r}")
+            continue
         print(f"  [acción] {accion.get('tipo')}: {accion.get('valor')}")
         funcion = ACCIONES.get(accion.get("tipo"))
         try:

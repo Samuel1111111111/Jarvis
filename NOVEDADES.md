@@ -3,6 +3,35 @@
 Lo que trae cada versión de Jarvis. Para instalar la última, entra en
 [Releases](https://github.com/Samuel1111111111/Jarvis/releases/latest) y descarga la de tu sistema.
 
+## 1.14.1
+
+Repaso de todo el código (PC, ventana, instalador y Android) y arreglo de los fallos encontrados.
+
+- **Ya no se queda sordo.** Si se desenchufaba el micrófono, se iban los auriculares Bluetooth o el PC se suspendía,
+  Jarvis dejaba de oírte hasta que lo reiniciabas; lo mismo si fallaba una orden. Ahora lo dice y vuelve solo.
+- **Preguntas de permiso**:
+  - Si pedías algo escribiendo y tenías micrófono, la pregunta «¿Lo hago?» fallaba. También valen ya los botones.
+  - «Claro que no», «siguiente» o «silencio» ya no cuentan como un «sí».
+  - Se ve escrito el comando de verdad que va a ejecutar. Abrir un programa descargado (.exe, .bat…) pide permiso, y
+    la IA no puede poner nada en las carpetas de arranque.
+- **Recordatorios**: «a las 12 de la noche», «a las 5 y 10», «pasado mañana», «el viernes a las 10», «en una hora y 20
+  minutos» y «la reunión de 2 horas» se ponen bien (antes, a otra hora o sin avisar). «Cancela el recordatorio de la
+  pizza» quita ese y no otro. «Recuérdame quedar con Ana» ya no se apunta como «dar con Ana».
+- **Dictado**: «dos puntos» escribía un punto; ahora escribe «:».
+- **Notas**: «apunta reunión a las 10:30» se guarda con sus tildes y mayúsculas.
+- **Rutinas**: las que no necesitan IA funcionan aunque no haya ninguna configurada, y «busca un cine» ya no lanza la
+  rutina «cine».
+- **Despedidas**: «escribe una carta de adiós» ya no cierra la conversación.
+- **Ajustes**: si el PC se apagaba mientras guardaba, Jarvis no volvía a abrirse. Ahora se guardan de golpe y, si
+  el archivo está roto, lo aparta y arranca.
+- **La IA**: si el chat guardado de Claude o ChatGPT ya no existe, empieza otro con lo último hablado; si cancelas, no
+  sigue otra IA por su cuenta; en inglés y catalán también elige bien entre la IA ligera y la completa.
+- **Inglés**: no se «corrigen» palabras con el diccionario español, la voz de Windows es inglesa, y alarmas a las 5 de
+  la mañana ya no se ponen a las 5 de la tarde. «Enseñarle tu voz» pide frases en inglés.
+- **Mac y Linux**: la rueda del ratón se movía 120 veces de más.
+- **Android**: ya no se cierra con una hora imposible, no se atasca pidiendo permiso de contactos, entiende «las 12 de
+  la noche» y «la una menos cuarto», y dice si el fallo es que el reloj del móvil no coincide con el del PC.
+
 ## 1.14.0
 
 - **Jarvis en inglés.** En *Ajustes → Idioma*, **English**:

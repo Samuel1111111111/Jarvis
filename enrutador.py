@@ -13,12 +13,9 @@ Todas comparten lo último que se ha hablado, para que la conversación siga aun
 """
 
 import json
-import os
 import re
-import shutil
 import time
 import urllib.request
-from pathlib import Path
 
 import cerebros
 import plataforma
@@ -30,19 +27,34 @@ _HERRAMIENTAS = re.compile(
     r"\b(?:abre|abrir|abreme|entra|busca|buscame|buscar|mira|mirame|revisa|descarga|descargame|navega|"
     r"pantalla|clic|click|pulsa|escribe en|rellena|envia|enviale|manda|mandale|correo|email|gmail|moodle|"
     r"youtube|web|pagina|internet|google|archivo|archivos|carpeta|documento|pdf|descargas|escritorio|instala|"
-    r"ejecuta|ventana|captura|chrome|navegador|whatsapp|calendario|agenda)\b")
+    r"ejecuta|ventana|captura|chrome|navegador|whatsapp|calendario|agenda|"
+    # catalán
+    r"obre|obrir|cerca|cercar|baixa'm|descarrega|clica|omple|envia'm|correu|fitxers?|escriptori|finestra|calendari|"
+    # inglés
+    r"open|launch|search|look up|screen|press the|fill in|fill out|send|mail|inbox|browser|website|webpage|files?|"
+    r"folders?|document|downloads?|desktop|install|window|screenshot|calendar|type (?:in|this|into)|log in|my messages)\b")
 _ACTUALIDAD = re.compile(
     r"\b(?:hoy|ahora mismo|actual|actualmente|ultimo|ultima|ultimos|ultimas|esta semana|este mes|manana|ayer|"
     r"tiempo hace|temperatura|clima|llueve|llovera|noticias|resultado|marcador|precio|cuesta|cuanto vale|"
-    r"cotiza|bolsa|horario|partido|elecciones|20[2-9]\d)\b")
+    r"cotiza|bolsa|horario|partido|elecciones|20[2-9]\d|"
+    r"avui|ara mateix|darrera?|aquesta setmana|aquest mes|dema|ahir|temps fa|plou|ploura|noticies|resultat|preu|"
+    r"horari|partit|eleccions|"
+    r"today|tonight|right now|currently|current|latest|this week|this month|tomorrow|yesterday|weather|temperature|"
+    r"raining|news|score|price|how much (?:is|are|does|do)|stock|schedule|who won|match|elections?)\b")
 _DIFICIL = re.compile(
     r"\b(?:explica|explicame|por que|analiza|compara|diferencias?|ventajas|inconvenientes|demuestra|resuelve|"
     r"calcula|deriva|derivada|integral|ecuacion|ejercicio|problema|codigo|programa|programar|funcion|script|"
     r"java|python|javascript|sql|html|css|error|bug|depura|redacta|redactame|escribe un|escribeme|ensayo|"
     r"redaccion|resumen|resume|resumeme|traduce este|traduceme este|plan|estrategia|optimiza|disena|"
-    r"paso a paso|razona|detalla|en profundidad)\b")
+    r"paso a paso|razona|detalla|en profundidad|"
+    r"explica'm|per que|analitza|diferencies|avantatges|demostra|resol|equacio|exercici|codi|funcio|escriu un|"
+    r"assaig|resum|resumeix|estrategia|optimitza|dissenya|pas a pas|raona|"
+    r"explain|why|analy[sz]e|compare|differences?|advantages|prove|solve|calculate|derivative|equation|exercise|"
+    r"problem|code|program|function|debug|write (?:a|an|me|some)|essay|summary|summari[sz]e|translate this|"
+    r"strategy|optimi[sz]e|design|step by step|in depth|in detail)\b")
 _CODIGO = re.compile(r"```|\bdef \w+\(|\bclass \w+|\bpublic static\b|[{};]\s*$|#include|=>|\bSELECT\b", re.M)
-_PASOS = re.compile(r"\b(?:y luego|y despues|despues|primero|segundo|a continuacion|ademas|por ultimo)\b|^\s*\d+[.)]\s",
+_PASOS = re.compile(r"\b(?:y luego|y despues|despues|primero|segundo|a continuacion|ademas|por ultimo|"
+                    r"i despres|and then|after that|finally)\b|^\s*\d+[.)]\s",
                     re.M)
 
 
@@ -61,7 +73,7 @@ def analizar(texto: str) -> dict:
     if herramientas and nivel == "facil":
         nivel = "normal"  # manejar el navegador o el PC necesita un mínimo de cabeza
     return {"nivel": nivel, "herramientas": herramientas, "actualidad": bool(_ACTUALIDAD.search(o)),
-            "codigo": bool(_CODIGO.search(texto)) or bool(re.search(r"\b(?:codigo|programa|script|python|java|sql)\b", o))}
+            "codigo": bool(_CODIGO.search(texto)) or bool(re.search(r"\b(?:codigo|programa|script|python|java|sql|codi|code|program)\b", o))}
 
 
 # ---------- Modelo y esfuerzo según la dificultad ----------
@@ -99,10 +111,11 @@ def modelo_para(motor: str, nivel: str, modelo: str, esfuerzo: str, herramientas
 # ---------- Respuestas ligeras (Claude sin Chrome ni herramientas del PC) ----------
 
 # «Abre el Moodle», «busca en Google…»: basta con las acciones de Jarvis (abrir una web, un atajo, un programa)
-_VERBOS_ABRIR = {"abre", "abrir", "abreme", "busca", "buscame", "buscar"}
+_VERBOS_ABRIR = {"abre", "abrir", "abreme", "busca", "buscame", "buscar", "obre", "obrir", "cerca", "cercar",
+                 "open", "launch", "search", "look up"}
 _SITIOS = {"google", "youtube", "web", "pagina", "chrome", "navegador", "internet", "moodle", "gmail", "correo",
-           "email", "whatsapp", "calendario", "agenda"}
-_BUSCAR = re.compile(r"\b(?:busca|buscame|buscar|averigua|consulta)\b")
+           "email", "whatsapp", "calendario", "agenda", "correu", "calendari", "calendar", "browser", "website", "inbox"}
+_BUSCAR = re.compile(r"\b(?:busca|buscame|buscar|averigua|consulta|cerca|cercar|search|look up|find out)\b")
 _POR_NIVEL_LIGERO = {"facil": ("haiku", "low"), "normal": ("sonnet", "low")}
 
 
@@ -308,6 +321,8 @@ class CerebroHibrido(cerebros.Cerebro):
         pedir = texto + ("\n/no_think" if local.modelo.lower().startswith("qwen3") else "")
         try:
             salida = local.preguntar(pedir)
+        except cerebros.Cancelado:
+            raise  # le has dicho «para»: tampoco contesta la principal
         except cerebros.ErrorCerebro as e:
             print(f"(IA del PC: {e}; contesta la principal)")
             return None

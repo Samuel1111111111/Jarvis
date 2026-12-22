@@ -63,7 +63,13 @@ final class En {
 
             // Enlace con el PC
             {"La respuesta no viene de tu PC.", "The answer didn't come from your PC."},
-            {"La hora del móvil y la del PC no coinciden.", "The phone's time and the PC's time don't match."},
+            {"La hora del móvil y la del PC no coinciden. Pon las dos en automático.",
+                    "The phone's time and the PC's time don't match. Set both to automatic."},
+            {"No he podido hacer eso.", "I couldn't do that."},
+            {"No sé qué app quieres.", "I don't know which app you want."},
+            {"Sin el permiso de los contactos no sé a qué número llamar.",
+                    "Without the contacts permission I don't know which number to call."},
+            {"No he entendido lo que ha contestado {}. Prueba otra vez.", "I didn't understand what {} answered. Try again."},
             {"No sé dónde está tu PC.", "I don't know where your PC is."},
             {"El código no coincide con el del PC. Míralo en Ajustes, «Jarvis en el móvil».",
                     "The code doesn't match the PC's. Check it in Settings, “Jarvis on your phone”."},

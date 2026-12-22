@@ -152,7 +152,11 @@ class Servidor:
         try:
             sobre = json.loads(cuerpo)
             datos = abrir(self.claves, sobre)
-        except (MensajeMalo, ValueError, UnicodeDecodeError):
+            if not isinstance(datos, dict):
+                raise MensajeMalo("formato")
+        except (MensajeMalo, ValueError, TypeError) as e:
+            if str(e) == "hora":  # el código es bueno, pero el reloj del móvil o del PC va mal: que lo diga
+                return 403, {"error": "hora"}
             self._fallo()
             return 403, {"error": "código"}
         if not self._nonce_nuevo(sobre["n"]):
@@ -178,6 +182,7 @@ class Servidor:
 
         class Manejador(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
+            timeout = 60  # una conexión abierta sin decir nada no se queda para siempre
 
             def log_message(self, *a):
                 pass
@@ -197,7 +202,8 @@ class Servidor:
                     self._enviar(404, {})
 
             def do_POST(self):
-                largo = int(self.headers.get("Content-Length") or 0)
+                largo = self.headers.get("Content-Length") or "0"
+                largo = int(largo) if largo.isascii() and largo.isdigit() else 0
                 if self.path != "/jarvis" or not 0 < largo <= MAXIMO:
                     self._enviar(400, {})
                     return
@@ -218,8 +224,13 @@ class Servidor:
         while self.udp is not None:
             try:
                 datos, quien = self.udp.recvfrom(256)
-            except OSError:
+            except AttributeError:  # apagado justo ahora
                 return
+            except OSError:  # Windows da error si el móvil al que se contestó ya no estaba: se sigue escuchando
+                if self.udp is None:
+                    return
+                time.sleep(0.2)
+                continue
             if datos.strip() == b"jarvis-busca":
                 nombre = self.nombre.replace("\n", " ")[:40]
                 try:

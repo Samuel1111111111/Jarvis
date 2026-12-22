@@ -15,7 +15,6 @@ import os
 import shutil
 import signal
 import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
@@ -53,8 +52,14 @@ def pregunta_tema(anterior: tuple[str, str], nuevo: str) -> str:
             "¿El nuevo mensaje sigue con lo mismo (continúa, responde, hace referencia o depende de lo anterior)? "
             'Responde solo con JSON: {"mismo_tema": true} o {"mismo_tema": false} si es otra cosa distinta.')
 
-PALABRAS_CHROME = ["chrome", "moodle", "gmail", "correo", "web", "pagina", "navegador", "youtube",
-                   "entra", "busca", "mira", "descarga", "tarea", "xarxes"]
+# Palabras enteras: «la entrada del cine» o «masculino» no abren Chrome
+_CHROME = re.compile(r"\b(?:chrome|moodle|gmail|correos?|correu|webs?|paginas?|pagines|navegador|youtube|"
+                     r"entra|entrar|busca(?:r|me)?|cerca(?:r)?|mira(?:r|me)?|descarga(?:r|me|te)?|descarrega|tareas?|"
+                     r"tasques|browser|websites?|emails?|inbox|search|look up|downloads?|homework|assignments?)\b")
+
+
+def _es_de_chrome(texto: str) -> bool:
+    return bool(_CHROME.search(normalizar(texto)))
 
 ESQUEMA = {
     "type": "object",
@@ -139,6 +144,18 @@ class ErrorCerebro(Exception):
 
 class SinCupo(ErrorCerebro):
     """Se ha acabado el uso (del plan o gratis) por ahora: se puede seguir con otra IA (ver enrutador.py)."""
+
+
+class Cancelado(ErrorCerebro):
+    """Le has dicho que pare: no hay que seguir con otra IA."""
+
+
+class _SesionPerdida(Exception):
+    """Claude Code o Codex ya no tienen el chat que se quería seguir (se borró, o se actualizaron)."""
+
+
+_NO_HAY_SESION = re.compile(r"no (?:conversation|session|rollout|thread)\b[^\n]{0,40}\bfound|"
+                            r"(?:session|thread|conversation|rollout)\b[^\n]{0,80}\bnot (?:be )?found", re.I)
 
 
 def _error(texto: str) -> ErrorCerebro:
@@ -349,6 +366,11 @@ class Cerebro:
     def reiniciar(self) -> None:
         raise NotImplementedError
 
+    def _lo_ultimo(self) -> str:
+        if not self.ultimo_intercambio:
+            return ""
+        return f"Usuario: {self.ultimo_intercambio[0][-600:]}\nJarvis: {self.ultimo_intercambio[1][:600]}"
+
     def mismo_tema(self, texto: str) -> bool:
         """¿Esto sigue con lo de antes o es otro tema? Con reglas, sin gastar una llamada a la IA."""
         if not self.tiene_conversacion():
@@ -478,10 +500,11 @@ class CerebroClaudeCode(Cerebro):
         self.para_seguir = ""
 
     def cancelar(self) -> bool:
-        if self.proceso is None:
+        proceso = self.proceso
+        if proceso is None:
             return False
         self.cancelado = True
-        _matar_con_hijos(self.proceso.pid)
+        _matar_con_hijos(proceso.pid)
         return True
 
     def _recortes(self, ligero: bool = False) -> list[str]:
@@ -497,7 +520,7 @@ class CerebroClaudeCode(Cerebro):
             self.sin_recortes = True
             todas = set(recortes_claude(self.ejecutable, True))
             limpia, saltar = [], False
-            for i, a in enumerate(orden):
+            for a in orden:
                 if saltar:
                     saltar = False
                     continue
@@ -512,7 +535,7 @@ class CerebroClaudeCode(Cerebro):
         self.proceso = subprocess.Popen(orden, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.PIPE, text=True, encoding="utf-8",
                                         cwd=DATOS, creationflags=acciones.SIN_VENTANA,
-                                        env={**os.environ, **ENTORNO_CLAUDE})
+                                        env={**plataforma.entorno(), **ENTORNO_CLAUDE})
         final: dict = {}
 
         def al_leer(linea: str) -> None:
@@ -536,8 +559,11 @@ class CerebroClaudeCode(Cerebro):
             raise ErrorCerebro("Claude ha tardado demasiado y lo he parado.")
         if self.cancelado:
             self.cancelado = False
-            raise ErrorCerebro("Vale, paro.")
+            raise Cancelado("Vale, paro.")
         datos = final
+        if "--resume" in orden and (not datos or datos.get("is_error")) \
+                and _NO_HAY_SESION.search(f"{errores}\n{datos.get('result')}\n{datos.get('errors')}"):
+            raise _SesionPerdida()
         if not datos:
             print(f"(Salida de claude: {(salida + errores).strip()[-500:]})")
             if not self.sin_recortes and any(o in errores for o in _OPCIONES_DE_RECORTE):
@@ -559,7 +585,7 @@ class CerebroClaudeCode(Cerebro):
     def preguntar(self, texto: str) -> dict:
         # Se reescribe en cada orden: así incluye lo último que le has pedido que recuerde
         self.archivo_sistema.write_text(instrucciones(self.config, self.chrome, True, self.control_pc), encoding="utf-8")
-        if self.chrome and any(p in normalizar(texto) for p in PALABRAS_CHROME):
+        if self.chrome and _es_de_chrome(texto):
             acciones.asegurar_chrome()
             acciones.traer_chrome_delante()  # que se vea a Chrome trabajando
         orden = [
@@ -591,7 +617,12 @@ class CerebroClaudeCode(Cerebro):
             if self.para_seguir:
                 texto = f"[Lo último que se ha hablado:\n{self.para_seguir}]\n\n{texto}"
                 self.para_seguir = ""
-        datos = self._ejecutar(orden, f"[Fecha y hora del PC: {_hora()}]\n{texto}")
+        try:
+            datos = self._ejecutar(orden, f"[Fecha y hora del PC: {_hora()}]\n{texto}")
+        except _SesionPerdida:
+            print("(Ese chat ya no existe: empiezo otro)")
+            self.sesion, self.para_seguir = None, self._lo_ultimo()
+            return self.preguntar(texto)
         self.sesion = datos.get("session_id") or self.sesion
         fila = apuntar_uso("claude_code", self.modelo, self.esfuerzo, texto, datos)
         salida = datos["structured_output"]
@@ -603,7 +634,6 @@ class CerebroClaudeCode(Cerebro):
             self.sesion = None
             self.para_seguir = f"Usuario: {texto[-600:]}\nJarvis: {str(salida.get('respuesta', ''))[:600]}"
         return salida
-
 
     def preguntar_ligero(self, texto: str, modelo: str, esfuerzo: str, con_busqueda: bool = False,
                          antes: str = "") -> dict:
@@ -731,7 +761,8 @@ class CerebroCodex(Cerebro):
         """«codex login status» termina bien solo si hay sesión. Si no se puede saber, se da por buena."""
         try:
             r = subprocess.run([*self.orden_base, "login", "status"], capture_output=True, text=True,
-                               encoding="utf-8", errors="replace", timeout=30, creationflags=acciones.SIN_VENTANA)
+                               encoding="utf-8", errors="replace", timeout=30, creationflags=acciones.SIN_VENTANA,
+                               env=plataforma.entorno())
         except Exception:
             return True
         texto = (r.stdout + r.stderr).lower()
@@ -743,10 +774,11 @@ class CerebroCodex(Cerebro):
         self.sesion = None
 
     def cancelar(self) -> bool:
-        if self.proceso is None:
+        proceso = self.proceso
+        if proceso is None:
             return False
         self.cancelado = True
-        _matar_con_hijos(self.proceso.pid)
+        _matar_con_hijos(proceso.pid)
         return True
 
     def _opciones(self, esfuerzo: str, con_herramientas: bool) -> list[str]:
@@ -772,7 +804,7 @@ class CerebroCodex(Cerebro):
         """Lanza «codex exec …» y devuelve (lo que ha contestado en JSON, id de la conversación).
         El mensaje va como último argumento (sin nada por la entrada: Codex lo añadiría al mensaje)."""
         self.cancelado = False
-        entorno = {**os.environ, "NO_COLOR": "1"}
+        entorno = {**plataforma.entorno(), "NO_COLOR": "1"}
         self.proceso = subprocess.Popen([*self.orden_base, "exec", *argumentos], stdin=subprocess.DEVNULL,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                         encoding="utf-8", errors="replace", cwd=self.carpeta, env=entorno,
@@ -795,7 +827,7 @@ class CerebroCodex(Cerebro):
             raise ErrorCerebro("ChatGPT ha tardado demasiado y lo he parado.")
         if self.cancelado:
             self.cancelado = False
-            raise ErrorCerebro("Vale, paro.")
+            raise Cancelado("Vale, paro.")
         sesion, mensaje, fallo = None, None, None
         for linea in salida.splitlines():
             try:
@@ -813,6 +845,8 @@ class CerebroCodex(Cerebro):
                 fallo = evento.get("message") or fallo
         if mensaje is None:
             detalle = fallo or (errores or salida).strip()[-500:]
+            if "resume" in argumentos and _NO_HAY_SESION.search(f"{fallo}\n{errores}"):
+                raise _SesionPerdida()
             print(f"(Error de codex: {detalle})")
             raise _error(_explicar_error_codex(detalle))
         return _leer_json(mensaje), sesion
@@ -823,14 +857,19 @@ class CerebroCodex(Cerebro):
         return bool(datos.get("mismo_tema", True))
 
     def preguntar(self, texto: str) -> dict:
-        if "navegador" in self.servidores and any(p in normalizar(texto) for p in PALABRAS_CHROME):
+        if "navegador" in self.servidores and _es_de_chrome(texto):
             acciones.traer_chrome_delante()
         # Solo lectura: los cambios en archivos van por las herramientas de Jarvis, que piden permiso si hace falta
         opciones = [*self._opciones(self.esfuerzo, True), "--sandbox", "read-only",
                     "--output-schema", str(self.archivo_esquema)]
         entrada = f"[Fecha y hora del PC: {_hora()}]\n{texto}"
         if self.sesion:  # sigue la misma conversación
-            datos, sesion = self._ejecutar([*opciones, "resume", self.sesion, entrada])
+            try:
+                datos, sesion = self._ejecutar([*opciones, "resume", self.sesion, entrada])
+            except _SesionPerdida:
+                print("(Ese chat ya no existe: empiezo otro)")
+                self.sesion, antes = None, self._lo_ultimo()
+                return self.preguntar(f"[Lo último que se ha hablado:\n{antes}]\n\n{texto}" if antes else texto)
         else:
             datos, sesion = self._ejecutar([*opciones, entrada])
         self.sesion = sesion or self.sesion
@@ -899,7 +938,8 @@ def _sesion_iniciada(ejecutable: str) -> bool:
     """Pregunta a Claude Code si hay sesión. Si no se puede saber, se da por buena (ya avisará al usarlo)."""
     try:
         r = subprocess.run([ejecutable, "auth", "status", "--json"], capture_output=True, text=True,
-                           timeout=20, creationflags=acciones.SIN_VENTANA)
+                           encoding="utf-8", errors="replace", timeout=20, creationflags=acciones.SIN_VENTANA,
+                           env=plataforma.entorno())
         return bool(json.loads(r.stdout).get("loggedIn", True))
     except Exception:
         return True
@@ -956,15 +996,16 @@ def _leer_json(texto: str) -> dict:
     """Saca el objeto JSON de la respuesta aunque el modelo añada texto alrededor."""
     # Los modelos que «piensan» (Qwen3, DeepSeek-R1…) ponen antes su razonamiento: fuera
     texto = re.sub(r"<think>.*?</think>", "", texto or "", flags=re.S).strip()
-    try:
-        return json.loads(texto)
-    except json.JSONDecodeError:
-        inicio, fin = texto.find("{"), texto.rfind("}")
-        if inicio != -1 and fin > inicio:
-            try:
-                return json.loads(texto[inicio:fin + 1])
-            except json.JSONDecodeError:
-                pass
+    inicio, fin = texto.find("{"), texto.rfind("}")
+    for trozo in (texto, texto[inicio:fin + 1] if 0 <= inicio < fin else ""):
+        try:
+            datos = json.loads(trozo)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(datos, dict):
+            return datos
+        if isinstance(datos, str):
+            texto = datos
     # Si no ha devuelto JSON, al menos se dice lo que ha contestado
     return {"respuesta": texto[:400] or "No te he entendido.", "acciones": []}
 
@@ -1087,6 +1128,8 @@ class CerebroCompatible(Cerebro):
                     contenido = self._con_herramientas()
             if contenido is None:
                 contenido = self._sin_herramientas()
+            if self.cancelado:
+                raise Cancelado("Vale, paro.")
         except ErrorCerebro:
             self.historial.pop()
             raise
@@ -1123,7 +1166,7 @@ class CerebroCompatible(Cerebro):
         fallos_llamada = 0
         for _ in range(self.MAX_PASOS):
             if self.cancelado:
-                raise ErrorCerebro("Vale, paro.")
+                raise Cancelado("Vale, paro.")
             try:
                 r = self.cliente.chat.completions.create(
                     model=self.modelo, messages=self._compactar(trabajo),
@@ -1147,7 +1190,7 @@ class CerebroCompatible(Cerebro):
                     continue
                 raise
             if self.cancelado:
-                raise ErrorCerebro("Vale, paro.")
+                raise Cancelado("Vale, paro.")
             mensaje = r.choices[0].message
             if not mensaje.tool_calls:
                 return mensaje.content or ""

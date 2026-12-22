@@ -1,8 +1,12 @@
 """Carga y guarda la configuración (config.json) y las claves de API (claves.json, que no se sube a GitHub)."""
 
+import copy
 import json
 import os
+import threading
+import time
 import unicodedata
+from pathlib import Path
 
 from plataforma import BASE, DATOS  # BASE: los archivos de Jarvis; DATOS: lo que guarda (en Windows, lo mismo)
 
@@ -47,8 +51,8 @@ POR_DEFECTO = {
     "control_pc": True,
     "palabras_clave": ["jarvis", "yarvis", "jarbis", "harvis", "chavis"],
     "idioma": "es-ES",  # o "es-ca": castellano y catalán a la vez (te contesta en el que le hables), "ca-ES", "en-US"
-    "efectos_3d": True,
-    "pantalla_completa": False,  # abrir la ventana a pantalla completa (F11 la pone y la quita)  # la bola en 3D y la ventana que se mueve mientras habla
+    "efectos_3d": True,  # la bola en 3D y la ventana que se mueve mientras habla
+    "pantalla_completa": False,  # abrir la ventana a pantalla completa (F11 la pone y la quita)
     "tema": "azul",  # colores de la ventana: "azul" o "rojo" (rojo y dorado)
     "segundos_conversacion": 8,
     "minutos_memoria": 10,
@@ -100,17 +104,65 @@ def _sistema_en_ingles() -> bool:
     return lengua.lower().startswith("en")
 
 
+_guardando = threading.Lock()  # varios hilos guardan a la vez (la ventana, los recordatorios, la voz…)
+
+
+def _leer(ruta: Path) -> dict:
+    """El JSON de ese archivo. Si está roto (se fue la luz a medias…), se aparta y se empieza con {}: antes,
+    Jarvis no volvía a abrirse."""
+    try:
+        datos = json.loads(ruta.read_text(encoding="utf-8-sig"))
+        if isinstance(datos, dict):
+            return datos
+        problema = "no es un objeto"
+    except ValueError as e:
+        problema = str(e)
+    aparte = ruta.with_name(f"{ruta.stem}.roto.json")
+    print(f"({ruta.name} está roto ({problema}): se guarda como {aparte.name} y se empieza de cero)")
+    try:
+        os.replace(ruta, aparte)
+    except OSError:
+        pass
+    return {}
+
+
+def _escribir(ruta: Path, datos: dict, privado: bool = False) -> None:
+    """Primero a un archivo aparte y luego se cambia de golpe: nunca queda a medias."""
+    ruta = Path(os.path.realpath(ruta))
+    with _guardando:
+        for _ in range(5):
+            try:
+                texto = json.dumps(datos, ensure_ascii=False, indent=2)
+                break
+            except RuntimeError:  # otro hilo lo está cambiando justo ahora
+                time.sleep(0.02)
+        else:
+            texto = json.dumps(copy.deepcopy(datos), ensure_ascii=False, indent=2)
+        nuevo = ruta.with_name(f"{ruta.stem}.nuevo.json")
+        fd = os.open(nuevo, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600 if privado else 0o644)
+        with open(fd, "w", encoding="utf-8") as f:
+            f.write(texto)
+        for intento in range(10):
+            try:
+                os.replace(nuevo, ruta)
+                return
+            except PermissionError:  # Windows: el antivirus u otro programa lo está leyendo
+                time.sleep(0.05 * (intento + 1))
+        ruta.write_text(texto, encoding="utf-8")
+        nuevo.unlink(missing_ok=True)
+
+
 def cargar() -> dict:
     if ARCHIVO_CONFIG.exists():
-        datos = json.loads(ARCHIVO_CONFIG.read_text(encoding="utf-8"))
+        datos = _leer(ARCHIVO_CONFIG)
     elif (BASE / "config.json").exists():  # la app recién instalada: los ajustes de partida que trae
         datos = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
         if _sistema_en_ingles():
             datos["idioma"] = "en-US"  # el ordenador está en inglés: Jarvis empieza en inglés
     else:
         datos = {}
-    config = {**POR_DEFECTO, **datos}
-    config["modelos"] = {**POR_DEFECTO["modelos"], **datos.get("modelos", {})}
+    config = {**copy.deepcopy(POR_DEFECTO), **datos}
+    config["modelos"] = {**POR_DEFECTO["modelos"], **(datos.get("modelos") or {})}
     if "modelo" in datos and "modelos" not in datos:  # config.json de la versión anterior
         config["modelos"]["claude_code"] = datos["modelo"]
         config.pop("modelo", None)
@@ -118,11 +170,11 @@ def cargar() -> dict:
 
 
 def guardar(config: dict) -> None:
-    ARCHIVO_CONFIG.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+    _escribir(ARCHIVO_CONFIG, config)
 
 
 def cargar_claves() -> dict:
-    claves = json.loads(ARCHIVO_CLAVES.read_text(encoding="utf-8")) if ARCHIVO_CLAVES.exists() else {}
+    claves = _leer(ARCHIVO_CLAVES) if ARCHIVO_CLAVES.exists() else {}
     for motor, variable in VARIABLES_CLAVE.items():
         if not claves.get(motor) and os.environ.get(variable):
             claves[motor] = os.environ[variable]
@@ -130,4 +182,4 @@ def cargar_claves() -> dict:
 
 
 def guardar_claves(claves: dict) -> None:
-    ARCHIVO_CLAVES.write_text(json.dumps(claves, indent=2), encoding="utf-8")
+    _escribir(ARCHIVO_CLAVES, claves, privado=True)  # solo la puede leer tu usuario

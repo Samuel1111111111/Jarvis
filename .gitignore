@@ -4,6 +4,9 @@ jarvis.log
 .jarvis_sistema.txt
 .jarvis_sistema_ligero.txt
 claves.json
+claves.*.json
+config.nuevo.json
+config.roto.json
 navegador/
 .playwright-mcp/
 .codex_jarvis/

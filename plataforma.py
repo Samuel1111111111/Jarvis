@@ -75,6 +75,19 @@ def _preparar_path() -> None:
 _preparar_path()
 
 
+def entorno() -> dict[str, str]:
+    """El entorno para los programas que abre Jarvis. La app empaquetada de Linux pone sus propias librerías en
+    LD_LIBRARY_PATH; si las heredan Chrome, xdg-open o el reproductor, pueden no abrirse: se quitan."""
+    limpio = dict(os.environ)
+    if CONGELADO and ES_LINUX:
+        for variable in ("LD_LIBRARY_PATH", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH"):
+            original = limpio.pop(f"{variable}_ORIG", None)
+            limpio.pop(variable, None)
+            if original:
+                limpio[variable] = original
+    return limpio
+
+
 def buscar_programa(*nombres: str) -> str | None:
     for nombre in nombres:
         ruta = shutil.which(nombre)
@@ -87,10 +100,11 @@ def _lanzar(*orden: str, esperar: bool = False, tiempo: float = 15) -> bool:
     """Lanza un programa del sistema; True si ha ido bien (o si ha arrancado, sin esperar)."""
     try:
         if esperar:
-            r = subprocess.run(list(orden), capture_output=True, timeout=tiempo, creationflags=SIN_VENTANA)
+            r = subprocess.run(list(orden), capture_output=True, timeout=tiempo, creationflags=SIN_VENTANA,
+                               env=entorno())
             return r.returncode == 0
         subprocess.Popen(list(orden), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         creationflags=SIN_VENTANA, start_new_session=not ES_WINDOWS)
+                         creationflags=SIN_VENTANA, start_new_session=not ES_WINDOWS, env=entorno())
         return True
     except (OSError, subprocess.SubprocessError) as e:
         print(f"(No se ha podido ejecutar {orden[0]}: {e!r})")
@@ -263,7 +277,7 @@ def reproducir(ruta: Path, parar=None) -> None:
     """Reproduce un mp3 o wav y espera a que acabe (Mac y Linux; Windows lo hace voz.py).
     parar: función que, si devuelve True, corta el audio a media frase (para interrumpir a Jarvis)."""
     if ES_MAC and shutil.which("afplay"):
-        _esperar_proceso(subprocess.Popen(["afplay", str(ruta)]), parar)
+        _esperar_proceso(subprocess.Popen(["afplay", str(ruta)], stdin=subprocess.DEVNULL), parar)
         return
     try:
         import miniaudio  # decodifica el mp3 y suena por PipeWire/PulseAudio/ALSA o CoreAudio, sin programas aparte
@@ -286,7 +300,7 @@ def reproducir(ruta: Path, parar=None) -> None:
     for orden in (["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"], ["mpg123", "-q"],
                   ["gst-play-1.0", "--quiet"], ["paplay"]):
         if shutil.which(orden[0]):
-            _esperar_proceso(subprocess.Popen([*orden, str(ruta)]), parar)
+            _esperar_proceso(subprocess.Popen([*orden, str(ruta)], stdin=subprocess.DEVNULL, env=entorno()), parar)
             return
     raise RuntimeError("no hay ningún reproductor de audio")
 
@@ -457,11 +471,14 @@ TERMINAL = "PowerShell" if ES_WINDOWS else "zsh (Terminal de macOS)" if ES_MAC e
 def ejecutar_comando(comando: str, tiempo: float = 60) -> subprocess.CompletedProcess:
     """Un comando de PowerShell (Windows), zsh (Mac) o bash (Linux)."""
     if ES_WINDOWS:
-        orden = ["powershell", "-NoProfile", "-Command", comando]
+        # Que PowerShell escriba en UTF-8: si no, los acentos salen mal o dan error al leerlos
+        utf8 = "try{[Console]::OutputEncoding=[Text.Encoding]::UTF8}catch{}; "
+        orden = ["powershell", "-NoProfile", "-NonInteractive", "-Command", utf8 + comando]
     else:
         orden = [buscar_programa("zsh" if ES_MAC else "bash", "bash", "sh") or "/bin/sh", "-lc", comando]
-    return subprocess.run(orden, capture_output=True, text=True, timeout=tiempo, creationflags=SIN_VENTANA,
-                          cwd=str(Path.home()))
+    # Sin entrada: heredaría la de la herramienta de la IA (por donde habla con ella) y la dejaría colgada
+    return subprocess.run(orden, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=tiempo,
+                          creationflags=SIN_VENTANA, cwd=str(Path.home()), stdin=subprocess.DEVNULL, env=entorno())
 
 
 def abrir_terminal(comando: str) -> bool:

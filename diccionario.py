@@ -14,7 +14,6 @@ import re
 import threading
 import unicodedata
 from functools import lru_cache
-from pathlib import Path
 
 import plataforma
 

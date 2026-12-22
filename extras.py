@@ -49,18 +49,44 @@ _PIDE = re.compile(r"^(?:jarvis )?(?:avisame|recuerdame|recordarme|me avisas|me 
                    r"(?:un |una )?(?:recordatorio|aviso|alarma|temporizador)|"
                    r"avisa'm|avisa-me|recorda'm|recorda-me|m'avises|em pots avisar|em recordes|"
                    r"posa'm(?: un| una)? (?:recordatori|avis|alarma|temporitzador)|"
-                   r"(?:un |una )?(?:recordatori|avis|temporitzador))\b(?: de| que| para| per)?")
+                   r"(?:un |una )?(?:recordatori|avis|temporitzador))\b(?: (?:de|que|para|per)\b)?")
+_UNIDAD = r"segundos?|minutos?|mins?|horas?|segons?|minuts?|hores"
 _DURACION = re.compile(
-    r"\b(?:en|dentro de|de|durante|d'aqui a|durant)\s+(?:"
+    r"\b(?P<prep>en|dentro de|de|durante|d'aqui a|durant)\s+(?:"
     r"(?P<media>media hora|mitja hora)|(?P<cuarto>un cuarto de hora|un quart d'hora)|"
     r"(?P<horaymedia>(?:una )?hora (?:y media|i mitja))|"
-    r"(?P<n>" + _NUM[1:-1] + r")\s*(?P<unidad>segundos?|minutos?|mins?|horas?|segons?|minuts?|hores)"
-    r"(?P<ymedia> y media| i mitja)?)\b")
+    r"(?P<n>" + _NUM[1:-1] + r")\s*(?P<unidad>" + _UNIDAD + r")"
+    r"(?:(?P<ymedia> y medi[ao]| i mitja| i mig)|"
+    r" (?:y|i|con|amb) (?P<n2>" + _NUM[1:-1] + r")\s*(?P<unidad2>" + _UNIDAD + r"))?)\b")
+_PARTES = r"manana|tarde|noche|madrugada|mediodia|mati|tarda|nit|vespre|matinada|migdia"
 _HORA = re.compile(
-    r"\b(?:(?P<manana1>manana|dema) )?(?:a las|a la|a les) (?P<h>\d{1,2}|" +
-    "|".join(sorted((k for k in _NUMEROS if k not in ("un", "uno")), key=len, reverse=True)) + r")"
-    r"(?:(?::|\.| )(?P<m>\d{2}))?(?P<extra> y media| y cuarto| menos cuarto| i mitja| i quart| menys quart)?"
-    r"(?: (?:de la|por la|del) (?P<parte>manana|tarde|noche|mati|tarda|nit|vespre))?(?: (?P<manana2>manana|dema))?\b")
+    r"\b(?:a las|a la|a les) (?P<h>\d{1,2}|" +
+    "|".join(sorted((k for k in _NUMEROS if k not in ("un", "uno")), key=len, reverse=True)) + r")\b"
+    r"(?:(?::|\.| )(?P<m>\d{2})\b(?! (?:" + _UNIDAD + r")\b))?"
+    r"(?: (?P<signo>y|menos|i|menys) (?P<extra>media|mitja|cuarto|quart|(?:\d{1,2}|cinco|diez|veinte|veinticinco|"
+    r"cinc|deu|vint|vint-i-cinc)(?! (?:\w+ )?(?:" + _UNIDAD + r")\b))\b)?"
+    r"(?: en punto| en punt)?"
+    r"(?: (?:de la|por la|del) (?P<parte>" + _PARTES + r")\b)?")
+_SEMANA = {d: n for n, dias in enumerate((("lunes", "dilluns"), ("martes", "dimarts"), ("miercoles", "dimecres"),
+                                          ("jueves", "dijous"), ("viernes", "divendres"), ("sabado", "dissabte"),
+                                          ("domingo", "diumenge"))) for d in dias}
+# El día, si va pegado a la hora («mañana por la tarde a las 5», «a las 5 el viernes»)
+_DIA = (r"(?:(?P<pasado>pasado manana|dema passat|passat dema|despus-dema)|(?P<manana>manana|dema)|(?P<hoy>hoy|avui)|"
+        r"(?P<esta>esta|aquesta|aquest)(?= (?:" + _PARTES + r")\b)|(?P<solo>por|per|de|a)(?= la (?:" + _PARTES + r")\b)|"
+        r"(?:(?:el|este|aquest) )?(?:proximo |proper )?(?P<dia>" + "|".join(_SEMANA) + r")"
+        r"(?P<que_viene> que viene| proximo| que ve| vinent)?)\b"
+        r"(?: (?:(?:por|de|en|a|per) )?(?:la |el |al )?(?P<parte>" + _PARTES + r")\b)?")
+_DIA_ANTES = re.compile(r"(?:^|(?<=\s))" + _DIA + r"\s*$")
+_DIA_DESPUES = re.compile(r"^\s*" + _DIA + r"(?=\s|$)")
+# Días que no se saben poner sin la IA: «todos los días», «el 15 de enero», «la semana que viene»…
+_DIA_RARO = (r"(?:(?:todos los|todas las|tots els|totes les|cada|los|els) (?:dias?|dies|manana|" + "|".join(_SEMANA)
+             + r"|tardes|noches|mananas|semanas?|setmanes)\b[\w ]{0,20}?|a diario|diariamente|"
+             r"(?:el )?(?:dia )?\d{1,2}(?: de|/| d') ?\w+|el (?:dia )?\d{1,2}|"
+             r"(?:la|el|esta|este|aquesta|aquest) (?:proxima |proximo )?(?:semana|setmana|mes|finde|fin de semana|cap de setmana)"
+             r"(?: que viene| proxima| proximo| que ve| vinent)?|"
+             r"(?:en|dentro de|d'aqui a) \w+ (?:dias?|semanas?|mes(?:es)?|dies|setmanes))")
+_RARO_ANTES = re.compile(r"(?:^|(?<=\s))" + _DIA_RARO + r"\s*$")
+_RARO_DESPUES = re.compile(r"^\s*" + _DIA_RARO + r"(?=\s|$)")
 _LISTAR = re.compile(r"^(?:que|cuales|cuantos) (?:recordatorios|avisos|alarmas|temporizadores)(?: tengo| hay| me quedan)?"
                      r"(?: puestos| pendientes)?$|^(?:dime|lee(?:me)?) (?:mis |los )?(?:recordatorios|avisos|alarmas)$|"
                      r"^(?:quins|quantes|quants) (?:recordatoris|avisos|alarmes|temporitzadors)(?: tinc| hi ha| em queden)?"
@@ -70,27 +96,32 @@ _CANCELAR = re.compile(r"^(?:cancela|cancelar|borra|borrar|quita|quitar|elimina|
                        r"esborra|treu|atura)(?:me|'m|-me)? (?P<todos>todos |tots )?(?:el |la |los |las |mis |els |les |"
                        r"l'|meus )?(?P<que>recordatorios?|avisos?|alarmas?|temporizador(?:es)?|recordatoris?|alarmes|"
                        r"temporitzadors?)\b")
-_CONECTORES = re.compile(r"^(?:(?:de|que|para|el|la|per a|per)\s+|d')|\s+(?:de|que|para|y|i|per)$")
+_CONECTORES = re.compile(r"^(?:(?:de|que|para|el|la|per a|per|y|i)\s+|d')|\s+(?:de|que|para|y|i|per)$")
 _PLURALES = ("recordatorios", "avisos", "alarmas", "temporizadores", "recordatoris", "alarmes", "temporitzadors")
 
 
 def _formato_duracion(segundos: float, ca: bool = False) -> str:
     segundos = round(segundos)
     if segundos < 60:
-        return f"{segundos} {_t(ca, 'segundos', 'segons', 'seconds')}"
+        return _t(ca, "1 segundo", "1 segon", "1 second") if segundos == 1 else \
+            f"{segundos} {_t(ca, 'segundos', 'segons', 'seconds')}"
+    if segundos < 3600 and segundos % 60:
+        return (f"{_formato_duracion(segundos - segundos % 60, ca)} {_t(ca, 'y', 'i', 'and')} "
+                f"{_formato_duracion(segundos % 60, ca)}")
     minutos = round(segundos / 60)
     if minutos < 60:
         return _t(ca, "1 minuto", "1 minut", "1 minute") if minutos == 1 else f"{minutos} {_t(ca, 'minutos', 'minuts', 'minutes')}"
     horas, resto = divmod(minutos, 60)
     texto = _t(ca, "1 hora", "1 hora", "1 hour") if horas == 1 else f"{horas} {_t(ca, 'horas', 'hores', 'hours')}"
     y = _t(ca, "y", "i", "and")
-    return texto + (f" {y} {_t(ca, 'media', 'mitja', 'a half')}" if resto == 30 else f" {y} {resto} {_t(ca, 'minutos', 'minuts', 'minutes')}"
-                    if resto else "")
+    return texto + (f" {y} {_t(ca, 'media', 'mitja', 'a half')}" if resto == 30 else
+                    f" {y} {_formato_duracion(resto * 60, ca)}" if resto else "")
 
 
 def _hora_dicha(cuando: datetime.datetime, ahora: datetime.datetime, ca: bool = False) -> str:
     hora = f"{cuando.hour}:{cuando.minute:02d}"
-    a_las = _t(ca, "a las", "a la" if cuando.hour == 1 else "a les", "at")
+    una = cuando.hour == 1
+    a_las = _t(ca, "a la" if una else "a las", "a la" if una else "a les", "at")
     if cuando.date() == ahora.date():
         return f"{a_las} {hora}"
     if cuando.date() == (ahora + datetime.timedelta(days=1)).date():
@@ -109,54 +140,42 @@ def entender_recordatorio(orden: str, ahora: datetime.datetime | None = None) ->
     pide = _PIDE.match(o)
     if not pide:
         return None
-    temporizador = ""
-    d = _DURACION.search(o)
-    h = _HORA.search(o) if not d else None
+    temporizador, segundos = "", 0
+    # «de 10 minutos», solo pegado a lo que pides («temporizador de 10 minutos»): «la reunión de 2 horas» es el texto
+    d = next((x for x in _DURACION.finditer(o)
+              if x["prep"] not in ("de", "durante", "durant") or x.start() <= pide.end()), None)
+    h = _HORA.search(o, pide.end())
+    if d and h and h.start() < d.start():  # «a las 5 … en 2 horas»: manda lo primero
+        d = None
     if d:
-        if d["media"]:
-            segundos = 1800
-        elif d["cuarto"]:
-            segundos = 900
-        elif d["horaymedia"]:
-            segundos = 5400
-        else:
-            n, unidad = _numero(d["n"]), d["unidad"]
-            segundos = n * (1 if unidad.startswith("seg") else 3600 if unidad.startswith("hor") else 60)
-            if d["ymedia"]:
-                segundos += 1800 if unidad.startswith("hor") else 30
+        segundos = _segundos(d)
         if not 1 <= segundos <= 7 * 24 * 3600:
             return None
         cuando = ahora + datetime.timedelta(seconds=segundos)
         temporizador = _formato_duracion(segundos)
-        quitar = d.span()
+        texto = o[pide.end():d.start()] + " " + o[d.end():]
     elif h:
-        hora = int(h["h"]) if h["h"].isdigit() else int(_NUMEROS[h["h"]])
-        minuto = int(h["m"] or 0)
-        extra = (h["extra"] or "").strip()
-        if extra in ("y media", "i mitja"):
-            minuto = 30
-        elif extra in ("y cuarto", "i quart"):
-            minuto = 15
-        elif extra in ("menos cuarto", "menys quart"):
-            hora, minuto = hora - 1, 45
-        parte = h["parte"]
-        if parte in ("tarde", "noche", "tarda", "nit", "vespre") and hora < 12:
-            hora += 12
-        if not (0 <= hora <= 23 and 0 <= minuto <= 59):
+        antes, despues = o[pide.end():h.start()], o[h.end():]
+        dia = _DIA_ANTES.search(antes)
+        if dia:
+            if re.search(r"\b(?:del?|dels?)\s*$", antes[:dia.start()]):
+                return None  # «la reunión del lunes a las 5»: ¿cuándo quieres el aviso? Que lo piense la IA
+            antes = antes[:dia.start()]
+        elif dia := _DIA_DESPUES.match(despues):
+            despues = despues[dia.end():]
+        elif dia := _DIA_DESPUES.match(antes):  # «recuérdame mañana comprar pan a las 8»
+            antes = antes[dia.end():]
+            if re.match(r"\s*que\b", antes):
+                return None  # «mañana que tengo examen a las 8»: la hora puede ser la del examen
+        if _RARO_ANTES.search(antes) or _RARO_DESPUES.match(antes) or _RARO_DESPUES.match(despues):
             return None
-        cuando = ahora.replace(hour=hora, minute=minuto, second=0, microsecond=0)
-        if h["manana1"] or h["manana2"]:
-            cuando += datetime.timedelta(days=1)
-        elif cuando <= ahora:
-            # «a las 6» a las 15:00 son las 18:00; si ya ha pasado del todo, mañana
-            if not parte and hora < 12 and cuando + datetime.timedelta(hours=12) > ahora:
-                cuando += datetime.timedelta(hours=12)
-            else:
-                cuando += datetime.timedelta(days=1)
-        quitar = h.span()
+        cuando = _cuando(h, dia, ahora)
+        if cuando is None:
+            return None
+        texto = antes + " " + despues
     else:
         return None
-    texto = (o[pide.end():quitar[0]] + " " + o[quitar[1]:]).strip()
+    texto = " ".join(texto.split())
     for _ in range(3):
         texto = _CONECTORES.sub("", texto).strip()
     r = {"cuando": cuando.timestamp(), "texto": _original(orden, texto), "temporizador": temporizador if not texto else ""}
@@ -165,12 +184,75 @@ def entender_recordatorio(orden: str, ahora: datetime.datetime | None = None) ->
     return r
 
 
+def _segundos(d: re.Match) -> float:
+    """«media hora», «10 minutos», «una hora y 20 minutos», «2 horas y media»… en segundos."""
+    if d["media"]:
+        return 1800
+    if d["cuarto"]:
+        return 900
+    if d["horaymedia"]:
+        return 5400
+
+    def cada(unidad: str) -> int:
+        return 1 if unidad.startswith("seg") else 3600 if unidad.startswith("hor") else 60
+
+    segundos = _numero(d["n"]) * cada(d["unidad"])
+    if d["ymedia"]:
+        segundos += cada(d["unidad"]) / 2
+    if d["n2"]:
+        segundos += _numero(d["n2"]) * cada(d["unidad2"])
+    return segundos
+
+
+def _cuando(h: re.Match, dia: re.Match | None, ahora: datetime.datetime) -> datetime.datetime | None:
+    """La fecha y hora de «(mañana) (por la tarde) a las 5 y media», o None si no puede ser."""
+    hora = int(h["h"]) if h["h"].isdigit() else int(_NUMEROS[h["h"]])
+    minuto = int(h["m"] or 0)
+    parte = h["parte"] or (dia["parte"] if dia else None)
+    if hora > 12:
+        parte = None  # «a las 17»: ya está claro
+    if parte in ("tarde", "tarda", "vespre") and hora < 12:
+        hora += 12
+    elif parte in ("mediodia", "migdia") and hora < 6:
+        hora += 12
+    elif parte in ("noche", "nit"):
+        hora = 24 if hora == 12 else hora if hora < 6 else hora + 12  # las 12 de la noche: al acabar el día
+    elif parte in ("madrugada", "matinada") and hora == 12:
+        hora = 0
+    if h["extra"]:
+        x = h["extra"]
+        n = 30 if x in ("media", "mitja") else 15 if x in ("cuarto", "quart") else int(_numero(x))
+        minuto = n if h["signo"] in ("y", "i") else -n
+    if not (0 <= hora <= 24 and -59 <= minuto <= 59):
+        return None
+    cuando = ahora.replace(hour=0, minute=0, second=0, microsecond=0) + datetime.timedelta(hours=hora, minutes=minuto)
+    un_dia = datetime.timedelta(days=1)
+    if dia and dia["pasado"]:
+        return cuando + 2 * un_dia
+    if dia and dia["manana"]:
+        return cuando + un_dia
+    if dia and dia["dia"]:
+        cuando += ((_SEMANA[dia["dia"]] - ahora.weekday()) % 7) * un_dia
+        return cuando if cuando > ahora else cuando + 7 * un_dia
+    if cuando > ahora:
+        return cuando
+    # «a las 6» a las 15:00 son las 18:00; si ya ha pasado del todo, mañana
+    if not parte and 0 < hora < 12 and cuando + un_dia / 2 > ahora:
+        return cuando + un_dia / 2
+    if dia and (dia["hoy"] or dia["esta"]) and hora >= 6:
+        return None  # «hoy a las 9», y son las 23: que lo aclare la IA
+    return cuando + un_dia
+
+
 def _original(orden: str, fragmento: str) -> str:
     """El fragmento tal como se dijo (con sus acentos y mayúsculas), para que la voz lo lea bien."""
     plano = "".join((normalizar(c) or c)[:1] if c.strip() else c for c in orden)
     patron = r"[\s,]+".join(map(re.escape, fragmento.split()))
     m = re.search(patron, plano) if patron else None
     return orden[m.start():m.end()] if m else fragmento
+
+
+_LISTA = threading.RLock()  # la lista de recordatorios la tocan varios hilos (la voz, los avisos, el móvil…)
 
 
 def _pendientes(config: dict) -> list[dict]:
@@ -184,15 +266,16 @@ def _temporizador(r: dict, ca: bool) -> str:
 def anadir_recordatorio(config: dict, r: dict, ca: bool = False) -> str:
     if ca:
         r["ca"] = True  # el aviso también será en catalán
-    config.setdefault("recordatorios", []).append(r)
-    ajustes.guardar(config)
+    with _LISTA:
+        config["recordatorios"] = [*config.get("recordatorios", []), r]
+        ajustes.guardar(config)
     ahora = datetime.datetime.now()
     cuando = datetime.datetime.fromtimestamp(r["cuando"])
     if r["temporizador"]:
-        return _t(ca, f"Temporizador de {_temporizador(r, ca)} en marcha.", f"Temporitzador de {_temporizador(r, ca)} en marxa.", f"{_temporizador(r, ca)} timer started.")
+        return _t(ca, f"Temporizador de {_temporizador(r, ca)} en marcha.", f"Temporitzador de {_temporizador(r, ca)} en marxa.", f"Timer set for {_temporizador(r, ca)}.")
     falta = r["cuando"] - ahora.timestamp()
     if falta < 3600:
-        cuando_dicho = _t(ca, "dentro de ", "d'aquí a ", "in ") + _formato_duracion(falta, ca)
+        cuando_dicho = _t(ca, "dentro de ", "d'aquí a ", "in ") + _formato_duracion(falta if falta < 60 else round(falta / 60) * 60, ca)
     else:
         cuando_dicho = _hora_dicha(cuando, ahora, ca)
     vale = _t(ca, "Vale, te aviso", "D'acord, t'avisaré", "OK, I'll remind you")
@@ -230,37 +313,80 @@ def orden_recordatorio(config: dict, orden: str, ca: bool = False) -> str | None
         return _t(ca, f"Tienes {len(pendientes)}: ", f"En tens {len(pendientes)}: ", f"You have {len(pendientes)}: ") + "; ".join(partes) + "."
     c = _CANCELAR.match(o)
     if c:
-        pendientes = _pendientes(config)
-        if not pendientes:
-            return _t(ca, "No tenías ningún recordatorio.", "No tenies cap recordatori.", "You didn't have any reminders.")
-        if c["todos"] or c["que"] in _PLURALES:
-            config["recordatorios"] = []
-            ajustes.guardar(config)
-            return _t(ca, "Hecho, los he quitado todos.", "Fet, els he tret tots.", "Done, I've removed them all.")
-        if c["que"].startswith("temporiz") or c["que"].startswith("temporitz"):
-            quitar = next((r for r in pendientes if r["temporizador"]), pendientes[0])
-        else:
-            quitar = pendientes[0]
-        config["recordatorios"] = [r for r in pendientes if r is not quitar]
-        ajustes.guardar(config)
-        return _t(ca, "Hecho, lo he quitado.", "Fet, l'he tret.", "Done, I've removed it.")
+        with _LISTA:
+            return _cancelar(config, c, o[c.end():], ca)
     r = entender_recordatorio(orden)
     if r is None:
         return None
     return anadir_recordatorio(config, r, ca)
 
 
+_RELLENO_CANCELAR = set("""de del la las el los les els l d que te he has puesto pedido dicho pusiste antes ultimo ultima
+siguiente proximo proxima ahora mi mis eso esto a al para por y i m vaig vas per posat demanat darrer seguent abans dit
+the a an my to about for of at
+ya ja en pendiente pendientes activo hay tengo tenia""".split())
+
+
+def _coinciden(pendientes: list[dict], resto: str) -> list[dict] | None:
+    """De los pendientes, los que dices («el de la pizza», «la de las 8»). None si no dices cuál."""
+    def fichas(texto: str) -> set[str]:
+        return {str(int(_NUMEROS[p])) if p in _NUMEROS and p not in ("un", "una", "uno") else p
+                for p in re.findall(r"\w+", normalizar(texto))} - _RELLENO_CANCELAR
+
+    pedidas = fichas(resto)
+    if not pedidas:
+        return None
+    hoy, puntos = datetime.date.today(), []
+    for r in pendientes:
+        cuando = datetime.datetime.fromtimestamp(r["cuando"])
+        faltan = (cuando.date() - hoy).days
+        suyas = fichas(f"{r['texto']} {r['temporizador']} {idioma.DIAS['es'][cuando.weekday()]} "
+                       f"{idioma.DIAS['ca'][cuando.weekday()]} {['hoy avui', 'manana dema'][faltan] if 0 <= faltan < 2 else ''}")
+        if not r["temporizador"]:
+            suyas |= {str(cuando.hour), str(cuando.hour % 12 or 12), f"{cuando.minute:02d}"}
+        numeros = {p for p in pedidas if p.isdigit()}
+        puntos.append(len(pedidas & suyas) if numeros <= suyas else 0)
+    mejor = max(puntos)
+    return [r for r, p in zip(pendientes, puntos) if p == mejor] if mejor else []
+
+
+def _cancelar(config: dict, c: re.Match, resto: str, ca: bool) -> str:
+    pendientes = _pendientes(config)
+    if not pendientes:
+        return _t(ca, "No tenías ningún recordatorio.", "No tenies cap recordatori.", "You didn't have any reminders.")
+    es_temporizador = c["que"].startswith(("temporiz", "temporitz"))
+    varios = bool(c["todos"] or c["que"] in _PLURALES)
+    if es_temporizador and any(r["temporizador"] for r in pendientes):
+        pendientes = [r for r in pendientes if r["temporizador"]]
+    quitar = _coinciden(pendientes, resto)
+    if quitar is None:  # no dice cuál: todos, o el próximo
+        quitar = pendientes if varios else pendientes[:1]
+    elif not quitar:
+        return _t(ca, "No encuentro ese recordatorio.", "No trobo aquest recordatori.", "I can't find that reminder.")
+    elif not varios:
+        quitar = quitar[:1]
+    config["recordatorios"] = [r for r in config["recordatorios"] if not any(r is q for q in quitar)]
+    ajustes.guardar(config)
+    if not varios:
+        return _t(ca, "Hecho, lo he quitado.", "Fet, l'he tret.", "Done, I've removed it.")
+    return _t(ca, "Hecho, los he quitado todos.", "Fet, els he tret tots.", "Done, I've removed them all.")
+
+
 def aviso_de(r: dict, tarde: bool = False) -> str:
     ca = bool(r.get("ca"))
     if r["temporizador"]:
-        return _t(ca, f"¡Tiempo! Ya han pasado {_temporizador(r, ca)}.", f"Temps! Ja han passat {_temporizador(r, ca)}.", f"Time's up! {_temporizador(r, ca)} have passed.")
+        t = _temporizador(r, ca)
+        una = t.startswith("1 ")
+        return _t(ca, f"¡Tiempo! Ya {'ha' if una else 'han'} pasado {t}.",
+                  f"Temps! Ja {'ha' if una else 'han'} passat {t}.",
+                  f"Time's up! {t} {'has' if una else 'have'} passed.")
     if not r["texto"]:
         hora = datetime.datetime.fromtimestamp(r["cuando"])
         if ingles.ACTIVO:
             return f"It's {hora.hour}:{hora.minute:02d}; you asked me to let you know."
         if ca:
             return f"{'És la' if hora.hour == 1 else 'Són les'} {hora.hour}:{hora.minute:02d}; em vas demanar que t'avisés."
-        return f"Son las {hora.hour}:{hora.minute:02d}; me pediste que te avisara."
+        return f"{'Es la' if hora.hour == 1 else 'Son las'} {hora.hour}:{hora.minute:02d}; me pediste que te avisara."
     if tarde:
         inicio = _t(ca, "Mientras estaba apagado tenías que acordarte de esto: ",
                     "Mentre estava apagat t'havies de recordar d'això: ", "While I was off, you had to remember this: ")
@@ -272,12 +398,13 @@ def aviso_de(r: dict, tarde: bool = False) -> str:
 def recordatorios_vencidos(config: dict) -> list[tuple[dict, bool]]:
     """Saca los que ya tocan: [(recordatorio, llega_tarde)]. Los muy antiguos (más de 12 h) se descartan."""
     ahora = time.time()
-    todos = config.get("recordatorios", [])
-    vencidos = [r for r in todos if r["cuando"] <= ahora]
-    if not vencidos:
-        return []
-    config["recordatorios"] = [r for r in todos if r["cuando"] > ahora]
-    ajustes.guardar(config)
+    with _LISTA:
+        todos = config.get("recordatorios", [])
+        vencidos = [r for r in todos if r["cuando"] <= ahora]
+        if not vencidos:
+            return []
+        config["recordatorios"] = [r for r in todos if r["cuando"] > ahora]
+        ajustes.guardar(config)
     return [(r, ahora - r["cuando"] > 120) for r in vencidos if ahora - r["cuando"] < 12 * 3600]
 
 
@@ -329,7 +456,8 @@ def _lugar(config: dict, ciudad: str) -> dict | None:
     if guardado.get("buscada") == normalizar(ciudad):
         return guardado
     datos = _leer_json("https://geocoding-api.open-meteo.com/v1/search?" +
-                       urllib.parse.urlencode({"name": ciudad, "count": 1, "language": "es"}))
+                       urllib.parse.urlencode({"name": ciudad, "count": 1,
+                                               "language": "en" if ingles.ACTIVO else "es"}))
     if not datos.get("results"):
         return None
     r = datos["results"][0]
@@ -343,8 +471,9 @@ def _lugar(config: dict, ciudad: str) -> dict | None:
 def _texto_lluvia(estado: str, lluvia: int | None, ca: bool) -> str:
     if lluvia is None:
         return ""
-    if re.search(r"lluvia|llovizna|chubascos|tormenta|pluja|plugim|ruixats|tempesta|rain|driz|shower|storm",
-                 estado) and lluvia >= 30:
+    if re.search(r"lluvia|llovizna|chubascos|tormenta|pluja|plugim|ruixats|tempesta|rain|driz|shower|storm", estado):
+        if lluvia < 30:
+            return ""  # ya se ha dicho que llueve: «con lluvia…, sin lluvia» no tiene sentido
         return _t(ca, f" ({lluvia} % de probabilidad de lluvia)", f" ({lluvia} % de probabilitat de pluja)", f" ({lluvia}% chance of rain)")
     if lluvia >= 60:
         return _t(ca, f", y es probable que llueva ({lluvia} %)", f", i és probable que plogui ({lluvia} %)", f", and rain is likely ({lluvia}%)")
@@ -354,7 +483,15 @@ def _texto_lluvia(estado: str, lluvia: int | None, ca: bool) -> str:
 
 
 def el_tiempo(config: dict, ciudad: str = "", manana: bool = False, corto: bool = False, ca: bool = False) -> str | None:
-    """El tiempo dicho en una frase, o None si no hay ciudad o no hay internet."""
+    """El tiempo dicho en una frase, o None si no hay ciudad, no hay internet o faltan datos."""
+    try:
+        return _el_tiempo(config, ciudad, manana, corto, ca)
+    except (KeyError, IndexError, TypeError) as e:
+        print(f"(El tiempo, datos incompletos: {e!r})")
+        return None
+
+
+def _el_tiempo(config: dict, ciudad: str, manana: bool, corto: bool, ca: bool) -> str | None:
     ciudad = (ciudad or config.get("ciudad", "")).strip()
     if not ciudad:
         return None
@@ -419,19 +556,20 @@ def tiempo_para_panel(config: dict) -> dict | None:
             "latitude": lugar["lat"], "longitude": lugar["lon"], "timezone": "auto", "forecast_days": 1,
             "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code",
             "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max"}))
+        codigo = d["current"]["weather_code"]
+        datos = {
+            "ciudad": lugar["nombre"], "grados": round(d["current"]["temperature_2m"]),
+            "humedad": d["current"].get("relative_humidity_2m"),
+            "viento": round(d["current"].get("wind_speed_10m") or 0),
+            "estado": _codigos(False).get(codigo, "").removeprefix("con ").removeprefix("with ").capitalize(),
+            "codigo": codigo,
+            "maxima": round(d["daily"]["temperature_2m_max"][0]), "minima": round(d["daily"]["temperature_2m_min"][0]),
+            "lluvia": (d["daily"].get("precipitation_probability_max") or [None])[0],
+        }
     except Exception as e:
         print(f"(El tiempo del panel: {e!r})")
         _cache_panel["tiempo"] = {"ciudad_pedida": ciudad, "hora": time.time() - 600, "datos": None}  # reintenta en 5 min
         return None
-    codigo = d["current"]["weather_code"]
-    datos = {
-        "ciudad": lugar["nombre"], "grados": round(d["current"]["temperature_2m"]),
-        "humedad": d["current"].get("relative_humidity_2m"), "viento": round(d["current"].get("wind_speed_10m") or 0),
-        "estado": _codigos(False).get(codigo, "").removeprefix("con ").removeprefix("with ").capitalize(),
-        "codigo": codigo,
-        "maxima": round(d["daily"]["temperature_2m_max"][0]), "minima": round(d["daily"]["temperature_2m_min"][0]),
-        "lluvia": (d["daily"].get("precipitation_probability_max") or [None])[0],
-    }
     _cache_panel["tiempo"] = {"ciudad_pedida": ciudad, "hora": time.time(), "datos": datos}
     return datos
 
@@ -556,10 +694,15 @@ _titulares_guardados: dict = {}  # url -> (cuándo, titulares): no se piden más
 def _leer_titulares(xml: bytes, cuantos: int) -> list[str]:
     import xml.etree.ElementTree as ET
 
-    raiz = ET.fromstring(xml)
-    titulos = [t.text or "" for t in raiz.iter("title")][1:]  # el primero es el nombre del canal
-    if not titulos:  # Atom
-        titulos = [t.text or "" for t in raiz.iter("{http://www.w3.org/2005/Atom}title")][1:]
+    def nombre(e) -> str:
+        return str(e.tag).rsplit("}", 1)[-1]  # sin el espacio de nombres (Atom, RSS 1.0)
+
+    # Solo los de las noticias: ni el del canal ni el de su imagen
+    titulos = []
+    for noticia in ET.fromstring(xml).iter():
+        if nombre(noticia) in ("item", "entry"):
+            titulo = next((e for e in noticia if nombre(e) == "title"), None)
+            titulos.append("".join(titulo.itertext()) if titulo is not None else "")
     vistos, salen = set(), []
     for t in titulos:
         t = re.sub(r"\s+[-–|]\s+[^-–|]{2,40}$", "", " ".join(t.split()))  # «… - El País»: sin el periódico
@@ -587,7 +730,7 @@ def titulares(config: dict, ca: bool = False, cuantos: int = 3) -> list[str]:
 
 
 def tratamiento(config: dict, ca: bool = False) -> str:
-    """Cómo quiere que le llame («señor», «Samuel»…), o "" si no quiere nada."""
+    """Cómo quiere que le llame («señor», tu nombre…), o "" si no quiere nada."""
     t = " ".join((config.get("tratamiento") or "").split())
     if ingles.ACTIVO:
         return {"señor": "sir", "senor": "sir", "señora": "madam", "senora": "madam", "señorita": "miss",
@@ -652,7 +795,7 @@ _DATO_PERSONAL = re.compile(
     r"my (?:girlfriend|boyfriend|partner|wife|husband|mum|mom|mother|dad|father|brother|sister|son|daughter|dog|cat|"
     r"teacher|boss|birthday|class|course|school|college|university|team|email|phone)|"
     r"i (?:like|love|hate|prefer)|i'?m allergic|i don'?t eat|i can'?t eat)\b")
-_LENGUA_MEMORIA = {False: "español («Se llama Samuel», «Estudia Xarxes Locals los martes»)",
+_LENGUA_MEMORIA = {False: "español («Se llama Alex», «Estudia redes los martes»)",
                    True: "inglés («His name is Alex», «He studies networking on Tuesdays»)"}
 _INSTRUCCIONES_MEMORIA = """Lee lo que ha dicho el usuario a su asistente de voz y saca SOLO datos personales que
 sigan siendo ciertos dentro de meses (nombre, dónde vive o estudia, gustos fuertes, alergias, nombres de familiares,

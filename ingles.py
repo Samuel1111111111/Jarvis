@@ -70,10 +70,9 @@ def _hora(m: re.Match) -> str:
         h += 12
     elif parte == "am" and h == 12:
         h = 0
-    if minuto:
-        return f"a las {h}:{minuto}"
-    if parte:
-        return f"a las {h}:00"
+    manana = " de la manana" if parte == "am" and h else ""  # «5 am» no puede acabar siendo las 5 de la tarde
+    if minuto or parte:
+        return f"a las {h}:{minuto or '00'}{manana}"
     return f"a las {h}"
 
 
@@ -92,7 +91,7 @@ def _recordatorio_duracion(m: re.Match) -> str:
 
 
 def _recordatorio_hora(m: re.Match) -> str:
-    texto = _que_hacer(m["t1"], m["t2"])
+    texto = _que_hacer(m.groupdict().get("t1"), m["t2"])
     manana = "manana " if m["manana1"] or m["manana2"] else ""
     return f"recuerdame {manana}{_hora(m)}" + (f" que {texto}" if texto else "")
 
@@ -148,12 +147,16 @@ _REGLAS: list[tuple[re.Pattern, object]] = [(re.compile("(?:" + p + ")$", re.I),
      _recordatorio_duracion),
     (r"(?:remind me|set a reminder|reminder|wake me up)(?: to (?P<t1>.+?))?(?: (?P<manana1>tomorrow))? at " + _HORA +
      r"(?: (?P<manana2>tomorrow))?(?: (?:to|that|about) (?P<t2>.+))?", _recordatorio_hora),
+    (r"(?:(?:set|put|create) )?(?:me )?(?:an? |the |my )?alarm (?:for |at )(?:(?P<manana1>tomorrow) (?:at )?)?" + _HORA +
+     r"(?: (?P<manana2>tomorrow))?(?: (?:to|that|about) (?P<t2>.+))?",
+     lambda m: _recordatorio_hora(m).replace("recuerdame", "avisame", 1)),
     (r"(?:what|which) (?:reminders|timers|alarms) do i have(?: set| left)?|(?:read|tell me|list)(?: me)? "
      r"(?:my|the) reminders|do i have any reminders", "que recordatorios tengo"),
-    (r"(?:cancel|delete|remove|clear|stop) (?P<todos>all (?:of )?)?(?:my |the )?(?P<que>reminders?|timers?|alarms?)",
+    (r"(?:cancel|delete|remove|clear|stop) (?P<todos>all (?:of )?)?(?:my |the )?(?P<que>reminders?|timers?|alarms?)"
+     r"(?: (?:to|about|for|of) (?P<cual>.+))?",
      lambda m: "cancela " + ("todos " if m["todos"] else "") + {"reminder": "el recordatorio",
      "reminders": "los recordatorios", "timer": "el temporizador", "timers": "los temporizadores",
-     "alarm": "la alarma", "alarms": "las alarmas"}[m["que"].lower()]),
+     "alarm": "la alarma", "alarms": "las alarmas"}[m["que"].lower()] + (f" de {m['cual']}" if m["cual"] else "")),
     # El tiempo y el resumen
     (r"(?:what(?:'s| is| will)|how(?:'s| is| will)) the weather(?: be)?(?: like)?(?: (?:today|now|tomorrow))?"
      r"(?: in (?P<ciudad>[\w .'-]+?))?(?: (?:today|now|tomorrow))?|"
@@ -203,8 +206,12 @@ PARAR = {"stop", "quiet", "silence", "enough", "wait", "hush", "shush", "cancel"
 RELLENO_PARAR = {"please", "ok", "okay", "now", "that's", "thats", "it", "jarvis", "talking", "be", "just"}
 SI = ("yes", "yeah", "yep", "sure", "do it", "go ahead", "okay", "ok", "of course", "please do", "confirm",
       "absolutely", "affirmative", "go on")
-DESPEDIDA = ("goodbye", "good bye", "bye jarvis", "thanks jarvis", "thank you jarvis", "that's all", "thats all",
-             "that will be all", "nothing else")
+DESPEDIDA = ("goodbye", "good bye", "bye", "bye bye", "see you", "see you later", "bye jarvis", "thanks jarvis",
+             "thank you jarvis", "that's all", "thats all", "that will be all", "nothing else")
+RELLENO_DESPEDIDA = set("""no thanks thank you very much for now ok okay jarvis good night well today later then i'm im done
+all right alright""".split())
+ESTADOS = {"iniciando": "starting", "esperando": "waiting", "escuchando": "listening", "pensando": "thinking",
+           "hablando": "speaking", "pausado": "paused", "error": "error", "dictando": "dictating"}
 
 
 # ---------- Lo que dice: castellano -> inglés ----------
@@ -218,6 +225,14 @@ TEXTOS = {
     "He escrito: {}": "I typed: {}",
     "No tengo ninguna IA configurada.": "I don't have any AI set up.",
     "Algo ha fallado. Mira el registro.": "Something went wrong. Check the log.",
+    "Comando que quiere ejecutar: {}": "Command it wants to run: {}",
+    "Lo que quiere ejecutar: {}": "What it wants to run: {}",
+    "Quiero abrir el programa {}. ¿Lo hago?": "I want to open the program {}. Shall I?",
+    "He perdido el micrófono. En cuanto vuelva, sigo escuchando.":
+        "I've lost the microphone. As soon as it's back, I'll keep listening.",
+    "Ya vuelvo a tener micrófono: te escucho.": "I have a microphone again: I'm listening.",
+    "Buenos días. Todos los sistemas funcionan con normalidad. ¿En qué puedo ayudarle?":
+        "Good morning. All systems are running normally. How may I help you?",
     "No encuentro ningún micrófono para dictar.": "I can't find a microphone for dictation.",
     "No he podido escribir. ¿Tienes el cursor en algún sitio donde se pueda escribir?":
         "I couldn't type. Is the cursor somewhere you can type?",

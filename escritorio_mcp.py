@@ -10,6 +10,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -343,7 +344,9 @@ def tecla(combinacion: str, veces: int = 1, ver: bool = True) -> Resultado:
 @servidor.tool(structured_output=False)
 def desplazar(x: int, y: int, cantidad: int, ver: bool = True) -> Resultado:
     """Rueda del ratón sobre (x, y). cantidad positiva = hacia arriba, negativa = hacia abajo (unas 3-10)."""
-    pyautogui.scroll(int(cantidad) * 120, *_real(x, y))
+    # Cada sistema cuenta la rueda a su manera: Windows, 120 por muesca; Mac, en líneas; Linux, en muescas
+    muesca = 120 if plataforma.ES_WINDOWS else 3 if plataforma.ES_MAC else 1
+    pyautogui.scroll(max(-50, min(50, int(cantidad))) * muesca, *_real(x, y))
     return _hecho(ver)
 
 
@@ -424,6 +427,31 @@ def _ruta(ruta: str) -> str:
     return real
 
 
+# Lo que se ejecuta al abrirlo: con permiso, por si una web o un documento engañan a la IA
+EJECUTABLES = {".exe", ".bat", ".cmd", ".com", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta",
+               ".msi", ".msp", ".msix", ".appx", ".scr", ".pif", ".cpl", ".lnk", ".url", ".reg", ".jar", ".py", ".pyw",
+               ".sh", ".bash", ".zsh", ".run", ".appimage", ".desktop", ".deb", ".rpm", ".app", ".command", ".pkg",
+               ".dmg", ".workflow", ".scpt", ".terminal"}
+# Carpetas de lo que se abre solo al encender: ahí la IA no pone nada
+_AL_ENCENDER = re.compile(r"[\\/](?:start menu[\\/]programs[\\/]startup|\.config[\\/]autostart|launchagents|"
+                          r"launchdaemons|\.config[\\/]systemd)(?:[\\/]|$)|"
+                          r"[\\/]\.(?:bashrc|bash_profile|profile|zshrc|zprofile|zshenv|xprofile|xsessionrc)$", re.I)
+
+
+def _se_ejecuta(ruta: str) -> bool:
+    if os.path.splitext(ruta.rstrip(". "))[1].lower() in EJECUTABLES:
+        return True
+    return not plataforma.ES_WINDOWS and os.path.isfile(ruta) and os.access(ruta, os.X_OK) \
+        and not os.path.splitext(ruta)[1]
+
+
+def _ruta_para_escribir(ruta: str) -> str:
+    real = _ruta(ruta)
+    if _AL_ENCENDER.search(real):
+        raise ValueError("ahí va lo que se abre solo al encender el PC: no puedo poner ni cambiar nada")
+    return real
+
+
 def _dentro(ruta: str, carpeta: str) -> bool:
     try:
         return os.path.commonpath([ruta.lower(), carpeta.lower()]) == carpeta.lower()
@@ -448,7 +476,7 @@ def carpetas_del_usuario() -> str:
 def crear_carpeta(ruta: str) -> str:
     """Crea una carpeta (y las de por medio). Ejemplo: «escritorio/Prácticas/Tema 4»."""
     try:
-        real = _ruta(ruta)
+        real = _ruta_para_escribir(ruta)
         os.makedirs(real, exist_ok=True)
         return f"Creada: {real}"
     except Exception as e:
@@ -459,7 +487,7 @@ def crear_carpeta(ruta: str) -> str:
 def crear_archivo(ruta: str, texto: str) -> str:
     """Crea un archivo de texto nuevo (.txt, .md, .csv, .html…). No sobrescribe uno que ya exista."""
     try:
-        real = _ruta(ruta)
+        real = _ruta_para_escribir(ruta)
         if os.path.exists(real):
             return f"Error: ya existe {real}. Elige otro nombre."
         os.makedirs(os.path.dirname(real), exist_ok=True)
@@ -475,9 +503,9 @@ def mover(origen: str, destino: str) -> str:
     """Mueve o cambia de nombre un archivo o carpeta. Si destino es una carpeta que ya existe, lo mete dentro.
     No sobrescribe nada."""
     try:
-        a, b = _ruta(origen), _ruta(destino)
+        a, b = _ruta_para_escribir(origen), _ruta_para_escribir(destino)
         if os.path.isdir(b):
-            b = os.path.join(b, os.path.basename(a))
+            b = _ruta_para_escribir(os.path.join(b, os.path.basename(a)))
         if os.path.exists(b):
             return f"Error: ya existe {b}."
         os.makedirs(os.path.dirname(b), exist_ok=True)
@@ -491,9 +519,9 @@ def mover(origen: str, destino: str) -> str:
 def copiar(origen: str, destino: str) -> str:
     """Copia un archivo o carpeta. Si destino es una carpeta que ya existe, lo copia dentro. No sobrescribe nada."""
     try:
-        a, b = _ruta(origen), _ruta(destino)
+        a, b = _ruta(origen), _ruta_para_escribir(destino)
         if os.path.isdir(b):
-            b = os.path.join(b, os.path.basename(a))
+            b = _ruta_para_escribir(os.path.join(b, os.path.basename(a)))
         if os.path.exists(b):
             return f"Error: ya existe {b}."
         os.makedirs(os.path.dirname(b), exist_ok=True)
@@ -510,7 +538,11 @@ def abrir_archivo(ruta: str) -> str:
         real = _ruta(ruta)
         if not os.path.exists(real):
             return f"Error: no existe {real}."
-        plataforma.abrir(real)
+        if _se_ejecuta(real) and not _confirmar_con_jarvis(
+                f"Quiero abrir el programa {os.path.basename(real)}. ¿Lo hago?", real):
+            return "El usuario NO ha dado permiso (o no ha contestado). No se ha abierto."
+        if not plataforma.abrir(real):
+            return f"Error: no se ha podido abrir {real} (¿hay algún programa para ese tipo de archivo?)."
         return f"Abierto: {real}"
     except Exception as e:
         return _error(e)
@@ -555,7 +587,11 @@ def listar_carpeta(ruta: str = "escritorio") -> str:
         if e.is_dir():
             lineas.append(f"[carpeta] {e.name}")
         else:
-            info = e.stat()
+            try:
+                info = e.stat()
+            except OSError:  # un enlace a algo que ya no está
+                lineas.append(f"{e.name}  (enlace roto)")
+                continue
             lineas.append(f"{e.name}  ({info.st_size // 1024} KB, {time.strftime('%d/%m/%Y', time.localtime(info.st_mtime))})")
     return f"{real}:\n" + ("\n".join(lineas) or "(vacía)")
 
@@ -613,12 +649,14 @@ if os.environ.get("JARVIS_LEER_ARCHIVOS"):
         servidor.tool(structured_output=False)(_funcion)
 
 
-def _confirmar_con_jarvis(pregunta: str) -> bool:
-    """Jarvis le pregunta al usuario (por voz o con botones) y devuelve su respuesta."""
+def _confirmar_con_jarvis(pregunta: str, detalle: str = "") -> bool:
+    """Jarvis le pregunta al usuario (por voz o con botones) y devuelve su respuesta.
+    detalle: el comando o la ruta de verdad, que se ve escrito en su ventana."""
     try:
         with socket.create_connection(("127.0.0.1", PUERTO_JARVIS), timeout=5) as s:
             s.settimeout(120)
-            s.sendall(b"confirmar:" + json.dumps({"pregunta": pregunta}).encode("utf-8"))
+            s.sendall(b"confirmar:" + json.dumps({"pregunta": pregunta[:600],
+                                                    "detalle": detalle[:1500]}).encode("utf-8"))
             return s.recv(16) == b"si"
     except OSError:
         return False
@@ -629,7 +667,7 @@ def ejecutar_comando(comando: str, explicacion: str) -> str:
     Ejecuta un comando de {terminal} y devuelve lo que escribe. Antes, Jarvis le pide permiso al usuario.
     explicacion: qué hace, empezando por un verbo («crear la carpeta Prácticas en el escritorio»).
     """
-    if not _confirmar_con_jarvis(f"Quiero {explicacion}. ¿Lo hago?"):
+    if not _confirmar_con_jarvis(f"Quiero {explicacion}. ¿Lo hago?", comando):
         return "El usuario NO ha dado permiso (o no ha contestado). No se ha ejecutado nada."
     try:
         r = plataforma.ejecutar_comando(comando, tiempo=120)

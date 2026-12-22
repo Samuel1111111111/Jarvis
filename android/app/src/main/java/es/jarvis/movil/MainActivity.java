@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
     private Nube nubeGroq, nubeGemini;
     private Ordenes.Resultado pendiente;  // espera al permiso de contactos
     private boolean pendienteCa;
+    private String hablando = "";  // la frase que suena ahora (las de antes avisan tarde de que se han cortado)
     private int estado = Orbe.ESPERANDO;
 
     @Override
@@ -187,6 +188,7 @@ public class MainActivity extends Activity {
         String t = escribir.getText().toString().trim();
         if (t.isEmpty()) return;
         escribir.setText("");
+        if (escuchando) parar();
         callar();
         atender(t);
     }
@@ -314,7 +316,9 @@ public class MainActivity extends Activity {
         } else if (codigo == PERMISO_CONTACTOS && pendiente != null) {
             Ordenes.Resultado r = pendiente;
             pendiente = null;
-            hacer(r, pendienteCa);
+            if (si || r.accion.tipo.equals("whatsapp")) ejecutar(r, pendienteCa);  // sin permiso, en WhatsApp eliges tú a quién
+            else decir(pendienteCa ? "Sense el permís dels contactes no sé a quin número trucar."
+                    : "Sin el permiso de los contactos no sé a qué número llamar.", pendienteCa);
         }
     }
 
@@ -372,6 +376,10 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, PERMISO_CONTACTOS);
             return;
         }
+        ejecutar(r, ca);
+    }
+
+    private void ejecutar(Ordenes.Resultado r, boolean ca) {
         String error = r.accion == null ? null : acciones.hacer(r.accion, ca);
         decir(error != null ? error : r.texto, ca);
     }
@@ -387,7 +395,7 @@ public class MainActivity extends Activity {
                 error = e.getMessage();
                 if (e.codigoMalo || !datos.reserva() || !datos.hayNube()) return new Object[]{error, null};
             } catch (Exception e) {
-                return new Object[]{"Algo ha fallado con el PC: " + e.getMessage(), null};
+                return new Object[]{"Algo ha fallado con el PC: " + e, null};
             }
         }
         Nube nube = nube(modo);
@@ -400,8 +408,10 @@ public class MainActivity extends Activity {
             Object[] r = nube.preguntar(orden, ca, datos.s("tratamiento"));
             datos.poner("modelo_" + nube.motor, nube.modelo);
             return r;
-        } catch (Exception e) {
+        } catch (Nube.Fallo e) {
             return new Object[]{e.getMessage(), null};
+        } catch (Exception e) {
+            return new Object[]{"No he entendido lo que ha contestado " + nube.nombre() + ". Prueba otra vez.", null};
         }
     }
 
@@ -457,9 +467,12 @@ public class MainActivity extends Activity {
             voz.setLanguage(En.activo ? Locale.US : new Locale("es", "ES"));
         voz.setSpeechRate(datos.velocidad() / 100f);
         ponerEstado(Orbe.HABLANDO, "Toca para que calle");
-        Bundle b = new Bundle();
-        voz.speak(texto.replace("«", "").replace("»", ""), TextToSpeech.QUEUE_FLUSH, b,
-                (texto.trim().endsWith("?") ? "pregunta-" : "frase-") + System.nanoTime());
+        String dicho = texto.replace("«", "").replace("»", "");
+        int tope = TextToSpeech.getMaxSpeechInputLength() - 1;
+        if (dicho.length() > tope) dicho = dicho.substring(0, tope);  // con más, no diría nada
+        hablando = (texto.trim().endsWith("?") ? "pregunta-" : "frase-") + System.nanoTime();
+        if (voz.speak(dicho, TextToSpeech.QUEUE_FLUSH, new Bundle(), hablando) != TextToSpeech.SUCCESS)
+            ponerEstado(Orbe.ESPERANDO, "Toca la bola y habla");
     }
 
     private void callar() {
@@ -470,17 +483,19 @@ public class MainActivity extends Activity {
     private final class AlHablar extends UtteranceProgressListener {
         @Override public void onStart(String id) {}
 
-        @Override public void onDone(String id) {
+        @Override public void onDone(String id) { acabar(id, true); }
+
+        @Override public void onStop(String id, boolean interrumpido) { acabar(id, false); }
+
+        @Override @SuppressWarnings("deprecation") public void onError(String id) { acabar(id, false); }
+
+        private void acabar(String id, boolean entera) {
             principal.post(() -> {
-                if (estado != Orbe.HABLANDO) return;
+                if (estado != Orbe.HABLANDO || !hablando.equals(id)) return;  // ya está diciendo otra cosa
                 ponerEstado(Orbe.ESPERANDO, "Toca la bola y habla");
-                if (id != null && id.startsWith("pregunta-") && datos.seguir()) escuchar();  // te ha preguntado algo
+                if (entera && id.startsWith("pregunta-") && datos.seguir()) escuchar();  // te ha preguntado algo
             });
         }
-
-        @Override public void onStop(String id, boolean interrumpido) { onDone(null); }
-
-        @Override @SuppressWarnings("deprecation") public void onError(String id) { onDone(null); }
     }
 
     // ------------------------------------------------------------------ versión nueva
@@ -491,7 +506,7 @@ public class MainActivity extends Activity {
             mostrarVersionNueva(datos.s("version_nueva"), datos.s("enlace_nueva"));
             return;
         }
-        trabajo.execute(() -> {
+        new Thread(() -> {  // aparte: que no haga esperar a tu primera pregunta
             try {
                 HttpURLConnection con = (HttpURLConnection) new URL(
                         "https://api.github.com/repos/Samuel1111111111/Jarvis/releases/latest").openConnection();
@@ -513,7 +528,7 @@ public class MainActivity extends Activity {
             } catch (Exception ignorado) {
                 // sin internet: ya se mirará
             }
-        });
+        }).start();
     }
 
     private void mostrarVersionNueva(String version, String enlace) {

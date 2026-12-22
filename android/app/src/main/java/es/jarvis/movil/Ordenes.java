@@ -97,7 +97,7 @@ final class Ordenes {
         if (ajuste != null) {
             if (ajuste.endsWith("media") || ajuste.endsWith("mitja")) min = 30;
             else if (ajuste.equals("y cuarto") || ajuste.equals("i quart")) min = 15;
-            else if (ajuste.startsWith("menos") || ajuste.startsWith("menys")) { min = 45; h = h == 0 ? 23 : h - 1; }
+            else if (ajuste.startsWith("menos") || ajuste.startsWith("menys")) { min = 45; h = h == 0 ? 23 : h == 1 ? 12 : h - 1; }
             else if (m.group(4) != null || m.group(5) != null) {
                 int extra = numero(m.group(4) != null ? m.group(4) : m.group(5));
                 if (extra < 0 || extra > 59) return null;
@@ -108,6 +108,8 @@ final class Ordenes {
         if (momento != null && h < 12) {
             if (momento.contains("tard")) h += 12;
             else if (momento.contains("noche") || momento.contains("nit")) { if (h >= 7) h += 12; }
+        } else if (momento != null && h == 12 && !momento.contains("tard") && !momento.contains("mana") && !momento.contains("mati")) {
+            h = 0;  // las doce de la noche
         }
         if (h == 24) h = 0;
         if (min > 59) return null;
@@ -193,23 +195,23 @@ final class Ordenes {
     private static final Pattern PARAR = p("^(?:para|parar|calla|callate|calla't|silencio|stop|prou|ya|vale ya"
             + "|para ya|deja de hablar|ja esta|ja n'hi ha prou)$");
     private static final Pattern LLAMAR = p("^(?:llama|llamar|llamame a|telefonea|marca|truca|trucar|truca'm a|fes una"
-            + " trucada|haz una llamada)(?: a la| a l'| al| a)? (?:la |el |en |na )?(.+)$");
+            + " trucada|haz una llamada)(?: a la| al| a)? (?:la |el |en |na |l')?(.+)$");
     private static final Pattern WHATSAPP = p("^(?:manda|mandale|envia|enviale|envia-li|escribe|escribele|escriu|"
             + "escriu-li)(?: un| una)? (?:whatsapp|wasap|guasap|mensaje|missatge|mensaje de whatsapp|missatge de whatsapp)"
-            + "(?: por whatsapp| per whatsapp)? (?:a |al |a la |a l'|para |per a )(.+?)(?: diciendo(?:le)?| que diga"
+            + "(?: por whatsapp| per whatsapp)? (?:a la |a l'|al |a |para la |para |per a la |per a l'|per a )(.+?)(?: diciendo(?:le)?| que diga"
             + "| que digui| dient(?:-li)?| que posi| que ponga| con el texto| amb el text|:| que) (.+)$");
     private static final Pattern MUSICA_EN = p("^(?:pon(?:me)?|posa(?:'m)?|reproduce|reprodueix|toca|busca)"
             + " (.+?) (?:en|a|amb|con) (spotify|youtube music|youtube)$");
     private static final Pattern MUSICA = p("^(?:pon(?:me)?|posa(?:'m)?|reproduce|reprodueix|quiero escuchar|"
             + "vull escoltar|escuchar|escoltar) (?:musica|la musica|algo de musica|una mica de musica|cancion(?:es)?"
-            + "|canco|cancons|la cancion|la canco|el disco|el disc|l'album|el album)(?: de| d'| del)? ?(.*)$|"
+            + "|canco|cancons|la cancion|la canco|el disco|el disc|l'album|el album)(?: (?:de |del |d')?(.*))?$|"
             + "^(?:reproduce|reprodueix) (.+)$");
     private static final Pattern BUSCAR = p("^(?:busca(?:me)?|buscar|cerca(?:'m)?|googlea|consulta)"
             + "(?: en google| a google| en internet| a internet| en la web| a la web)? (.+)$");
     private static final Pattern WEB = p("^(?:abre|abreme|obre|obre'm|ves a|ve a|vete a|entra en|entra a|navega a)"
             + " (?:la web |la pagina |la pagina web |el sitio |la web de |el web )?([a-z0-9-]+(?:\\.[a-z0-9-]+)+(?:/\\S*)?)$");
     private static final Pattern ABRIR = p("^(?:abre(?:me)?|abrir|obre(?:'m)?|inicia|lanza|executa|ejecuta|arranca"
-            + "|engega)(?: la app| l'app| la aplicacion| l'aplicacio| el| la| l'|la)? ?(.+)$");
+            + "|engega)(?: la app| l'app| la aplicacion| l'aplicacio| el| la)? (?:l')?(.+)$");
 
     /** Lo que el móvil puede hacer solo, o null si hay que preguntárselo a la IA. ahora: para probar. */
     static Resultado entender(String dicho, boolean ca, LocalDateTime ahora) {
@@ -261,7 +263,7 @@ final class Ordenes {
             return new Resultado(t(ca, "Pongo ", "Poso ") + m.group(1) + t(ca, " en ", " a ") + nombreApp(m.group(2)) + ".",
                     new Accion("musica", m.group(1), m.group(2)));
         if ((m = MUSICA.matcher(n)).matches()) {
-            String que = (m.group(1) != null ? m.group(1) : m.group(2)).trim();
+            String que = (m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : "").trim();
             return new Resultado(que.isEmpty() ? t(ca, "Pongo música.", "Poso música.")
                     : t(ca, "Pongo ", "Poso ") + que + ".", new Accion("musica", que, ""));
         }
@@ -331,13 +333,13 @@ final class Ordenes {
         if (antes != null) {
             if (antes.equals("half past")) min = 30;
             else if (antes.equals("quarter past")) min = 15;
-            else { min = 45; h = h == 0 ? 23 : h - 1; }
+            else { min = 45; h = h == 0 ? 23 : h == 1 ? 12 : h - 1; }
         }
         String momento = m.group(6);
         if (momento != null && h < 12) {
             if (momento.startsWith("p") || momento.contains("afternoon") || momento.contains("evening")) h += 12;
             else if ((momento.contains("night") || momento.equals("tonight")) && h >= 6) h += 12;
-        } else if (momento != null && h == 12 && momento.startsWith("a")) h = 0;
+        } else if (momento != null && h == 12 && (momento.startsWith("a") || momento.equals("tonight"))) h = 0;
         if (h == 24) h = 0;
         return new Object[]{h, min, m.group(7) == null ? "" : m.group(7)};
     }
@@ -412,10 +414,11 @@ final class Ordenes {
     private static final Pattern PARAR_EN = p("^(?:stop|shut up|be quiet|quiet|enough|that's enough|thats enough"
             + "|stop talking|hold on)$");
     private static final Pattern LLAMAR_EN = p("^(?:call|phone|ring|dial)(?: up)? (.+)$");
-    private static final Pattern WHATSAPP_EN = p("^(?:send|text|message|whatsapp)(?: an?)?(?: whatsapp message| whatsapp"
-            + "| message| text)?(?: to)? (.+?)(?: saying| that says|:| that) (.+)$");
+    private static final Pattern WHATSAPP_EN = p("^(?:send(?: an?)? (?:whatsapp message|whatsapp|text message|message|text)"
+            + "|text|message|whatsapp)(?: to)? (.+?)(?: saying| that says| that) (.+)$"
+            + "|^send (.+?) an? (?:whatsapp message|whatsapp|text message|message|text)(?: saying| that says| that) (.+)$");
     private static final Pattern MUSICA_EN_APP = p("^(?:play|put on) (.+?) on (spotify|youtube music|youtube)$");
-    private static final Pattern MUSICA_EN_P = p("^(?:play|put on)(?: me)? (?:some )?(?:music|songs?)(?: by| from)? ?(.*)$"
+    private static final Pattern MUSICA_EN_P = p("^(?:play|put on)(?: me)? (?:some )?(?:music|songs?)(?: (?:by |from )?(.*))?$"
             + "|^(?:play|put on) (.+)$");
     private static final Pattern BUSCAR_EN = p("^(?:search(?: for)?|google|look up|search the web for|search google for)"
             + "(?: on google| on the internet| online)? (.+)$");
@@ -463,14 +466,15 @@ final class Ordenes {
         if (BAJAR_EN.matcher(n).matches()) return new Resultado("Turned it down.", new Accion("volumen", "bajar", ""));
         if (SILENCIO_EN.matcher(n).matches()) return new Resultado("Silent mode on.", new Accion("volumen", "silencio", ""));
         if ((m = WHATSAPP_EN.matcher(n)).matches()) {
-            String mensaje = Texto.sinJarvis(original(dicho, m.group(2)));
-            return new Resultado("I'll get the WhatsApp ready for " + m.group(1) + ".", new Accion("whatsapp", m.group(1), mensaje));
+            String quien = m.group(1) != null ? m.group(1) : m.group(3);
+            String mensaje = Texto.sinJarvis(original(dicho, m.group(2) != null ? m.group(2) : m.group(4)));
+            return new Resultado("I'll get the WhatsApp ready for " + quien + ".", new Accion("whatsapp", quien, mensaje));
         }
         if ((m = LLAMAR_EN.matcher(n)).matches()) return new Resultado("Calling " + m.group(1) + ".", new Accion("llamar", m.group(1), ""));
         if ((m = MUSICA_EN_APP.matcher(n)).matches())
             return new Resultado("Playing " + m.group(1) + " on " + nombreApp(m.group(2)) + ".", new Accion("musica", m.group(1), m.group(2)));
         if ((m = MUSICA_EN_P.matcher(n)).matches()) {
-            String que = (m.group(1) != null ? m.group(1) : m.group(2)).trim();
+            String que = (m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : "").trim();
             return new Resultado(que.isEmpty() ? "Playing music." : "Playing " + que + ".", new Accion("musica", que, ""));
         }
         if ((m = BUSCAR_EN.matcher(n)).matches())

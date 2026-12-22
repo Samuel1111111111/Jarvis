@@ -6,6 +6,7 @@ Opcional: detectar «Jarvis» dentro del PC (openWakeWord y un modelo propio), s
 """
 
 import hashlib
+import http.client
 import json
 import os
 import queue
@@ -203,7 +204,7 @@ def decir_con(motor: str, texto: str, config: dict, claves: dict, espera: float 
         _decir_local(texto, config, claves, espera)
         return
     if motor == "windows":
-        _decir_windows(texto, config.get("velocidad_voz", 185))
+        _decir_windows(texto, config.get("velocidad_voz", 185), config.get("idioma", "es-ES"))
         return
     if motor == "elevenlabs":
         clave, voz = claves.get("elevenlabs"), config.get("voz_elevenlabs") or VOZ_JARVIS
@@ -274,8 +275,25 @@ def _decir_por_frases(trozos: list[str], generar) -> None:
         try:
             if not _callar.is_set():
                 _reproducir(ruta)
+        except ErrorVoz as e:
+            e.resto = " ".join(trozos[n:])  # la siguiente voz sigue desde aquí
+            threading.Thread(target=_vaciar, args=(cola,), daemon=True).start()
+            raise
         finally:
             ruta.unlink(missing_ok=True)
+
+
+def _vaciar(cola: queue.Queue) -> None:
+    """Ya no se va a decir lo que queda: se deja acabar a quien lo prepara y se borran los audios."""
+    while True:
+        elemento = cola.get()
+        if elemento is None:
+            return
+        for x in elemento if isinstance(elemento, tuple) else (elemento,):
+            if isinstance(x, Path):
+                x.unlink(missing_ok=True)
+        if isinstance(elemento, tuple) and elemento[2] is not None:
+            return
 
 
 def _microsoft(texto: str, voz: str, tono: str, ruta: Path) -> None:
@@ -754,16 +772,21 @@ def _decir_local(texto: str, config: dict, claves: dict, espera: float) -> None:
     CARPETA_AUDIO.mkdir(exist_ok=True)
     guardar = len(trozos) == 1 and len(texto) <= 60  # las frases cortas se guardan, como con las otras voces
 
-    def ruta_de(t: str) -> Path:
-        return _ruta_local(t, idioma)
+    base = f"{os.getpid()}-{threading.get_ident()}-{time.time_ns()}"
+
+    def ruta_de(t: str, n: int) -> Path:
+        # Las que no se guardan, con nombre propio: dos frases iguales no se pisan el audio
+        return _ruta_local(t, idioma) if guardar else CARPETA_AUDIO / f"frase-{base}-{n}.wav"
 
     # Mientras suena una frase se genera la siguiente
     cola: queue.Queue = queue.Queue()
 
     def producir():
         try:
-            for t in trozos:
-                ruta = ruta_de(t)
+            for n, t in enumerate(trozos):
+                if _callar.is_set():
+                    break
+                ruta = ruta_de(t, n)
                 if not (guardar and ruta.exists() and ruta.stat().st_size > 0):
                     servidor_local.generar(t, idioma, ruta, espera)
                 cola.put(ruta)
@@ -785,9 +808,15 @@ def _decir_local(texto: str, config: dict, claves: dict, espera: float) -> None:
                 pass
             return
         if _callar.is_set():  # interrumpido: el resto ya no se dice
+            if not guardar:
+                cosa.unlink(missing_ok=True)
             continue
         try:
             _reproducir(cosa)
+        except ErrorVoz as e:
+            e.resto = " ".join(trozos[dichos:])
+            threading.Thread(target=_vaciar, args=(cola,), daemon=True).start()
+            raise
         finally:
             if not guardar:
                 cosa.unlink(missing_ok=True)
@@ -865,18 +894,27 @@ def _reproducir(ruta: Path) -> None:
             mci(f"close {alias}", None, 0, 0)
 
 
-def _decir_windows(texto: str, velocidad: int = 185) -> None:
+VOCES_SISTEMA = {"es": ("spanish", "español", "es-es", "es_es", "helena", "laura", "sabina", "pablo", "monica",
+                        "mónica", "jorge", "paulina"),
+                 "ca": ("catalan", "català", "ca-es", "ca_es", "herena", "montserrat"),
+                 "en": ("english", "en-gb", "en_gb", "en-us", "en_us", "hazel", "george", "daniel", "david", "zira",
+                        "samantha")}
+
+
+def _decir_windows(texto: str, velocidad: int = 185, idioma: str = "es-ES") -> None:
     global _motor_windows
+    lengua = "es" if idioma == "es-ca" else idioma[:2].lower()
+    preparar_hilo()  # cada hilo que habla (recordatorios, el móvil…) lo necesita
     try:
         import pyttsx3
 
         # En Windows pyttsx3 a veces se cuelga si se reutiliza el motor: se crea uno por frase.
         motor = pyttsx3.init()
-        for voz in motor.getProperty("voices"):
-            nombre = (voz.name + " " + voz.id).lower()
-            if any(k in nombre for k in ("spanish", "español", "es-es", "es_es", "helena", "laura", "sabina", "pablo",
-                                                "monica", "mónica", "jorge", "paulina")):
-                motor.setProperty("voice", voz.id)
+        nombres = [(voz.id, f"{voz.name} {voz.id}".lower()) for voz in motor.getProperty("voices")]
+        for l in ([lengua, "es"] if lengua == "ca" else [lengua]):  # sin voz catalana, la castellana
+            elegida = next((i for i, nombre in nombres if any(k in nombre for k in VOCES_SISTEMA.get(l, ()))), None)
+            if elegida:
+                motor.setProperty("voice", elegida)
                 break
         motor.setProperty("rate", velocidad)
         _motor_windows = motor
@@ -1137,6 +1175,7 @@ class Oido:
     ultimo_idioma = ""
     umbral_base = 300.0
     _a_texto = threading.Semaphore(3)
+    _micro = threading.Lock()
 
     def __init__(self, idioma: str, detector_local: bool = False, motor: str = "google", modelo_whisper: str = "small"):
         import speech_recognition as sr
@@ -1152,6 +1191,8 @@ class Oido:
         with self.mic as fuente:
             self.rec.adjust_for_ambient_noise(fuente, duration=1)
         self.umbral_base = self.rec.energy_threshold  # el ruido de tu habitación al encender
+        self.rec.operation_timeout = 12  # si Google no contesta, no se queda colgado esperándolo
+        self._micro = threading.Lock()  # el micrófono, de uno en uno (esperar «Jarvis» y preguntar «¿Lo hago?»)
         self._a_texto = threading.Semaphore(1 if motor == "whisper" else 3)  # cuántas frases se pasan a la vez
         self.detector: DetectorJarvis | None = None
         self.error_detector: str | None = None
@@ -1163,6 +1204,24 @@ class Oido:
         diccionario.precargar(idioma)
         self.nivel_detector = "alta"
         self.usar_detector(detector_local)
+
+    def reabrir(self) -> None:
+        """Vuelve a abrir el micrófono (se desenchufó, el PC se suspendió…). Lanza un error si sigue sin haberlo."""
+        detector, self.detector = self.detector, None
+        if detector is not None:
+            try:
+                detector.pa.terminate()  # con esto abierto no se ven los micrófonos que se enchufan después
+            except Exception:
+                pass
+        try:
+            with self._micro:
+                self.mic = self.sr.Microphone()
+                with self.mic as fuente:
+                    self.rec.adjust_for_ambient_noise(fuente, duration=0.5)
+        finally:
+            if detector is not None:
+                detector.pa = detector.pyaudio.PyAudio()
+                self.detector = detector
 
     def usar_whisper(self, activar: bool, modelo: str = "small") -> None:
         if not activar:
@@ -1198,11 +1257,14 @@ class Oido:
         Con «Hey Jarvis» solo se pasa a texto lo que dices después: devuelve «jarvis <orden>» (o «jarvis»).
         Con «Jarvis» se pasa a texto también el «Jarvis», para comprobarlo: devuelve el texto tal cual (la app
         busca en él «Jarvis» y, si no está, no hace caso). None si parar() se cumple."""
-        audio = self.detector.esperar(parar)
+        detector = self.detector  # si lo quitas en Ajustes mientras espera, este acaba con el suyo
+        if detector is None:
+            return None
+        audio = detector.esperar(parar)
         if audio is None:
             return None
         texto = self._texto(self.sr.AudioData(audio, DetectorJarvis.FRECUENCIA, 2)) if audio else None
-        if self.detector.comprobar:
+        if detector.comprobar:
             return texto or ""  # va con el «Jarvis»: si no lo has dicho, la app no le hace caso
         return f"jarvis {texto}" if texto else "jarvis"
 
@@ -1244,7 +1306,7 @@ class Oido:
                 return texto
             return None
 
-        with self.mic as fuente:
+        with self._micro, self.mic as fuente:
             while True:
                 texto = siguiente_lista()
                 if texto:
@@ -1262,7 +1324,7 @@ class Oido:
 
     def escuchar(self, espera: float | None = None, limite: float = 10) -> str | None:
         self._no_ensordecer()
-        with self.mic as fuente:
+        with self._micro, self.mic as fuente:
             try:
                 audio = self.rec.listen(fuente, timeout=espera, phrase_time_limit=limite)
             except self.sr.WaitTimeoutError:
@@ -1296,7 +1358,9 @@ class Oido:
 
     def _texto(self, audio) -> str | None:
         texto = self._reconocer(audio)
-        return diccionario.corregir(texto, self.vocabulario) if texto else None
+        if not texto or self.idioma.startswith("en"):  # el diccionario es de castellano y catalán
+            return texto or None
+        return diccionario.corregir(texto, self.vocabulario)
 
     def _reconocer(self, audio) -> str | None:
         w = self.whisper
@@ -1313,9 +1377,11 @@ class Oido:
             frases = self._google(audio, self.idioma)
         except self.sr.UnknownValueError:
             return None
-        except self.sr.RequestError as e:
+        except (self.sr.RequestError, OSError, ValueError, http.client.HTTPException) as e:  # sin internet, a medias…
             print(f"(Error del reconocimiento de voz: {e})")
             return None
+        if self.idioma.startswith("en"):  # en inglés, el orden de Google (el diccionario es de castellano)
+            return self.elegir([t for t, _ in frases if t.strip()]) or None
         lengua = "ca" if self.idioma.startswith("ca") else "es"
         candidatos = self._candidatos(frases, lengua)
         # Entre las que duda Google, la que tiene sentido en tu idioma (y, si dices «Jarvis», la que lo lleva)
@@ -1351,7 +1417,7 @@ class Oido:
                 resultados[lengua] = self._google(audio, codigo)
             except self.sr.UnknownValueError:
                 resultados[lengua] = []
-            except self.sr.RequestError as e:
+            except (self.sr.RequestError, OSError, ValueError, http.client.HTTPException) as e:
                 print(f"(Error del reconocimiento de voz en {codigo}: {e})")
                 resultados[lengua] = []
 

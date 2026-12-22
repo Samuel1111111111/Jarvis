@@ -139,7 +139,8 @@ def _notas(config: dict) -> list[str]:
 
 
 def orden_notas(config: dict, orden: str, ca: bool = False) -> str | None:
-    o = _limpiar(orden.replace(":", " : "))
+    orden = re.sub(r"^(\s*[^\s:]+):(?=\S)", r"\1: ", orden)  # «apunta:pan»
+    o = _limpiar(orden)
     apunta = _APUNTA.match(o)
     if apunta:
         texto = _original(orden, apunta["texto"].strip(" :"))
@@ -196,15 +197,18 @@ def _canciones(config: dict) -> list[Path]:
     global _cache_musica
     if time.time() - _cache_musica[0] < 300:
         return _cache_musica[1]
-    encontradas = []
+    encontradas: dict[str, Path] = {}  # la misma carpeta puede salir dos veces (Música y Music): sin repetir
     for carpeta in _carpetas_musica(config):
-        for ruta in carpeta.rglob("*"):
-            if ruta.suffix.lower() in _EXTENSIONES:
-                encontradas.append(ruta)
-                if len(encontradas) >= 20000:
-                    break
-    _cache_musica = (time.time(), encontradas)
-    return encontradas
+        try:
+            for ruta in carpeta.rglob("*"):
+                if ruta.suffix.lower() in _EXTENSIONES:
+                    encontradas.setdefault(os.path.normcase(os.path.realpath(ruta)), ruta)
+                    if len(encontradas) >= 20000:
+                        break
+        except OSError as e:
+            print(f"(Música: {e!r})")
+    _cache_musica = (time.time(), list(encontradas.values()))
+    return _cache_musica[1]
 
 
 def buscar_canciones(config: dict, que: str) -> list[Path]:
@@ -213,7 +217,15 @@ def buscar_canciones(config: dict, que: str) -> list[Path]:
     if not palabras:
         return []
     todas = _canciones(config)
-    exactas = [r for r in todas if all(p in normalizar(str(r.relative_to(r.anchor))) for p in palabras)]
+    carpetas = _carpetas_musica(config)
+
+    def tiene(ruta: Path) -> bool:
+        # Solo artista, disco y título: no la carpeta del usuario («pon música de Ana» si el usuario es «ana»)
+        propia = next((ruta.relative_to(c) for c in carpetas if ruta.is_relative_to(c)), ruta)
+        suyas = re.findall(r"\w+", normalizar(str(propia)).replace("_", " "))
+        return all(any(s == p or len(p) > 3 and s.startswith(p) for s in suyas) for p in palabras)
+
+    exactas = [r for r in todas if tiene(r)]
     if exactas:
         return exactas
     buscado = " ".join(palabras)
@@ -233,6 +245,11 @@ def _reproducir(canciones: list[Path]) -> bool:
     return plataforma.abrir(lista)  # con tu reproductor de música
 
 
+def _sin_reproductor(ca: bool) -> str:
+    return _t(ca, "No he podido abrir tu reproductor de música.", "No he pogut obrir el teu reproductor de música.",
+              "I couldn't open your music player.")
+
+
 def orden_musica(config: dict, orden: str, ca: bool = False) -> str | None:
     m = _MUSICA.match(_limpiar(orden))
     if not m:
@@ -242,12 +259,14 @@ def orden_musica(config: dict, orden: str, ca: bool = False) -> str | None:
         random.shuffle(canciones)
         if not canciones:
             return _t(ca, "No encuentro música en tu carpeta Música.", "No trobo música a la teva carpeta Música.", "I can't find any music in your Music folder.")
-        _reproducir(canciones[:300])
+        if not _reproducir(canciones[:300]):
+            return _sin_reproductor(ca)
         return _t(ca, "Pongo tu música.", "Poso la teva música.", "Playing your music.")
     que = _original(orden, m["que"])
     canciones = sorted(buscar_canciones(config, m["que"]))[:300]
     if canciones:
-        _reproducir(canciones)
+        if not _reproducir(canciones):
+            return _sin_reproductor(ca)
         n = len(canciones)
         if n == 1:
             titulo = re.sub(r"^\d+[\s.\-_]*", "", canciones[0].stem) or canciones[0].stem  # sin «01 »
@@ -272,7 +291,7 @@ _NO_WIKI = re.compile(r"\b(?:best|better|worse|more|less|this|that|my|your|today
                       r"mi|mis|tu|tus|meu|meva|teu|teva|el que|la que|lo que|lo de|hoy|avui|ahora|ara|manana|dema|"
                       r"diferencia|o|vs|versus|tiempo|temps|hora|dia|nosotros|nosaltres|yo|jo|usted|"
                       r"este|esta|estos|estas|aqui|alli)\b|\d")
-_ARTICULOS = re.compile(r"^(?:el|la|los|las|un|una|unos|unas|l'|els|les|uns|unes|en|na|the|a|an)\s*")
+_ARTICULOS = re.compile(r"^(?:(?:el|la|los|las|un|una|unos|unas|els|les|uns|unes|en|na|the|a|an)\s+|l')")
 _ACLARACIONES = re.compile(r"\s*\([^()]*\)|\s*\[[^\[\]]*\]")
 
 

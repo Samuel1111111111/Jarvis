@@ -29,6 +29,8 @@ final class Enlace {
     static final int PUERTO = 47823;
     static final String LETRAS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+    static final String HORA_MALA = "La hora del móvil y la del PC no coinciden. Pon las dos en automático.";
+
     final byte[] cifrar, firmar;
     String ip;
     int puerto;
@@ -122,9 +124,9 @@ final class Enlace {
         String t = sobre.getString("t"), n = sobre.getString("n"), c = sobre.getString("c"), m = sobre.getString("m");
         String esperada = firma(firmar, "v1r", enRespuestaA, t, n, c);
         if (!MessageDigest.isEqual(esperada.getBytes(StandardCharsets.UTF_8), m.getBytes(StandardCharsets.UTF_8)))
-            throw new IOException("La respuesta no viene de tu PC.");
+            throw new SinPc("La respuesta no viene de tu PC.", false);
         if (Math.abs(Long.parseLong(t) - System.currentTimeMillis()) > 120_000)
-            throw new IOException("La hora del móvil y la del PC no coinciden.");
+            throw new SinPc(HORA_MALA, false);
         byte[] cifrado = Base64.getDecoder().decode(c);
         byte[] f = flujo(cifrar, deHex(n), cifrado.length);
         for (int i = 0; i < cifrado.length; i++) cifrado[i] ^= f[i];
@@ -157,6 +159,8 @@ final class Enlace {
                 o.write(cuerpo);
             }
             int codigo = con.getResponseCode();
+            if (codigo == 403 && con.getErrorStream() != null && leer(con.getErrorStream()).contains("\"hora\""))
+                throw new SinPc(HORA_MALA, false);
             if (codigo == 403) throw new SinPc("El código no coincide con el del PC. Míralo en Ajustes, «Jarvis en el móvil».", true);
             if (codigo == 429) throw new SinPc("El PC ha visto demasiados intentos con un código malo. Espera un minuto.", false);
             if (codigo != 200) throw new SinPc("El PC ha contestado con un error (" + codigo + ").", false);

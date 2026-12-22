@@ -203,10 +203,13 @@ public class AjustesActivity extends Activity {
                 datos.p.edit().putString("pc_ip", dir).putInt("pc_puerto", puerto).putString("pc_nombre", nombre)
                         .putString("modo", "pc").apply();
                 String finalDir = dir;
-                principal.post(() -> ip.setText(finalDir));
+                principal.post(() -> {
+                    ip.setText(finalDir);
+                    ((RadioButton) lista.findViewWithTag("pc")).setChecked(true);
+                });
                 texto = "Conectado con " + nombre + " (" + dir + "). Ya puedes preguntarle.";
             } catch (Exception e) {
-                texto = e.getMessage();
+                texto = e instanceof Enlace.SinPc ? e.getMessage() : "Algo ha fallado con el PC: " + e;
             }
             String t = texto;
             principal.post(() -> estadoPc.setText(En.t(t)));

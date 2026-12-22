@@ -38,6 +38,8 @@ def es_secreto(ruta: str) -> bool:
     real = os.path.realpath(ruta)
     if os.path.normcase(real) == os.path.normcase(os.path.realpath(CLAVES)):
         return True
+    if _dentro(real, os.path.realpath(DATOS)) and re.match(r"claves\b.*\.json$", os.path.basename(real), re.I):
+        return True  # y sus copias (claves.nuevo.json, claves.roto.json)
     if _NOMBRES.match(os.path.basename(real)):
         return True
     casa = _casa()
@@ -48,7 +50,7 @@ def reglas_claude() -> list[str]:
     """Las mismas prohibiciones, como reglas de permisos de Claude Code (--disallowedTools).
     Las de Read valen también para Grep y Glob. Claude Code se lanza desde la carpeta de datos de Jarvis:
     «./claves.json»; en Mac y Linux también con su ruta completa («//» delante es una ruta absoluta)."""
-    reglas = ["Read(./claves.json)"]
+    reglas = ["Read(./claves.json)", "Read(./claves.*.json)"]
     if not ES_WINDOWS:
         reglas.append(f"Read(/{str(CLAVES).replace(' ', '*')})")  # sin espacios: «Application*Support»
     reglas += [f"Read(~/{c}/**)" for c in CARPETAS]

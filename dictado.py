@@ -10,6 +10,7 @@
 import re
 import time
 
+import ingles
 import plataforma
 
 from rapido import _limpiar
@@ -57,36 +58,45 @@ _I = "[ií]"
 _O = "[oó]"
 # (cómo se dice, qué se escribe). Primero los largos: «punto y coma» antes que «punto».
 _SIGNOS = [
-    (rf"punto y aparte|punt i a part|full stop new paragraph|period new paragraph", ".\n"),
-    (rf"nuevo p{_A}rrafo|nou par{_A}graf|new paragraph", "\n\n"),
-    (rf"nueva l{_I}nea|salto de l{_I}nea|l{_I}nia nova|salt de l{_I}nia|new line|next line", "\n"),
-    (rf"punto y coma|punt i coma|semicolon|semi colon", ";"),
-    (rf"punto y seguido|punto final|punt i seguit|punt final", "."),
-    (rf"dos puntos|dos punts|full stop", "."),
-    (r"(?<!\bsemi )colon", ":"),
-    (rf"dos puntos|dos punts", ":"),
-    (r"(?:punto|punt|period)(?=[\s.,]*$)", "."),  # «punto» solo al final de lo dicho (no «a punto de»)
+    (r"punto y aparte|punt i a part", ".\n"),
+    (rf"nuevo p{_A}rrafo|nou par{_A}graf", "\n\n"),
+    (rf"nueva l{_I}nea|salto de l{_I}nea|l{_I}nia nova|salt de l{_I}nia", "\n"),
+    (r"punto y coma|punt i coma", ";"),
+    (r"punto y seguido|punto final|punt i seguit|punt final", "."),
+    (r"dos puntos|dos punts", ":"),
+    (r"(?:punto|punt)(?=[\s.,]*$)", "."),  # «punto» solo al final de lo dicho (no «a punto de»)
     (r"(?<!\ben )(?<!\bun )(?<!\bel )(?<!\bal )(?<!\buna )(?<!\ba )coma", ","),  # no «en coma», «una coma»
-    (r"(?<!\ba )comma", ","),
-    (r"question mark", "?"),
-    (r"exclamation (?:mark|point)", "!"),
     (rf"abre (?:signo de )?interrogaci{_O}n|obre (?:l')?interrogant", "¿"),
     (rf"cierra (?:signo de )?interrogaci{_O}n|tanca (?:l')?interrogant", "?"),
     (rf"abre (?:signo de )?exclamaci{_O}n|obre (?:l')?exclamaci{_O}", "¡"),
     (rf"cierra (?:signo de )?exclamaci{_O}n|tanca (?:l')?exclamaci{_O}", "!"),
     (rf"abre par{_E}ntesis|obre (?:el )?par{_E}ntesi", "("),
     (rf"cierra par{_E}ntesis|tanca (?:el )?par{_E}ntesi", ")"),
+    (r"abre comillas|obre (?:les )?cometes", "«"),
+    (r"cierra comillas|tanca (?:les )?cometes", "»"),
+]
+# En inglés (solo si Jarvis va en inglés: en castellano, «Colón» o «period» son palabras normales)
+_SIGNOS_EN = [
+    (r"(?:full stop|period) new paragraph", ".\n"),
+    (r"new paragraph", "\n\n"),
+    (r"new line|next line", "\n"),
+    (r"semicolon|semi colon", ";"),
+    (r"full stop", "."),
+    (r"colon", ":"),
+    (r"period(?=[\s.,]*$)", "."),
+    (r"(?<!\ba )comma", ","),
+    (r"question mark", "?"),
+    (r"exclamation (?:mark|point)", "!"),
     (r"open (?:parenthesis|parentheses|bracket)", "("),
     (r"close (?:parenthesis|parentheses|bracket)", ")"),
     (r"open (?:quote|quotes|quotation marks?)", "“"),
     (r"close (?:quote|quotes|quotation marks?)|end (?:quote|quotes)|unquote", "”"),
-    (rf"abre comillas|obre (?:les )?cometes", "«"),
-    (rf"cierra comillas|tanca (?:les )?cometes", "»"),
 ]
 # Se come la puntuación que Whisper pone alrededor de lo dicho («Punto y aparte.»); tras un signo de cierre se
 # deja el punto, que puede ser el final de la frase («(opcional).»)
-_PATRON_SIGNOS = [(re.compile(rf"[ \t,.]*\b(?:{dicho})\b" + (r"[ \t,]*" if signo in "?!)»”" else r"[ \t,.]*"), re.I), signo)
-                  for dicho, signo in _SIGNOS]
+_PATRON_SIGNOS, _PATRON_SIGNOS_EN = (
+    [(re.compile(rf"[ \t,.]*\b(?:{dicho})\b" + (r"[ \t,]*" if signo in "?!)»”" else r"[ \t,.]*"), re.I), signo)
+     for dicho, signo in signos] for signos in (_SIGNOS, _SIGNOS_EN))
 # Muletillas sueltas. «em» solo en castellano: en catalán es una palabra («em dic Pau»).
 _MULETILLAS = re.compile(r",?\s*(?<![\w'])(?:e+h+m*|m{2,}|m+h+m+|u+h+m*|u+m+|a+h+)(?![\w'])[,…]*", re.I)
 _EM = re.compile(r",?\s*(?<![\w'])e+m+(?![\w'])[,…]*", re.I)
@@ -97,7 +107,7 @@ def limpiar(texto: str, ca: bool = False, inicio: bool = True) -> str:
     t = _MULETILLAS.sub(" ", texto)
     if not ca:
         t = _EM.sub(" ", t)
-    for patron, signo in _PATRON_SIGNOS:
+    for patron, signo in _PATRON_SIGNOS_EN if ingles.ACTIVO else _PATRON_SIGNOS:
         t = patron.sub(lambda m, s=signo: f" {s} " if s in "¿¡(«“" else f"{s} ", t)
     t = re.sub(r"[ \t]+", " ", t)
     t = re.sub(r" ?\n ?", "\n", t)
@@ -151,7 +161,7 @@ class Escritor:
     def preparar(self, texto: str) -> str:
         """Con un espacio delante si hace falta."""
         previo = self.anterior + self.ultimo
-        if texto and previo and not previo[-1].isspace() and texto[0] not in ",.:;?!)»”\n":
+        if texto and previo and not previo[-1].isspace() and previo[-1] not in "¿¡(«“" and texto[0] not in ",.:;?!)»”\n":
             texto = " " + texto
         return texto
 

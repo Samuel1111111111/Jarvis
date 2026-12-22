@@ -852,10 +852,20 @@ function datosVoz() {
   };
 }
 
+// Si algo falla por dentro, que se diga: antes el botón se quedaba en «Guardando…» para siempre
+async function intentar(promesa) {
+  try {
+    return await promesa;
+  } catch (e) {
+    console.error(e);
+    return { ok: false, error: "Algo ha fallado. Mira el registro." };
+  }
+}
+
 async function buscarVoces() {
   const boton = $("buscar-voces");
   boton.disabled = true; boton.textContent = "Buscando…";
-  const r = await api.listar_voces($("clave-elevenlabs").value);
+  const r = await intentar(api.listar_voces($("clave-elevenlabs").value));
   boton.disabled = false; boton.textContent = "Buscar voces";
   if (!r.ok) { $("ayuda-voz").textContent = r.error; return; }
   rellenarVocesElevenlabs(r.voces, $("voz-elevenlabs").value || r.recomendada);
@@ -868,7 +878,7 @@ async function probarVoz() {
   const boton = $("probar-voz");
   boton.disabled = true; boton.textContent = "Hablando…";
   $("ayuda-voz").textContent = "";
-  const r = await api.probar_voz(datosVoz());
+  const r = await intentar(api.probar_voz(datosVoz()));
   boton.disabled = false; boton.textContent = "Probar voz";
   if (!r.ok) $("ayuda-voz").textContent = r.error;
 }
@@ -1002,7 +1012,7 @@ async function buscarModelos() {
   const motor = motorElegido();
   const boton = $("buscar-modelos");
   boton.disabled = true; boton.textContent = "Buscando…";
-  const r = await api.listar_modelos(motor, $("clave").value);
+  const r = await intentar(api.listar_modelos(motor, $("clave").value));
   boton.disabled = false; boton.textContent = "Buscar modelos";
   if (!r.ok) { $("ayuda-modelo").textContent = r.error; return; }
   const actual = $("modelo").value;
@@ -1029,7 +1039,7 @@ async function guardarAjustes() {
   }
   const boton = $("guardar-ajustes");
   boton.disabled = true; boton.textContent = "Guardando…";
-  const r = await api.guardar_ajustes({
+  const r = await intentar(api.guardar_ajustes({
     motor: motorElegido(), modelo: $("modelo").value, clave: $("clave").value,
     usar_chrome: $("usar-chrome").checked, perfil_chrome: $("perfil-chrome").value, idioma: $("idioma").value, atajos,
     esfuerzo: $("esfuerzo").value, control_pc: $("control-pc").checked, nuevo_chat_al_cambiar_tema: $("nuevo-chat-tema").checked,
@@ -1050,7 +1060,7 @@ async function guardarAjustes() {
     efectos_3d: $("efectos-3d").checked, pantalla_completa: $("pantalla-completa").checked, ...datosVoz(),
     clave_playwright: $("clave-playwright").value, clave_brave: $("clave-brave").value,
     clave_reserva_groq: $("clave-reserva-groq").value, clave_reserva_gemini: $("clave-reserva-gemini").value,
-  });
+  }));
   boton.disabled = false; boton.textContent = "Guardar";
   if (!r.ok) {
     $("aviso-ajustes").textContent = r.error;

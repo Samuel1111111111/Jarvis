@@ -66,8 +66,9 @@ function PedirClave([string]$motor, [string]$nombre, [string]$web) {
 function MemoriaGrafica {
     # MB de memoria de la tarjeta NVIDIA (0 si no hay)
     if (-not (Hay nvidia-smi)) { return 0 }
-    $mb = (nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | Select-Object -First 1)
-    if ($mb) { return [int]$mb.Trim() } else { return 0 }
+    $mb = 0  # si nvidia-smi no puede hablar con la tarjeta, escribe un error en vez de un número
+    $dice = "$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | Select-Object -First 1)"
+    if ([int]::TryParse($dice.Trim(), [ref]$mb)) { return $mb } else { return 0 }
 }
 
 function ModeloSegunGrafica { if ((MemoriaGrafica) -ge 7000) { return "qwen3:8b" } else { return "qwen3:4b" } }
@@ -148,6 +149,7 @@ function PasoAjustes {
         if ($Motor -eq "ollama") { $codigo += "; c['modelos']['ollama'] = '$modelo'" }
     }
     if ($lista -contains "sin_chrome") { $codigo += "; c['usar_chrome'] = False" }
+    elseif ($lista -contains "chrome_claude") { $codigo += "; c['usar_chrome'] = True" }  # al reinstalar, vuelve
     if ($lista -contains "ingles") { $codigo += "; c['idioma'] = 'en-US'" }  # el instalador iba en inglés
     Guardar $codigo
     if ($ArchivoClaves -and (Test-Path $ArchivoClaves)) {
@@ -405,7 +407,7 @@ PasoAjustes
 try {
     if ($motor -eq "claude_code") {
         $usarChrome = Read-Host "¿Tienes la extensión Claude in Chrome y quieres que Jarvis la use? (s/n)"
-        if ($usarChrome -notlike "s*") { Guardar "c['usar_chrome'] = False" }
+        if ($usarChrome -like "s*") { Guardar "c['usar_chrome'] = True" } else { Guardar "c['usar_chrome'] = False" }
         PasoClaude ($usarChrome -like "s*")
     }
     elseif ($motor -eq "codex") { PasoCodex }
