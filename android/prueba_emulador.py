@@ -17,7 +17,11 @@ os.makedirs("pantallas", exist_ok=True)
 
 
 def adb(*orden: str, malo_ok: bool = True) -> str:
-    r = subprocess.run(["adb", *orden], capture_output=True, text=True, timeout=120)
+    try:
+        r = subprocess.run(["adb", *orden], capture_output=True, text=True, errors="replace", timeout=60)
+    except subprocess.TimeoutExpired:
+        print("     (adb no contesta:", *orden, ")", flush=True)
+        return ""
     if r.returncode and not malo_ok:
         raise SystemExit(f"adb {orden}: {r.stdout} {r.stderr}")
     return (r.stdout + r.stderr).replace("\r", "")
@@ -27,6 +31,7 @@ def ver(nombre: str, bien: bool, detalle: object = "") -> None:
     print(("OK   " if bien else "MAL  ") + nombre, detalle, flush=True)
     if not bien:
         fallos.append(nombre)
+        print("     en pantalla:", re.findall(r'text="([^"]+)"', pantalla())[:25], flush=True)
 
 
 def esperar(que, segundos: float = 30):
@@ -63,8 +68,12 @@ def foto(nombre: str) -> None:
         f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
 
 
+def cierres() -> list[str]:
+    return re.findall(r"FATAL EXCEPTION[\s\S]{0,900}", adb("logcat", "-d", "-t", "300", "AndroidRuntime:E", "*:S"))[:1]
+
+
 def tocar(texto: str) -> bool:
-    m = re.search(r'<node[^>]*(?:text|content-desc)="[^"]*' + texto + r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla())
+    m = re.search(r'<node[^>]*(?:text|content-desc)="(?:' + texto + r')"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', pantalla())
     if not m:
         return False
     a, b, c, d = map(int, m.groups())
@@ -78,8 +87,8 @@ def abrir() -> None:
 
 
 def escribir(orden: str) -> None:
-    tocar("O escr|Or type") or adb("shell", "input", "tap", "400", "2100")
-    time.sleep(1)
+    tocar("O escr[^\"]*|Or type[^\"]*") or adb("shell", "input", "tap", "400", "2100")
+    time.sleep(2)
     adb("shell", "input", "text", orden.replace(" ", "%s"))
     adb("shell", "input", "keyevent", "66")
     time.sleep(3)
@@ -95,7 +104,9 @@ PUBLICADA = publicada["tag_name"].lstrip("v")
 enlace = next(a["browser_download_url"] for a in publicada["assets"] if a["name"] == "Jarvis-Android.apk")
 urllib.request.urlretrieve(enlace, "publicada.apk")
 adb("shell", "settings", "put", "global", "window_animation_scale", "0")
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 adb("shell", "input", "keyevent", "82")
+esperar(lambda: "<hierarchy" in pantalla() and "isn't responding" not in pantalla(), 60)
 
 # 1. La de ahora, encima de la publicada, sin borrar nada
 adb("install", "publicada.apk", malo_ok=False)
@@ -115,9 +126,9 @@ for orden, sale in ([("say Dario is annoying", "Dario is annoying."), ("what is 
                     [("di Dario pesado", "Dario pesado."), ("cuanto es 25 por 4", "100."), ("bateria", "Te queda un"),
                      ("pon el volumen al 40", "Volumen al 40 %")]):
     escribir(orden)
-    ver(f"«{orden}»", f'text="{sale}' in pantalla())
+    ver(f"«{orden}»", bool(esperar(lambda: f'text="{sale}' in pantalla(), 15)))
 foto("2-ordenes")
-ver("no se cierra", "FATAL EXCEPTION" not in adb("logcat", "-d"), re.findall(r"FATAL EXCEPTION[\s\S]{0,600}", adb("logcat", "-d"))[:1])
+ver("no se cierra", not (c := cierres()), c)
 
 # 3. Una vieja se actualiza a la publicada
 adb("uninstall", APP)
@@ -130,7 +141,7 @@ foto("3-aviso")
 ver("avisa de la versión nueva", bool(hay))
 
 ver("sin permiso no se instala sola", version() == "1.0.0")
-tocar(re.escape(PUBLICADA))
+tocar(f'[^"]*{re.escape(PUBLICADA)}[^"]*')
 en_ajustes = esperar(lambda: re.search(r"Allow from this source|Permitir", pantalla()) and "com.android.settings" in pantalla(), 20)
 foto("4-permiso")
 ver("abre el permiso de Android", bool(en_ajustes))
@@ -141,11 +152,11 @@ abrir()
 if API < 31:  # Android pregunta: se confirma
     ver("Android pregunta", bool(esperar(lambda: re.search(r"packageinstaller", pantalla()), 40)))
     foto("5-confirmar")
-    esperar(lambda: tocar("Update|Install|Actualizar|Instalar") and esperar(lambda: version() == PUBLICADA, 10), 40)
+    esperar(lambda: tocar("(?i:update|install|actualizar|instalar)") and esperar(lambda: version() == PUBLICADA, 10), 40)
 nueva = esperar(lambda: version() == PUBLICADA, 60)
 foto("6-despues")
 ver("se actualiza a la publicada, encima", bool(nueva) and instalada_el() == antes, version())
-ver("sin cerrarse mal", "FATAL EXCEPTION" not in adb("logcat", "-d"), re.findall(r"FATAL EXCEPTION[\s\S]{0,600}", adb("logcat", "-d"))[:1])
+ver("sin cerrarse mal", not (c := cierres()), c)
 
 # 4. Y del todo sola: otra vieja, con el permiso ya dado, al darle a Inicio (Android 12 o más)
 if API >= 31:
