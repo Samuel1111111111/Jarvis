@@ -163,6 +163,7 @@ ver("sin cerrarse mal", not (c := cierres()), c)
 # 4. Y del todo sola: otra vieja, con el permiso ya dado, al darle a Inicio (Android 12 o más)
 if API >= 31:
     adb("uninstall", APP)
+    time.sleep(40)  # Android no deja dos actualizaciones sin preguntar en menos de 30 s
     adb("install", "vieja.apk", malo_ok=False)
     adb("shell", "appops", "set", APP, "REQUEST_INSTALL_PACKAGES", "allow")
     antes = instalada_el()
@@ -176,5 +177,5 @@ if API >= 31:
     foto("8-sola-despues")
 
 if fallos:
-    print(adb("logcat", "-d", "-t", "400", "AndroidRuntime:E", "PackageInstaller:*", "PackageManager:*", "*:S")[-6000:])
+    print(adb("logcat", "-d", "-t", "60", "AndroidRuntime:E", "Jarvis:*", "PackageInstaller:*", "PackageInstallerSession:*", "*:S")[-6000:])
 sys.exit(f"FALLOS: {fallos}" if fallos else None)

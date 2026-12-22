@@ -55,7 +55,7 @@ jobs:
         run: |
           timeout 90 adb wait-for-device || { cat emulador.txt; exit 1; }
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' || { tail -40 emulador.txt; exit 1; }
-          python3 android/prueba_emulador.py ${{ matrix.api }} || { echo; echo EMULADOR; tail -25 emulador.txt; free -m; exit 1; }
+          python3 android/prueba_emulador.py ${{ matrix.api }} || { tail -3 emulador.txt; exit 1; }
 
       - if: always()
         uses: actions/upload-artifact@v4

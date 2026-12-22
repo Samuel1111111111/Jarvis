@@ -526,7 +526,7 @@ public class MainActivity extends Activity {
         Actualizar.Nueva n = actualizar.pendiente();
         aviso.setVisibility(n == null ? View.GONE : View.VISIBLE);
         if (n == null) return;
-        boolean sola = actualizar.sePoneSola() && !n.version.equals(datos.s("actualizacion_fallida"));
+        boolean sola = actualizar.sePoneSola() && !actualizar.haFallado(n);
         aviso.setText(En.t(sola ? "Hay una versión nueva (" + n.version + "). Se pone sola al salir; toca aquí para ponerla ya."
                 : "Hay una versión nueva de Jarvis (" + n.version + "). Toca aquí para actualizar."));
         aviso.setOnClickListener(v -> actualizar.ahora(false));

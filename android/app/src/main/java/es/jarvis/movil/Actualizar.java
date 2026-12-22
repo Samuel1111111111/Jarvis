@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -205,10 +206,20 @@ final class Actualizar {
     /** ¿Se puede instalar sin preguntarte? Desde Android 12, con el permiso dado y si no lo has quitado en Ajustes. */
     boolean sePoneSola() { return Build.VERSION.SDK_INT >= 31 && datos.actualizarSolo() && tienePermiso(); }
 
-    /** Al salir de la app: la pone sin que te enteres. Si una versión falla, no insiste (queda el aviso). */
+    /** Sola no ha podido (Android no deja dos seguidas, no hay sitio…): queda el aviso y lo intenta otro día. */
+    static void apuntarFallo(Datos datos, String version) {
+        datos.p.edit().putString("actualizacion_fallida", version).putLong("fallida_cuando", System.currentTimeMillis()).apply();
+    }
+
+    boolean haFallado(Nueva n) {
+        return n.version.equals(datos.s("actualizacion_fallida"))
+                && System.currentTimeMillis() - datos.p.getLong("fallida_cuando", 0) < 24 * 3600_000L;
+    }
+
+    /** Al salir de la app: la pone sin que te enteres. */
     void ponerSiEstaLista() {
         Nueva n = pendiente();
-        if (n == null || ocupado || !sePoneSola() || n.version.equals(datos.s("actualizacion_fallida"))) return;
+        if (n == null || ocupado || !sePoneSola() || haFallado(n)) return;
         File apk = new File(carpeta(), "Jarvis-" + n.version + ".apk");
         if (!apk.exists()) return;
         ocupado = true;
@@ -216,7 +227,8 @@ final class Actualizar {
             try {
                 if (huella(apk).equals(n.sha256)) instalar(apk, n, false);
             } catch (Exception e) {
-                datos.poner("actualizacion_fallida", n.version);
+                Log.w("Jarvis", "actualizar sola", e);
+                apuntarFallo(datos, n.version);
             } finally {
                 ocupado = false;
             }
@@ -249,6 +261,7 @@ final class Actualizar {
                     instalar(descargar(carpeta(), n), n, true);
                 }
             } catch (Exception e) {
+                Log.w("Jarvis", "actualizar", e);
                 decir = "No he podido actualizarme. ¿Tienes internet?";
             } finally {
                 ocupado = false;

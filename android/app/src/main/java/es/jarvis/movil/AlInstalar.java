@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
+import android.util.Log;
 
 /** Lo que dice Android de la actualización: que confirmes tú, que ya está o que ha fallado. */
 public class AlInstalar extends BroadcastReceiver {
@@ -14,6 +15,7 @@ public class AlInstalar extends BroadcastReceiver {
     public void onReceive(Context c, Intent i) {
         int estado = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         boolean aMano = i.getBooleanExtra(A_MANO, false);
+        Log.i("Jarvis", "actualizar: " + estado + (aMano ? " a mano " : " sola ") + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
         if (estado == PackageInstaller.STATUS_SUCCESS) return;
         Datos datos = new Datos(c);
         if (estado == PackageInstaller.STATUS_PENDING_USER_ACTION && aMano) {
@@ -22,7 +24,7 @@ public class AlInstalar extends BroadcastReceiver {
             return;
         }
         if (!aMano) {  // sola no puede: que quede el aviso de arriba y no lo intente cada vez
-            datos.poner("actualizacion_fallida", i.getStringExtra(VERSION));
+            Actualizar.apuntarFallo(datos, i.getStringExtra(VERSION));
             if (estado == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 try {
                     c.getPackageManager().getPackageInstaller()
