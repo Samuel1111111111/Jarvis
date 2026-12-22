@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 34]
+        api: [30, 31, 33, 34]
     env:
       ANDROID_AVD_HOME: /home/runner/avd  # si no, avdmanager lo crea en una carpeta y el emulador lo busca en otra
     steps:
@@ -55,7 +55,7 @@ jobs:
         run: |
           timeout 90 adb wait-for-device || { cat emulador.txt; exit 1; }
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' || { tail -40 emulador.txt; exit 1; }
-          python3 android/prueba_emulador.py ${{ matrix.api }}
+          python3 android/prueba_emulador.py ${{ matrix.api }} || { echo; echo EMULADOR; tail -25 emulador.txt; free -m; exit 1; }
 
       - if: always()
         uses: actions/upload-artifact@v4
